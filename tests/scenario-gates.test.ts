@@ -101,8 +101,19 @@ describe('scenario:no-maxsteps-in-source —— 页面源码里不许出现 maxS
     .map(String)
     .filter((f) => f.endsWith('.ts') && !f.includes('fixtures'))
 
-  it(`扫了 ${files.length} 个页面源码文件`, () => {
-    expect(files.length).toBeGreaterThan(0)
+  // §1.2：分母由**被保护对象**决定，不由扫描器自己报。
+  // 「扫了 N 个文件」若只断言 N > 0，扫描器少扫一页（或扫了个空目录）照样绿 —— 自证不了任何事。
+  // 这里 N 从 registry 取：页数 == 扫到的非夹具源文件数，且每个 registry 页自己的 scenario.ts
+  // 必须真的在扫描集合里（多扫、少扫、改名三种漂移都红）。
+  it(`扫了 ${files.length} 个页面源码文件 = registry 页数`, () => {
+    const pageIds = scenarios.map((s) => s.id)
+    expect(files.length, `扫到的非夹具源文件数与 registry 页数 ${pageIds.length} 不等：多扫一页 = 有页没登记，少扫一页 = 扫描器漏页`).toBe(pageIds.length)
+    for (const id of pageIds) {
+      expect(files.some((f) => f.endsWith(`/${id}/scenario.ts`)), `registry 页 ${id} 的 scenario.ts 没被扫到（静态门漏页）`).toBe(true)
+    }
+  })
+
+  it('扫到的页面源码里没有 maxSteps', () => {
     const offenders = files.filter((f) => /\bmaxSteps\b/.test(readFileSync(join(root, f), 'utf8')))
     expect(offenders).toEqual([])
   })
