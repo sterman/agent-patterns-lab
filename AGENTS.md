@@ -34,8 +34,10 @@ python 版本 = `.python-version`、python 的 `sys.prefix` 确实是本仓库 `
 > 因此环境检查是**显式命令** `pnpm env:check`，不是隐式钩子——动 `package.json`/`pnpm-lock.yaml`
 > 之前先跑一次。
 
-**每个 git worktree 要各自 `uv sync`**：`.venv` 是按目录生成的，不随分支共享；
-在 `.worktrees/<task>` 里直接跑 `pnpm env:check` 会红（缺 `.venv`），这是预期行为，不是 bug。
+**每个 git worktree 要各自 `uv sync` 和 `pnpm install`**：`.venv` 与 `node_modules` 都按目录生成，不随分支共享。
+在 `.worktrees/<task>` 里直接跑 `pnpm env:check` 会红（缺 `.venv`）——这是预期行为，不是 bug；
+不跑 `pnpm install --prefer-offline` 则门 3 这类 spawn 子进程的用例会报
+`Cannot find module '…/node_modules/vite/bin/vite.js'`（已踩两次），看着像代码坏了，其实是缺装依赖。
 
 Python 侧说明：站点运行时**没有** Python 依赖，`.venv` 用于分析工具与脚本；
 新增 Python 依赖一律 `uv add <pkg>`（写进 `pyproject.toml` + `uv.lock`），禁止 `pip install` 到系统环境。
