@@ -4,7 +4,8 @@
 // 四件事分开做，出问题时能指到具体是哪一件：
 //   1. 表形状      —— 映射表自身合法（纯数据校验，不跑代码）
 //   2. 覆盖        —— doc.md 的标签 ↔ 映射表条目，双向不多不少（纯数据校验）
-//   3. 分档        —— 条目按 fail_kind 分支：silent 走「跑通但被质量门拦下」，其余走「没跑完」
+//   3. 分档        —— 条目按 fail_kind 分支：silent 走「跑通但被质量门拦下」，其余走「没跑完」；
+//                     mechanism 还要有一条能指出「怎么坏的」定位证据（A12）
 //   4. 证据        —— 真的把 fail fixture 跑起来，在事件流里找证据（要跑页面的真实代码）
 //
 // 证据只认事件（terminatedBy / guard.block / note）。fixture 里的 `expect` 字段一律不采信：
@@ -51,7 +52,10 @@ export function evidenceHolds(ev, trace) {
   }
   if (ev.kind === 'guard.block') {
     // rule 精确匹配：前缀/子串一律不算（「有一种 guard 拦过」不是证据）。
-    return events.some((e) => e.type === 'guard.block' && (!ev.rule || e.rule === ev.rule))
+    // A12 fail-closed：rule 缺失时**不成立**（不是「任意 guard 都算」）。
+    // 两侧都要有 rule —— 只写 `e.rule === ev.rule` 时，两边都缺 rule 会以
+    // `undefined === undefined` 假成立，等于给 `{kind:'guard.block'}` 空壳开后门。
+    return isStr(ev.rule) && events.some((e) => e.type === 'guard.block' && e.rule === ev.rule)
   }
   if (ev.kind === 'note') {
     return events.some((e) => e.type === 'note' && String(e.text).includes(ev.contains))
@@ -62,6 +66,17 @@ export function evidenceHolds(ev, trace) {
 const hasTerminatedBy = (entry, pred) => (entry.evidence ?? []).some((ev) => isObj(ev) && ev.kind === 'terminatedBy' && pred(ev))
 const hasSilentGate = (entry) =>
   (entry.evidence ?? []).some((ev) => isObj(ev) && ev.kind === 'guard.block' && isStr(ev.rule) && ev.rule.startsWith(SILENT_RULE_PREFIX))
+/**
+ * A12：**定位证据** —— 能指出「怎么坏的」的那一种：guard.block（rule 必填）或 note（contains 必填）。
+ * 空壳 `{kind:'guard.block'}` / `{kind:'note'}` 不算：那是形状错（checkMapShape 报 fixture.evidence），
+ * 这里再拒一次，免得它的「有病历无结论」形态被当成定位证据 —— 两道都要 fail-closed。
+ */
+const hasLocator = (entry) =>
+  (entry.evidence ?? []).some(
+    (ev) =>
+      isObj(ev) &&
+      ((ev.kind === 'guard.block' && isStr(ev.rule)) || (ev.kind === 'note' && isStr(ev.contains))),
+  )
 
 /** ① 表形状。JSON 没有行号语义，所以定位信息全在 field（JSON 路径）里，line 恒为 1。 */
 export function checkMapShape(map, mapPath = 'src/registry/fail-fixtures.json') {
@@ -202,9 +217,11 @@ export function checkCoverage(map, pages, mapPath = 'src/registry/fail-fixtures.
 }
 
 /**
- * ③ 分档（A6）：catalog §9 / §9.1 —— 证据形态由 fail_kind 决定，不许一律 notEquals。
+ * ③ 分档（A6 / A12）：catalog §9 / §9.1 —— 证据形态由 fail_kind 决定，不许一律 notEquals。
  *    mechanism / model-flake ：terminatedBy ≠ completed（没跑完）
- *    silent                  ：terminatedBy = completed + guard.block{quality-gate:*}
+ *    mechanism               ：**外加**至少一条定位证据（guard.block{rule} 或 note{contains}，A12）
+ *    model-flake             ：只维持「没跑完」，不设定位下限（单 trace 证明不了抖动，见 U9）
+ *    silent                  ：terminatedBy = completed + guard.block{rule:quality-gate:*}
  *                              （跑完了，但被质量门拦下 —— 这才是 silent 失效的形态）
  * 「一律要求 notEquals」会把 silent 页判成写不出合规证据，逼人删标签或伪造 mechanism 证据，
  * 那正是 §9.1 要治的系统性盲区。子集按集合比：['silent','mechanism'] 页里写单值 silent 合法。
@@ -280,6 +297,21 @@ export function checkKinds(map, pages, mapPath = 'src/registry/fail-fixtures.jso
             line: 1,
             field: `${f}.evidence`,
             message: `${entryKinds.join('/')} 形态必须有 terminatedBy ≠ completed：它是「这次真的没跑完」的规范证据`,
+            code: 'fixture.evidence-weak',
+          })
+        }
+        // A12：mechanism 不能只停在「它崩了」——「崩了」谁都能造（让 mock 抛错即可），
+        // 门要的是「怎么崩的」：guard.block{rule} 或 note{contains} 至少一条。
+        // 下限**只加在 mechanism 上**：model-flake 不框 —— evidenceHolds 本身能表达 flake 形态
+        // （note{contains} 命中=白名单内），真正的问题是**单条 trace 证明不了抖动**
+        // （同输入两次不同结果需要 trace 对，现格式一档一条）。那是格式扩展（设计卡 U9），不是这里补一行能解决的。
+        if (entryKinds.includes('mechanism') && !hasLocator(entry)) {
+          const why = isStr(entry.why) ? `；条目 why：${entry.why}` : ''
+          v.push({
+            file: mapPath,
+            line: 1,
+            field: `${f}.evidence`,
+            message: `mechanism 形态缺的是定位证据（guard.block{rule} 或 note{contains}）：terminatedBy ≠ completed 只证明「它崩了」，不证明「怎么崩的」—— 让 mock 抛错就能满足旧下限，等于没演示失效机制${why}`,
             code: 'fixture.evidence-weak',
           })
         }

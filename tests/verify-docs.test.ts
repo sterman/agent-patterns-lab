@@ -384,7 +384,15 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
   })
 
   it('多值页里每档各有一条标签才绿（子集按集合比，不按字符串相等比）', () => {
-    const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] }
+    const mech = {
+      fixture: 'fail',
+      fail_kind: 'mechanism',
+      // A12：mechanism 还要一条定位证据（本用例只比 checkKinds，不跑 trace）
+      evidence: [
+        { kind: 'terminatedBy', notEquals: 'completed' },
+        { kind: 'guard.block', rule: 'checkpoint-failed' },
+      ],
+    }
     const tags = { s: silentEntry, m: mech }
     expect(checkKinds(mapOf(tags), [page(['silent', 'mechanism'], tags)])).toEqual([])
   })
@@ -404,7 +412,15 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
   })
 
   it('多值页里 mechanism 条目仍必须 notEquals: completed（A6 不许把全页条目都改成 completed）', () => {
-    const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', equals: 'completed' }] }
+    const mech = {
+      fixture: 'fail',
+      fail_kind: 'mechanism',
+      // A12：定位证据给上，才只剩「没跑完」这一条违规（否则会多报一条 evidence-weak）
+      evidence: [
+        { kind: 'terminatedBy', equals: 'completed' },
+        { kind: 'guard.block', rule: 'checkpoint-failed' },
+      ],
+    }
     const v = checkKinds(mapOf({ t: mech }), [page(['silent', 'mechanism'], { t: mech })])
     // 三条：mechanism 条目缺 notEquals + 该页没有 silent 条目 + 该页没有专项档（后两条是页级规则，独立成立）
     expect(v.map((x) => x.code)).toEqual(['fixture.evidence-weak', 'fixture.evidence-kind', 'fixture.tone'])
@@ -412,7 +428,15 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
   })
 
   it('doc 含 silent 但表里没有一条 silent 形态条目 → 红（§9.1 的 quality-gate fixture 无落地处）', () => {
-    const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] }
+    const mech = {
+      fixture: 'fail',
+      fail_kind: 'mechanism',
+      // A12：定位证据给上，违规只剩「该页没有 silent 形态条目」那两条
+      evidence: [
+        { kind: 'terminatedBy', notEquals: 'completed' },
+        { kind: 'guard.block', rule: 'checkpoint-failed' },
+      ],
+    }
     const v = checkKinds(mapOf({ t: mech }), [page(['silent', 'mechanism'], { t: mech })])
     expect(v.map((x) => x.code)).toEqual(['fixture.evidence-kind', 'fixture.tone'])
     expect(v[0].message).toContain('quality-gate')

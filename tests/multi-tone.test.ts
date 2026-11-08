@@ -251,7 +251,14 @@ describe('门 6 · A11 单元：trace 按 (pageId, fixture) 取，缺档不拿�
         { kind: 'guard.block', rule: 'quality-gate:x' },
       ],
     }
-    const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] }
+    const mech = {
+      fixture: 'fail',
+      fail_kind: 'mechanism',
+      evidence: [
+        { kind: 'terminatedBy', notEquals: 'completed' },
+        { kind: 'guard.block', rule: 'checkpoint-failed' }, // A12：定位证据（本用例只比 checkKinds，不跑 trace）
+      ],
+    }
     const good = { s: silent, m: mech }
     expect(checkKinds({ pages: { p: { runtime: 'hand-written', tags: good } } } as any, [pageOf(good)])).toEqual([])
     const bad = { s: { ...silent, fixture: 'fail' }, m: mech }
@@ -264,13 +271,17 @@ describe('门 6 · A7.1：守恒是「归因穷尽」，分子按标签数', () 
   const mechTag = (fixture: string) => ({
     fixture,
     fail_kind: 'mechanism',
-    evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }],
+    // A12：mechanism 除 notEquals 外还要一条定位证据，且它必须在 trace 上成立（下面 trace 带这条 guard.block）。
+    evidence: [
+      { kind: 'terminatedBy', notEquals: 'completed' },
+      { kind: 'guard.block', rule: 'checkpoint-failed' },
+    ],
   })
   const pagesOne = (tags: string[]) => [
     { pageId: 'p', file: 'p/doc.md', tags: tags.map((tag) => ({ tag, line: 1 })), kinds: ['mechanism'] },
   ]
   const mapOne = (tags: Record<string, any>) => ({ pages: { p: { runtime: 'hand-written', tags } } }) as any
-  const trace = { terminatedBy: 'error', events: [] }
+  const trace = { terminatedBy: 'error', events: [{ type: 'guard.block', rule: 'checkpoint-failed' }] }
 
   it('N = 有 trace 的标签数：两条标签共用一个档也是 2/2（不是 1/2 的 fixture 数）', async () => {
     const map = mapOne({ a: mechTag('fail'), b: mechTag('fail') })
