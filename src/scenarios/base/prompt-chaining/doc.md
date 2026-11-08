@@ -1,7 +1,14 @@
 ---
 title: 提示链 prompt chaining
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
-fails_when: [no-checkpoint] # 受控词表见 docs/pattern-catalog.md §7/§8（门 6 待实现）
+fails_when: [no_checkpoint_between_steps] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: mechanism # 机制失效：缺校验点 → 内容已跑偏但流程照常走完（catalog §9）
+injected_globals: [] # 本页不用 Date / Math，无注入全局
+cost:
+  unit: char-ratio
+  measured: false
+  range: [3.4, 5.9] # mock 实测：ok 3.4 / fail 5.9（src/runtime/cost.ts 唯一实现），非 token 倍数
+  source: mock-fixtures
 sources:
   - url: https://www.anthropic.com/engineering/building-effective-agents
     kind: official

@@ -1,7 +1,14 @@
 ---
 title: 监督者 supervisor（框架栏）
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
-fails_when: [no-termination-condition]
+fails_when: [no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: mechanism # 机制失效：终止条件依赖模型输出 → 永不终止（catalog §9）
+injected_globals: [] # 本页不用 Date / Math，无注入全局
+cost:
+  unit: char-ratio
+  measured: false
+  range: [1, 2.2] # mock 实测：ok 2.2 / fail 1.0（fail 态 18 次分派只花 1 次模型调用，见 §9.2 spinRatio）
+  source: mock-fixtures
 sources:
   - url: https://langchain-ai.github.io/langgraph/
     kind: official
