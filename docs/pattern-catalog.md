@@ -126,6 +126,27 @@ token 倍数会系统性地把中文页面高估或低估。mock 阶段一律称
 **7.5 模拟值必须在字段名上暴露**：`latencyMs` → `simulatedLatencyMs`（改字段名，不改注释）。
 注释会腐烂，字段名不会；`note: latency=120ms` 现在读起来像实测。
 
+**7.6 三个数必须分开命名，不许用一个"倍数"混装**（实测后新增）：
+
+| 名字 | 公式 | 回答的问题 |
+|---|---|---|
+| `stepRatio` | Σ(字符) / 本页**第一次调用**的字符和 | 这个模式内部越走越贵吗（步进放大） |
+| `premiumRatio` | Σ(字符) / **同任务单次直调**的字符和 | 用它比不用它贵几倍（该不该用） |
+| `workRatio` | 事件数（或 handoff 次数）/ 节点数 | 它有没有在空转 |
+
+现状：`cost.ts` 里的 `charRatio` 用的是第一行公式，却叫"成本倍数"——**名字大于内容**，
+和门 5、`limit-not-overridden` 是同一个病。要教"该不该用这个模式"，必须由 fixture 声明
+`oneshot: { promptChars, outputChars }` 才有 `premiumRatio`；没有 `oneshot` 的页面
+只能显示 `stepRatio` 并**必须标成"步进放大"，不许出现"比单次调用贵 N 倍"的措辞**。
+
+`workRatio` 的来源：实测 supervisor fail 态 `stepRatio = 1.0×`（18 次 handoff、40 事件、
+仅 1 次模型调用——`researcher` 自环不调模型）。**零成本的空转是成本口径看不见的一类失败**，
+而它恰恰是 supervisor 最典型的坏法。成本 ≠ 工作量，这条必须在页面上显式教。
+
+**7.7 等值不变式要比原始字符和，不比取整后的比值**。`charRatio` 保留一位小数；
+"框架页与手写页同 fixture 成本相等"这类断言必须比 `promptChars` / `outputChars` 原始和，
+否则 2.24 vs 2.26 取整成 2.2 vs 2.3，门会假红。
+
 ## 8. fail 态必须区分"机制失效"与"模型抽风"
 
 这是 §3 「fail fixture」的教学前提，也是我唯一要求加严的地方：
