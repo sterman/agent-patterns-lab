@@ -38,6 +38,9 @@ type Evidence =
 interface Expected {
   ok: { terminatedBy: TerminatedBy; marker: Evidence }
   fail: { terminatedBy: TerminatedBy; evidence: Evidence }
+  // 多档页的**第二个失效面**（U13）：页 13 主档是分票（model-flake），silent 档是「全票一致但错」。
+  // 有这一项的页，registry 里必须有同名档（下面的护栏按「有档 ⟺ 有金值」判）。
+  silent?: { terminatedBy: TerminatedBy; evidence: Evidence }
 }
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
@@ -101,6 +104,8 @@ const EXPECTED: Record<string, Expected> = {
   'self-consistency': {
     ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:self-consistency 票=16×2' } },
     fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'vote-disagreement' } },
+    // §9.1 silent 形态：票全一致（相关样本）→ 流程 completed，只有质量门的独立算式拦下它。
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:unverified-consensus' } },
   },
   rag: {
     ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:RAG 有据作答 数字=-' } },
@@ -167,12 +172,39 @@ describe('门 2b：scenario:fixture-marker（全 16 页 ok / fail 两态）', ()
     })
   }
 
+  // U13：silent 档金值。跑的是页面自己的专项档 fixture —— 证据必须落在「completed + 质量门」上，
+  // 而不是「崩了」：silent 失效的危害恰恰是它看起来成功了。
+  for (const s of scenarios.filter((x) => EXPECTED[x.id]?.silent)) {
+    it(`${s.id} · silent 档：completed + 质量门证据 + 契约干净`, async () => {
+      const expected = EXPECTED[s.id]
+      const want = expected.silent
+      expect(want, `registry 的 ${s.id} 缺 silent 金值`).toBeDefined()
+      const trace = await runScenario(s, 'failSilent')
+      expect(trace.terminatedBy).toBe(want!.terminatedBy)
+      expect(trace.terminatedBy, 'silent 的定义是「跑完了但被质量门拦下」，completed 是它的一半').toBe('completed')
+      const hits = countEvidence(trace.events, want!.evidence)
+      expect(hits, `silent 档应恰有一条 ${showEvidence(want!.evidence)}，实际 ${hits} 条；事件流=${JSON.stringify(trace.events)}`).toBe(1)
+      expect(validate(trace, trace.declared)).toEqual([])
+      expect(hasNote(trace.events, FALLBACK_MARKER), '该页 fixture 没命中，落到了全局兜底').toBe(false)
+      expect(trace.events.every((e) => e.cost_measured !== true)).toBe(true)
+    })
+  }
+
   // 护栏：期望表的键必须与 registry 的 id 集合严格相等。
   // 少一条 = 新增页静默跳过断言；多一条 = 页面被删了期望值还留着骗人。
   it('期望表与 registry 的页面集合一一对应', () => {
     const registryIds = scenarios.map((s) => s.id).sort()
     const tableIds = Object.keys(EXPECTED).sort()
     expect(tableIds).toEqual(registryIds)
+  })
+
+  // 护栏：silent 档「有档 ⟺ 有金值」。只有一边有，就是「跑了档没人断言」或「断言指向不存在的档」。
+  it('silent 金值与 registry 的 failSilent 档一一对应', () => {
+    for (const s of scenarios) {
+      const hasTone = s.fixtures.failSilent !== undefined
+      const hasGold = EXPECTED[s.id]?.silent !== undefined
+      expect(hasGold, `${s.id}: registry failSilent=${hasTone} / 金值 silent=${hasGold}（必须同时存在或同时缺席）`).toBe(hasTone)
+    }
   })
 
   // 护栏：证据形状只许 §2b 点名的那几种，禁止退回「整条 trace 含子串」。

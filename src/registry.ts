@@ -50,7 +50,7 @@ import ragCode from './scenarios/advanced/rag/scenario.ts?raw'
 import ragDoc from './scenarios/advanced/rag/doc.md?raw'
 import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
 import refDoc from './scenarios/advanced/reflection/doc.md?raw'
-import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
+import { fail as scFail, failSilent as scFailSilent, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export interface Scenario {
@@ -68,7 +68,9 @@ export interface Scenario {
   // 期望值不在这里声明：fixtures 只是模型桩，声明自己该产出什么无人执行（U10），
   // 期望值跟着断言走，放在 tests/scenario-gates.test.ts。
   // 只有 silent 一档的页（routing / memory / hitl）把 fail 指向它的专项档：UI 的「跑失效态」必须能触发本页唯一的失效形态。
-  fixtures: { ok: Fixture; fail: Fixture }
+  // `failSilent` 是可选的第二个失效档：多档页（如页 13 model-flake + silent）的两半各有自己的档，
+  // UI 的「跑失效态」仍走主档 `fail`（门 2b 只把 failSilent 当额外金值，不改变主档语义）。
+  fixtures: { ok: Fixture; fail: Fixture; failSilent?: Fixture }
 }
 
 export const scenarios: Scenario[] = [
@@ -188,7 +190,7 @@ export const scenarios: Scenario[] = [
     code: scCode,
     doc: scDoc,
     runtime: 'hand-written',
-    fixtures: { ok: scOk, fail: scFail },
+    fixtures: { ok: scOk, fail: scFail, failSilent: scFailSilent },
   },
   {
     id: 'rag',

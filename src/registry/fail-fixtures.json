@@ -278,6 +278,15 @@
             { "kind": "terminatedBy", "notEquals": "completed" },
             { "kind": "guard.block", "rule": "vote-disagreement" }
           ]
+        },
+        "same_source_judge_no_signal": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "相关样本：三票都答同一个错答案（17），投票器看到的是「全票一致」→ 流程 completed、没有 vote-disagreement；投票器与生成器同源，手里没有独立信号，只有不依赖模型的质量门（firstDayBelow 算式）看得见答案是错的",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:unverified-consensus" }
+          ]
         }
       }
     }

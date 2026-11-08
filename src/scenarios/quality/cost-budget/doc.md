@@ -9,6 +9,9 @@ cost:
   measured: false
   range: [4.2, 4.7] # mock 实跑：ok 4.7 / failSilent 4.2，区间取两档 [min, max]，可复算依据见「成本口径」
   source: mock-fixtures
+  oneshot: # 同任务单次直调基线（§6.1 规则 2）：由 fixtures.ts 声明，不是测量值；premiumRatio 的分母 = 17 + 100
+    promptChars: 17
+    outputChars: 100
 sources:
   - url: https://www.anthropic.com/engineering/building-effective-agents
     kind: official
@@ -75,6 +78,8 @@ tools: [] # 本页不引第三方库
 口径是**步进放大（字符比）**：分母钉死为本页第一次调用的字符和，分子是整轮 run 的字符和总和，
 由 `costRatio(events)` 唯一实现、可由事件流复算（`llm.call.promptChars` 与 `llm.result.outputChars` 各自求和）。
 `premiumRatio` 用 `fixture.oneshot` 声明的同任务单次直调基线（17 + 100 = 117 字符）。
+基线同时写在本页 front-matter 的 `cost.oneshot` 里：门 6 拿它与 `fixtures.ts` 的声明逐项对账
+（有基线才准报倍数；两处不等、或基线与 fixture 分家，都红）。
 
 | 档 | 调用数 | promptChars | outputChars | 合计 | `stepRatio` = 合计 ÷ 首次调用 | `premiumRatio` = 合计 ÷ 117 | 预算判定 |
 |---|---|---|---|---|---|---|---|

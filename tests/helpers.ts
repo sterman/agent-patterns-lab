@@ -9,7 +9,7 @@ const LG_MODULES = { '@langchain/langgraph': lg as unknown as Record<string, unk
 
 export function runScenario(
   s: Scenario,
-  tone: 'ok' | 'fail' = 'ok',
+  tone: 'ok' | 'fail' | 'failSilent' = 'ok',
   extra: { now?: number; seed?: number; runId?: number } = {},
 ) {
   const fixture = s.fixtures[tone]

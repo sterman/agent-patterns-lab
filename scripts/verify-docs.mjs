@@ -16,6 +16,10 @@
 //   node scripts/verify-docs.mjs --online              # 在线全量档（nightly）：逐条 HTTP 取源、记状态
 //   node scripts/verify-docs.mjs --online --dry-run    # 在线档的判定路径，但一次网络都不打（可离线复跑）
 //
+// 另两条 page-context 对账（只有绑得到页才做；跳过会打 notice，不静默放行）：
+//   U5 `injected_globals` 必须等于页面源码实际引用的注入源（Date / Math / performance）—— scripts/lib/injected-globals.mjs
+//   U3 `cost.oneshot` 必须等于 fixtures.ts 声明的同任务单次直调基线（有基线才准报倍数）—— scripts/lib/cost-baseline.mjs
+//
 // 三档（§6 表）在本脚本里的落点：
 //   离线           —— 无 flag：front-matter / 词表 / fixtures / 源的结构校验，不取网。
 //   路径触发       —— `--file`：页面范围 = 给定文件，**源范围也缩到这些文件**（summary 的 `sources=k/m`
@@ -41,6 +45,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, resolve, relative } from 'node:path'
 import { checkEntrypoints, normalizeKinds, verifyFailFixtures } from './lib/fail-fixtures.mjs'
 import { checkSources, SOURCES_PER_PAGE_MAX } from './lib/doc-sources.mjs'
+import { checkInjectedGlobals } from './lib/injected-globals.mjs'
+import { COST_KEYS, checkCostBaseline, readFixtureOneshots } from './lib/cost-baseline.mjs'
 import { createTsLoader, loadRuntime } from './lib/ts-runtime.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
@@ -352,6 +358,13 @@ export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now 
     add('cost', 'cost 必须是映射（unit/measured/range|value/source）', 'schema.invalid')
   } else {
     const c = data.cost
+    // cost 的键是闭集：新增键先改 §6.1。拼错（oneShot / one_shot）不许静默通过 —— 那正是
+    // 「字段写了但没人读」的形态，U3 的原始缺陷就是这么活下来的。
+    for (const key of Object.keys(c)) {
+      if (!COST_KEYS.includes(key)) {
+        add(`cost.${key}`, `未知 cost 字段 ${key}：§6.1 只定义 ${COST_KEYS.join(' / ')}（新增字段要先改契约）`, 'schema.unknown')
+      }
+    }
     if (!['char-ratio', 'token-ratio'].includes(c.unit)) add('cost.unit', `cost.unit 只能是 char-ratio / token-ratio，收到 ${JSON.stringify(c.unit)}`, 'value.invalid')
     if (typeof c.measured !== 'boolean') add('cost.measured', 'cost.measured 必须是布尔值', 'schema.invalid')
 
@@ -583,6 +596,8 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
 
   const pages = []
   const unbound = []
+  // 读 fixtures.ts 的加载器（U3 要拿 fixtures 声明的 oneshot 基线）。一次建好、全页复用。
+  const fixtureLoader = createTsLoader()
   // 源级校验的范围（§6 路径触发档）：**按文件**收集，不要求绑到页 ——
   // 仓外 temp doc 的源一样要按同一口径数（它有 sources 就该被数，没有就 0 条）。
   const sourcePages = []
@@ -627,6 +642,52 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     // fixturesFile 只用于定位：fixture 跑不起来时红要指到 fixtures.ts 的导出，不指 doc.md（缺陷不在那儿）。
     const fixturesFile = scenarioDir ? display(join(scenarioDir, 'fixtures.ts')) : undefined
     pages.push({ pageId, file: display(file), tags: pageTags, kinds: normalizeKinds(data?.fail_kind), scenarioDir, fixturesFile })
+
+    // U5 / U3 的对账：两件事的信号都在**页面源码**里（scenario.ts 引用了哪些注入物、
+    // fixtures.ts 声明了哪个 oneshot 基线），所以只有绑得到页才做。绑不到就明说跳过 ——
+    // 「跳过」不许与「通过了」共用同一句话。
+    if (scenarioDir) {
+      const scenarioFile = join(scenarioDir, 'scenario.ts')
+      let code = null
+      try {
+        code = readFileSync(scenarioFile, 'utf8')
+      } catch (e) {
+        violations.push({
+          file: display(file),
+          line: 1,
+          field: 'injected_globals',
+          message: `读不到 ${display(scenarioFile)}（${e.message}）：注入源与实际对不上账，按红处理（fail-closed）`,
+          code: 'injected.parse',
+        })
+      }
+      if (code !== null) {
+        violations.push(
+          ...checkInjectedGlobals({
+            declared: data?.injected_globals,
+            source: code,
+            file: display(file),
+            sourceFile: display(scenarioFile),
+            line: lines.injected_globals ?? 1,
+          }),
+        )
+      }
+      violations.push(
+        ...checkCostBaseline({
+          cost: data?.cost,
+          text,
+          lines,
+          file: display(file),
+          fixtureOneshots: readFixtureOneshots(scenarioDir, fixtureLoader),
+          fixtureFile: fixturesFile,
+        }),
+      )
+    } else {
+      notices.push({
+        file: display(file),
+        field: 'injected_globals',
+        message: '这份 doc 没绑到页：injected_globals 与 cost.oneshot 未与页面源码/fixture 对账（仓外 doc 用 --page <页id> 绑定后才对账）',
+      })
+    }
   }
 
   // ── 失败证据档（catalog §3 / §9.1）：表形状 → 覆盖 → 分档 → 真的跑一遍看事件 ──
