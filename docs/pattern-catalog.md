@@ -32,7 +32,7 @@
 | # | 模式 | 事件类型 | 关键前提 | 落地 | doc | fails_when 标签 |
 |---|---|---|---|---|---|---|
 | 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | 已落地（框架） | `src/scenarios/orchestration/supervisor/doc.md` | `no_termination_condition` |
-| 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | 已落地（手写） | `src/scenarios/advanced/reflection/doc.md` | `same_source_judge_no_signal` |
+| 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | 已落地（手写） | `src/scenarios/advanced/reflection/doc.md` | `same_source_judge_no_signal` `no_termination_condition` |
 | 13 | self-consistency | `step` `llm.call` | 采样真独立 | ≈2–3×（`cost.range` [2, 3]） | 已落地（手写） | `src/scenarios/advanced/self-consistency/doc.md` | `correlated_samples` `same_source_judge_no_signal` |
 | 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | 已落地（手写） | `src/scenarios/advanced/rag/doc.md` | `unsupported_by_retrieval` |
 | 15 | durable run | `run.start` `run.end` `step` | 崩溃可恢复 | 已落地（框架） | `src/scenarios/orchestration/durable-run/doc.md` | `non_resumable_state` |
@@ -48,6 +48,13 @@
 
 **变更记录**
 
+- 2026-11-08 用户裁定 (b)：页 12 补 `mechanism` 档，复用 §3 现有 `no_termination_condition`，**未新增词条**，总数保持 **15**。
+  落地提交 `af70e9a`（`src/registry/fail-fixtures.json` 的 reflection 条目新增 `no_termination_condition` → `fixture: fail` / `fail_kind: mechanism`，
+  证据 = `guard.block{rule:'steps-over-max'}` + `terminatedBy ≠ completed` + `note{text:'error: steps-over-max:40'}`；`doc.md` 的 `fail_kind` 变 `[silent, mechanism]`、`fails_when` 两条）。
+  实测（本卡 `t_c3d82a67` 在 master `af70e9a`）：`node scripts/verify-docs.mjs --now 2026-11-08` → `fixtures=21/21`、`docs=16/16`、EXIT=0；
+  `npx vitest run` → **19 files / 371 passed**。QA 卡 `t_7f107356` 冷跑三档读字段（fail 档 `terminatedBy=error`、事件 43、`guard.block` 唯一一条 `rule='steps-over-max'` 紧贴 `note{text:'error: steps-over-max:40'}`）与两条变异：
+  ① 删 `src/runtime/core.ts:68` 的 `guard.block` push → 门 6 EXIT=1 且 4 处违规逐条点名 reflection / evaluator-optimizer / react / supervisor；
+  ② 页 12 的 `rule` 改为前缀 `steps` → 门 6 恰好 1 处违规（报文显示 trace 里确有 `guard.block`，但 rule 不等），证明「拦过」不算证据、前缀不算精确匹配。
 - 2026-11-08（PM 签）：新增 `no_termination_condition`，同时移除 `unclear_agent_boundary`。
   理由：supervisor 页唯一可触发的 fail 是**永不终止 → `steps-over-max:40`**（`src/scenarios/orchestration/supervisor/fixtures.ts` 的
   `expect.marker` 即此值），`unclear_agent_boundary` 描述的是设计期属性，页面上无法被 fixture 触发，
@@ -203,14 +210,14 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 - 页 6 已于 v5.12 补齐（`no_termination_condition`）。
 - **v5.14（batch-2）四页均为单档，不需要第二标签**：页 4 orchestrator-workers（`mechanism`，`unplannable_subtasks`）、页 8 memory（`silent`，`no_eviction_policy`）、页 9 guardrails（`mechanism`，`stale_rule_definition`）、页 10 hitl（`silent`，`approval_fatigue`）——每页 `doc.md` 的 `fail_kind` 只有一个值，A11 对称覆盖自然满足；catalog §1 行 4/8/9/10 的标签数保持 1，**词表零新增**。
 - **v5.15（batch-3）四页落地备注**（`fail_kind` 逐页取自 `doc.md` front-matter，标签数取自 `src/registry/fail-fixtures.json`；两态证据取自 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表）：
-  - **页 12 reflection**（手写，`c0d6be8`）：`fail_kind: silent` **单档**（`doc.md:5`）、标签 `same_source_judge_no_signal`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:reflection 外部校验通过 轮=1}`；fail `completed` + `guard.block{rule:'quality-gate:self-judge-no-signal'}`（`scenario.ts:52`）+ `note{轮=0}`。**与页 5 的对照关系**：同一条标签、互补的两半——页 5 证明「同源裁判给的是噪音」，页 12 指出噪音的来源是**缺外部判据**（任务卡带外部可核验判据 → 外部校验这一支能收敛；没有 → 同源自评 `score=10` 而稿子缺「监控告警」）。两页互为正反面。**⚠️ 两条未解决项（不许当成已落地）**：① **本表 row 12 的 `silent + mechanism` 与本页实现的单档 `silent` 冲突，属待裁项**（QA 复核 `t_532e5853` 提出、`t_bae28376` 交付第 4 节第 1 条）——两条出路：按实现把 row 12 改单档，或给页 12 补 `mechanism` 侧（补则新增一条标签：19 → 20 条、`fixtures=19/19` → `20/20`）；**本卡只记现状，不裁决**（**v5.16 复核：仍未裁**，等用户拍板；实现侧保持单档 `silent` 不动）。② **页 12 ↔ 页 5 的互链已修（`b04a95f`，v5.15 曾各少一级 `../` → 404）**：现为 `../../base/evaluator-optimizer/doc.md` / `../../advanced/reflection/doc.md`，双向 `test -f` OK；门 6 的静态链接检查（`1fbd32d`）实测 `相对链接 2 条 / 违规 0 条`，这两条就是被查的对象。
+  - **页 12 reflection**（手写，`c0d6be8`）：`fail_kind: silent` **单档**（`doc.md:5`）、标签 `same_source_judge_no_signal`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:reflection 外部校验通过 轮=1}`；fail `completed` + `guard.block{rule:'quality-gate:self-judge-no-signal'}`（`scenario.ts:52`）+ `note{轮=0}`。**与页 5 的对照关系**：同一条标签、互补的两半——页 5 证明「同源裁判给的是噪音」，页 12 指出噪音的来源是**缺外部判据**（任务卡带外部可核验判据 → 外部校验这一支能收敛；没有 → 同源自评 `score=10` 而稿子缺「监控告警」）。两页互为正反面。**两条曾登记项**：① **本表 row 12 的 `silent + mechanism` 与当时实现的单档 `silent` 冲突**（QA 复核 `t_532e5853` 提出、`t_bae28376` 交付第 4 节第 1 条）——**已关闭（2026-11-08 用户裁定 (b)）**：走「给页 12 补 `mechanism` 侧」这条出路，由 `af70e9a` 落地（`fail` 档 = `guard.block{rule:'steps-over-max'}` + `note{text:'error: steps-over-max:40'}`，`doc.md` 的 `fail_kind` 变 `[silent, mechanism]`），声明标签数 20 → **21**（`fixtures=21/21`），**未新增词条**（复用 §3 现有 `no_termination_condition`，词表仍 15 条）；QA 卡 `t_7f107356` 冷跑三档读字段 + 两条变异，记录见 §3 变更记录。② **页 12 ↔ 页 5 的互链已修（`b04a95f`，v5.15 曾各少一级 `../` → 404）**：现为 `../../base/evaluator-optimizer/doc.md` / `../../advanced/reflection/doc.md`，双向 `test -f` OK；门 6 的静态链接检查（`1fbd32d`）实测 `相对链接 2 条 / 违规 0 条`，这两条就是被查的对象。
   - **页 14 rag**（手写，`d237047`）：`fail_kind: silent`、标签 `unsupported_by_retrieval`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:RAG 有据作答 数字=-}`；fail `completed` + `guard.block{rule:'quality-gate:unsupported-by-retrieval'}`（`scenario.ts:42`）——无据判定由 `unsupportedNumbers()` 数答案里的数字得出，不靠文案子串。
   - **页 15 durable-run**（框架，`7da7c5c`）：`fail_kind: mechanism`、标签 `non_resumable_state`、fail 档 `fail`。两态 = ok `completed` + `note{marker:durable-run 复原 fetch 续跑至 fetch/draft/review}`；fail `error` + `throw`（`scenario.ts:90`）+ `note{marker:durable-run 检查点不可解析 重跑 3 步}`——证据是 `parseCheckpoint()` 反序列化不出进度，不是「崩了」这件事实本身。
   - **页 16 cost-budget**（手写，`8148303`）：`fail_kind: silent`、标签 `unmeasured_cost`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5}`；fail `completed` + `guard.block{rule:'quality-gate:unmeasured-cost'}`（`scenario.ts:39`）。页面三个比值全部由 `costBreakdown(events)` 从 `llm.result.outputChars` 算出；`fixtures.ts` 的 `oneshot` 只提供 `premiumRatio` 的分母（同任务单次直调），不是测量值。
-  - 页 12/14/16 是 `silent` 单档、页 15 是 `mechanism` 单档，**四页都不需要第二标签**（A11 对称覆盖自然满足）。
+  - 页 14/16 是 `silent` 单档、页 15 是 `mechanism` 单档，**三页都不需要第二标签**（A11 对称覆盖自然满足；页 12 原为单档，2026-11-08 用户裁定 (b) 后补 `mechanism` 档，见 §3）。
   - **v5.16（`95324d5`）页 13 补第二档**：self-consistency 的 `fail_kind` 由 `model-flake` 改为 `[model-flake, silent]`，新增 `failSilent` 档（相关样本一致 → 假共识），第二标签 **`same_source_judge_no_signal`**（取自 §3 现有 15 条，**零新增词**），证据 = `completed` + `guard.block{rule:'quality-gate:unverified-consensus'}`；本表 row 13 与 §1 行 13 同步。同时修掉 v5.15 收口时 **§1 行 13 丢掉成本列**的缺陷（`采样真独立` 当时落在成本列上）：补回 `≈2–3×`，取自该页 `cost.range: [2, 3]`。
 
-词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（**v5.16 现值：16 页共 20 条**）；页 13 的 `silent` 侧已在 `95324d5` 补入，本节 v5.15 备注里「19 → 20 条」的预期已兑现，不按 fixture 数计。
+词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（**v5.17 现值：16 页共 21 条**）；页 13 的 `silent` 侧已在 `95324d5` 补入、页 12 的 `mechanism` 侧已在 `af70e9a` 补入，本节 v5.15 备注里「19 → 20 条」的预期与 v5.16 的「20 条」都已兑现，不按 fixture 数计。
 
 | 页 | fail_kind |
 |---|---|
@@ -225,7 +232,7 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 | 9 护栏 | mechanism |
 | 10 HITL | **silent**（审批疲劳=全过） |
 | 11 supervisor | mechanism（已落） |
-| 12 reflection | **silent** + mechanism（**待裁**：实现为单档 `silent`，见 §9.1 v5.15 备注） |
+| 12 reflection | **silent** + mechanism（**已按用户裁定 (b) 补齐两档**，`af70e9a`：`silent` 侧 = `failSilent` + `guard.block{rule:'quality-gate:self-judge-no-signal'}`，`mechanism` 侧 = `fail` + `guard.block{rule:'steps-over-max'}` + `note{text:'error: steps-over-max:40'}`；`fixtures 21/21`，词表仍 15 条） |
 | 13 self-consistency | model-flake + **silent**（相关样本一致 → 假共识：`completed` + `guard.block{rule:'quality-gate:unverified-consensus'}`，`95324d5`） |
 | 14 RAG | **silent**（无据作答） |
 | 15 durable run | mechanism |
