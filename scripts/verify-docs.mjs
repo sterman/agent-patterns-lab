@@ -7,12 +7,21 @@
 // 契约见 docs/acceptance-gates.md §6 / §6.0；映射表在 src/registry/fail-fixtures.json。
 //
 // 用法：
-//   node scripts/verify-docs.mjs                       # 扫 src/scenarios/**/doc.md
-//   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档）
+//   node scripts/verify-docs.mjs                       # 扫 src/scenarios/**/doc.md（离线档）
+//   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档：只跑这些文件的源）
 //   node scripts/verify-docs.mjs --now 2026-11-08      # 注入时钟，用于 verified ≤90 天判定
 //   node scripts/verify-docs.mjs --now-today           # 脚本自己解析本地当天日期，并把它打进输出
 //   node scripts/verify-docs.mjs --file <doc.md> --page <页id>   # 把仓外 doc 绑到一页（否则它的标签无从验证）
 //   node scripts/verify-docs.mjs --fail-map <json>     # 换映射表（只给测试注入坏表用；入口自检禁止它出现在 gate:docs 里）
+//   node scripts/verify-docs.mjs --online              # 在线全量档（nightly）：逐条 HTTP 取源、记状态
+//   node scripts/verify-docs.mjs --online --dry-run    # 在线档的判定路径，但一次网络都不打（可离线复跑）
+//
+// 三档（§6 表）在本脚本里的落点：
+//   离线           —— 无 flag：front-matter / 词表 / fixtures / 源的结构校验，不取网。
+//   路径触发       —— `--file`：页面范围 = 给定文件，**源范围也缩到这些文件**（summary 的 `sources=k/m`
+//                     是这条的机器判读点：全量 16/16 vs 单文件 1/1）。每页源上限 4（§6 原文）。
+//   在线全量       —— `--online`：全部页的全部源逐条取网；失败 = 违规 + `issue …` 行 + `stale …` 行。
+//                     网络只走注入的 `fetcher`（默认 globalThis.fetch），只在 `--online` 分支里出现。
 //
 // 时钟口径：脚本从不隐式读真实时钟。
 //   --now <ISO>  完全由调用方注入，可复现。
@@ -31,6 +40,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, resolve, relative } from 'node:path'
 import { checkEntrypoints, normalizeKinds, verifyFailFixtures } from './lib/fail-fixtures.mjs'
+import { checkSources, SOURCES_PER_PAGE_MAX } from './lib/doc-sources.mjs'
 import { createTsLoader, loadRuntime } from './lib/ts-runtime.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
@@ -378,7 +388,7 @@ export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now 
     if (c.unit === 'token-ratio' && c.measured !== true) add('cost.unit', 'token-ratio 只在接真模型 usage（measured: true）后可用；mock 阶段只能 char-ratio', 'value.invalid')
   }
 
-  // sources：至少一条可追来源
+  // sources：至少一条可追来源，上限见 §6 路径触发档（≤4 URL/页）
   if (!('sources' in data)) {
     add('sources', '缺 sources（至少一条官方/权威来源）', 'schema.missing')
   } else if (!Array.isArray(data.sources) || data.sources.length === 0) {
@@ -390,6 +400,10 @@ export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now 
       if (!isStr(s.kind)) add(`sources[${i}].kind`, 'sources[].kind 必填', 'schema.missing')
       if (!Array.isArray(s.assert) || s.assert.length === 0 || s.assert.some((a) => !isStr(a))) add(`sources[${i}].assert`, 'sources[].assert 必须是非空的字符串数组（来源里断言了什么）', 'schema.invalid')
     })
+    // §6 路径触发档：「只跑改动文件里的源（≤4 URL）」。上限不达标就没法只跑改动页 —— 不是性能问题，是范围契约。
+    if (data.sources.length > SOURCES_PER_PAGE_MAX) {
+      add('sources', `sources 最多 ${SOURCES_PER_PAGE_MAX} 条（§6 路径触发档只跑改动页的源，≤4 URL），收到 ${data.sources.length} 条 —— 超了要拆页，不是把门跑慢`, 'sources.limit')
+    }
   }
 
   // tools：license 机器来源（§6 离线档）
@@ -447,7 +461,7 @@ const display = (file) => {
 }
 
 const parseArgs = (argv) => {
-  const opts = { files: [], filePages: [], now: null, nowToday: false, failMap: null }
+  const opts = { files: [], filePages: [], now: null, nowToday: false, failMap: null, online: false, dryRun: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--file') {
@@ -471,10 +485,17 @@ const parseArgs = (argv) => {
       const v = argv[++i]
       if (!v) throw new Error('--fail-map 需要一个 JSON 路径')
       opts.failMap = resolve(REPO_ROOT, v)
+    } else if (a === '--online') {
+      opts.online = true
+    } else if (a === '--dry-run') {
+      opts.dryRun = true
     } else if (a === '--help' || a === '-h') opts.help = true
     else throw new Error(`未知参数：${a}`)
   }
   if (opts.nowToday && opts.now !== null) throw new Error('--now 与 --now-today 只能给一个（谁说了算不猜）')
+  // --dry-run 是「在线档的判定路径但不取网」；单独的 --dry-run 没有语义（离线档本来就不取网）——
+  // 当成用法错误而不是静默忽略：静默忽略会让人以为「跑了在线档」。
+  if (opts.dryRun && !opts.online) throw new Error('--dry-run 只能与 --online 一起用（离线档本来就不取网）')
   return opts
 }
 
@@ -484,7 +505,7 @@ export function localToday(clock = new Date()) {
   return `${clock.getFullYear()}-${p(clock.getMonth() + 1)}-${p(clock.getDate())}`
 }
 
-const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md> [--page <页id>]]... [--now <YYYY-MM-DD> | --now-today] [--fail-map <json>]`
+const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md> [--page <页id>]]... [--now <YYYY-MM-DD> | --now-today] [--fail-map <json>] [--online [--dry-run]]`
 
 /**
  * 跑一页的某个 fixture 档，返回真实事件流。
@@ -503,7 +524,7 @@ export async function runPageFixture({ scenarioDir, tone, runtime }) {
   return rt.execute({ code, createContext: (emit) => create(emit, fixture), modules })
 }
 
-export async function main(argv = process.argv.slice(2), { log = console.log, error = console.error } = {}) {
+export async function main(argv = process.argv.slice(2), { log = console.log, error = console.error, fetcher = null } = {}) {
   let opts
   try {
     opts = parseArgs(argv)
@@ -562,6 +583,9 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
 
   const pages = []
   const unbound = []
+  // 源级校验的范围（§6 路径触发档）：**按文件**收集，不要求绑到页 ——
+  // 仓外 temp doc 的源一样要按同一口径数（它有 sources 就该被数，没有就 0 条）。
+  const sourcePages = []
   for (const [idx, file] of files.entries()) {
     let text
     try {
@@ -580,6 +604,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     const bound = opts.filePages[idx] ?? null
     const pageId = bound ?? (insideScenarios ? basename(dirAbs) : null)
     const { data, lines } = parseFrontMatter(text)
+    sourcePages.push({ pageId: pageId ?? basename(dirAbs), file: display(file), sources: data?.sources })
     const pageTags = Array.isArray(data?.fails_when)
       ? data.fails_when.filter((t) => typeof t === 'string' && t.trim() !== '').map((t) => ({ tag: t, line: lines.fails_when ?? 1 }))
       : []
@@ -633,13 +658,34 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     return 2
   }
 
+  // ── 源级校验（§6 三档的「源」那一半）：离线只数；--file 只跑这些文件的源；--online 才取网 ──
+  // 真网络只允许出现在 --online 分支里（卡里的硬要求：可离线复跑）。fetcher 由调用方注入（默认 globalThis.fetch），
+  // 所以测试可以喂假实现，`--online --dry-run` 则一次都不调。
+  const mode = opts.online ? (opts.dryRun ? 'online-dry' : 'online') : opts.files.length > 0 ? 'path' : 'offline'
+  const effectiveFetcher = fetcher ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null)
+  if (opts.online && !opts.dryRun && !effectiveFetcher) {
+    error('--online 需要 fetch（node ≥18 自带）或注入 fetcher；拿不到网络能力时不许假装跑过在线档')
+    return 2
+  }
+  const src = await checkSources(sourcePages, {
+    online: opts.online,
+    dryRun: opts.dryRun,
+    fetcher: effectiveFetcher,
+    now: opts.now,
+    mode,
+  })
+  violations.push(...src.violations)
+  notices.push(...src.notices)
+
+  for (const line of src.lines) log(line)
   for (const n of notices) log(`note ${n.file}:${n.field} ${n.message}`)
   for (const v of violations) log(`${v.file}:${v.line}:${v.field} ✗ ${v.message} [${v.code}]`)
   // 汇总的 fixture 段是机器可判读 token：跑了几条 / 该跑几条 / 一条都没得跑，三种状态逐字节不同。
+  // `sources=k/m` 同理，是「路径触发档真的缩到该页源」的判读点（全量 16/16 vs 单文件 1/1）。
   const { ran, expected } = fx.counts
   const fixtures = expected === 0 ? 'skipped' : `${ran}/${expected}`
   log(
-    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，now=${
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，now=${
       opts.now ?? '未注入(跳过过期检查)'
     } → ${violations.length === 0 ? '绿' : `${violations.length} 处违规`}`,
   )

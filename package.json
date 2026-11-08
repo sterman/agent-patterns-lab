@@ -7,8 +7,10 @@
     "build": "vite build",
     "test": "vitest run",
     "gate:docs": "node scripts/verify-docs.mjs --now-today",
+    "gate:docs:online": "node scripts/verify-docs.mjs --online --now-today",
+    "gate:bundle": "node scripts/bundle-report.mjs",
     "env:check": "node scripts/check-env.mjs",
-    "verify": "pnpm test && pnpm gate:docs && pnpm build"
+    "verify": "pnpm test && pnpm gate:docs && pnpm build && pnpm gate:bundle"
   },
   "engines": {
     "node": ">=22.23.1 <23",

@@ -102,7 +102,7 @@ export declare const FLAKE_COUNTED_EVENT_TYPES: string[]
 /** A13：在闭集上算两档的差异集合 D（排序后的判别器 id）。 */
 export function diffSet(a: Trace, b: Trace): string[]
 
-/** A13：同输入判据 —— llm.call.promptChars 公共前缀 ≥ 1。 */
+/** A13：同输入判据 —— llm.call.promptHash 公共前缀 ≥ 1（U11 起用内容指纹，不用 promptChars）。 */
 export function sameInput(a: Trace, b: Trace): boolean
 
 export function normalizeKinds(v: unknown): string[]

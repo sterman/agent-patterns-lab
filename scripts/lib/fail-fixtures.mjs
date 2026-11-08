@@ -75,13 +75,23 @@ const outputCharsOf = (trace) =>
   eventsOf(trace)
     .filter((e) => isObj(e) && e.type === 'llm.result' && Number.isFinite(e.outputChars))
     .reduce((n, e) => n + e.outputChars, 0)
-/** 同输入判据的原料：llm.call.promptChars 序列。 */
-const promptSeqOf = (trace) => eventsOf(trace).filter((e) => isObj(e) && e.type === 'llm.call').map((e) => e.promptChars)
-/** 两个序列的公共前缀长度（逐项严格相等）。 */
+/**
+ * 同输入判据的原料：`llm.call.promptHash` 序列（U11）。
+ *
+ * 为什么不是 `promptChars`：长度只到「等长」——等长异文、同长重排都会被判成同一次调用
+ * （docs/acceptance-gates.md §6.0.1 U11 原样写着的洞）。promptHash 是输入内容的标识。
+ * fail-closed：缺 promptHash 的位置记为 null，**不与任何值相等**（含另一个 null）——
+ * 否则「两档都没发 hash」会以 `undefined === undefined` 判成同输入。
+ */
+const promptHashOf = (e) => (isObj(e) && isStr(e.promptHash) ? e.promptHash : null)
+const promptSeqOf = (trace) => eventsOf(trace).filter((e) => isObj(e) && e.type === 'llm.call').map(promptHashOf)
+/** 该 trace 里有没有至少一个真 hash（缺 hash 时用来把报错说清楚，而不是只说「前缀 = 0」）。 */
+const hasPromptHash = (trace) => promptSeqOf(trace).some((h) => h !== null)
+/** 两个序列的公共前缀长度（逐项严格相等；null 立刻截断）。 */
 function commonPrefixLength(a, b) {
   const n = Math.min(a.length, b.length)
   let i = 0
-  while (i < n && a[i] === b[i]) i += 1
+  while (i < n && a[i] !== null && b[i] !== null && a[i] === b[i]) i += 1
   return i
 }
 /**
@@ -98,7 +108,7 @@ export function diffSet(a, b) {
   }
   return out.sort()
 }
-/** 同输入：两档 llm.call.promptChars 序列的公共前缀 ≥ 1（分歧点之前拿到的是同一份输入）。 */
+/** 同输入：两档 llm.call.promptHash 序列的公共前缀 ≥ 1（分歧点之前拿到的是同一份输入）。 */
 export const sameInput = (a, b) => commonPrefixLength(promptSeqOf(a), promptSeqOf(b)) >= 1
 const eqSet = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
 
@@ -445,7 +455,8 @@ export function checkKinds(map, pages, mapPath = 'src/registry/fail-fixtures.jso
  * 判据（与 docs/u9/README.md §1–§3、探针 probe.mjs 判定等价）：
  *   A13.1 含 model-flake 的条目必须有 also + 非空 diverges；不含的条目不得有这两个字段（fixture.flake-pair）
  *   A13.2 两档都必须有 trace；缺哪一档要在消息里点名（fixture.no-evidence，与 A4 同码同语义）
- *   A13.3 同输入：llm.call.promptChars 序列公共前缀 ≥ 1（fixture.pair-input）
+ *   A13.3 同输入：llm.call.promptHash 序列公共前缀 ≥ 1（fixture.pair-input；U11 起不再用 promptChars——
+ *         「等长」不是「同输入」）
  *         （同 seed/now 由调用面保证：门脚本的 runPageFixture 不传 now/seed，core 走 DEFAULT_NOW/DEFAULT_SEED，
  *          两档同页同一次调用面 ⇒ 差异只能来自 Fixture.llm。这也是 probe 的判定口径。）
  *   A13.4 闭集上的差异集合 D = ∅ → 拒（fixture.pair-identical）
@@ -539,14 +550,23 @@ export function checkFlakePairs(map, pages, traces, mapPath = 'src/registry/fail
         continue
       }
 
-      // A13.3 同输入：公共前缀 ≥ 1。
+      // A13.3 同输入：公共前缀 ≥ 1（U11：看 promptHash，不看 promptChars）。
       const lcp = commonPrefixLength(promptSeqOf(primary), promptSeqOf(also))
       if (lcp < 1) {
+        const missingHash = [!hasPromptHash(primary) ? '主档' : null, !hasPromptHash(also) ? '对照档' : null].filter(Boolean)
         v.push({
           file: mapPath,
           line: 1,
           field: `${f}.also`,
-          message: `同输入不成立：两档 llm.call.promptChars 的公共前缀 = ${lcp}（要求 ≥ 1）。主档 promptChars=[${promptSeqOf(primary).join(',')}] 对照档=[${promptSeqOf(also).join(',')}]：差异可能来自任务输入本身，归因失效——两档共享同一输入模板，差异只能来自 Fixture.llm`,
+          message: `同输入不成立：两档 llm.call.promptHash 的公共前缀 = ${lcp}（要求 ≥ 1）。主档=[${promptSeqOf(primary)
+            .map((h) => (h ? h.slice(0, 15) : 'null'))
+            .join(',')}] 对照档=[${promptSeqOf(also)
+            .map((h) => (h ? h.slice(0, 15) : 'null'))
+            .join(',')}]：差异可能来自任务输入本身，归因失效——两档共享同一输入模板，差异只能来自 Fixture.llm${
+            missingHash.length > 0
+              ? `。另：${missingHash.join('/')} 的 llm.call 缺 promptHash（U11 之前的事件流没有内容标识，判据不可用）——先让 runtime 发 promptHash`
+              : ''
+          }`,
           code: 'fixture.pair-input',
         })
         continue

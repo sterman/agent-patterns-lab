@@ -37,8 +37,11 @@ afterAll(() => {
 })
 
 // ── 单元层的假数据（形状与 events.schema.json 一致）────────────────────────────
-
-const call = (chars: number) => ({ type: 'llm.call', model: 'mock', promptChars: chars })
+// U11 起 `llm.call` 带 `promptHash`（输入的内容标识）：A13.3 的「同输入」判据看它，
+// 不再看 promptChars —— 长度只到「等长」。假数据用「同一个 chars → 同一个假 hash」构造，
+// 这样 `call(64)` 与 `call(64)` 同输入、`call(32)` 与 `call(64)` 不同输入，语义与真 trace 一致。
+const fakeHash = (chars: number) => `sha256:${String(chars).padStart(16, '0')}${'0'.repeat(48)}`
+const call = (chars: number, hash: string = fakeHash(chars)) => ({ type: 'llm.call', model: 'mock', promptChars: chars, promptHash: hash })
 const result = (chars: number) => ({ type: 'llm.result', model: 'mock', outputChars: chars, cost_measured: false })
 const guard = (rule: string) => ({ type: 'guard.block', rule })
 const note = (text: string) => ({ type: 'note', text })
@@ -65,7 +68,7 @@ describe('门 6 · A13 单元：四条新红 + 绿（判据在 checkFlakePairs �
   it('绿：D 恰好等于 diverges → 零违规（两档真差异 = 声明）', () => {
     const entry = flakeEntry({ also: 'failAlt', diverges: D_PAIR })
     expect(pairOf(entry, { fail: PRIMARY, failAlt: ALSO })).toEqual([])
-    // 探针的判定口径：同输入看 promptChars 公共前缀，差异只看闭集
+    // 探针的判定口径：同输入看 promptHash 公共前缀，差异只看闭集
     expect(sameInput(PRIMARY, ALSO)).toBe(true)
     expect(D_PAIR).toEqual(['event-count:guard.block', 'guard.block.rule', 'outputChars', 'terminatedBy'])
   })
@@ -86,6 +89,26 @@ describe('门 6 · A13 单元：四条新红 + 绿（判据在 checkFlakePairs �
     expect(v.map((x) => x.code)).toEqual(['fixture.pair-input'])
     expect(v[0].message).toContain('公共前缀 = 0')
     expect(v[0].message).toContain('差异可能来自任务输入本身')
+  })
+
+  it('pair-input（U11）：等长异文 → 拒。长度相同但 promptHash 不同 = 不是同一次输入', () => {
+    // 旧判据（promptChars 公共前缀）在这里会判成「同输入」而放行：这正是 U11 说的洞。
+    const a = trace('error', [call(64), result(10), guard('demo-block')])
+    const b = trace('completed', [call(64, fakeHash(99)), result(12)])
+    const v = pairOf(flakeEntry({ also: 'failAlt', diverges: D_PAIR }), { fail: a, failAlt: b })
+    expect(v.map((x) => x.code)).toEqual(['fixture.pair-input'])
+    expect(v[0].message).toContain('公共前缀 = 0')
+  })
+
+  it('pair-input（U11 fail-closed）：llm.call 缺 promptHash → 拒，不因「两边都没 hash」假成立', () => {
+    // 两侧都缺 hash 时若写成 a[i] === b[i] 会以 undefined === undefined 判成同输入。
+    const bare = (chars: number) => ({ type: 'llm.call', model: 'mock', promptChars: chars })
+    const a = trace('error', [bare(64), result(10), guard('demo-block')])
+    const b = trace('completed', [bare(64), result(12)])
+    const v = pairOf(flakeEntry({ also: 'failAlt', diverges: D_PAIR }), { fail: a, failAlt: b })
+    expect(v.map((x) => x.code)).toEqual(['fixture.pair-input'])
+    expect(v[0].message).toContain('缺 promptHash')
+    expect(sameInput(a, b)).toBe(false)
   })
 
   it('pair-weak：只声明 outputChars → 拒，码 fixture.pair-weak（辅助判别器不得单独出现）', () => {

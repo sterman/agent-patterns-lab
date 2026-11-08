@@ -2,6 +2,7 @@
 // 关键词分支只是兜底——每页必须自带 fixture 表（见 scenarios/*/fixtures.ts），
 // 否则 20 页的绿会全来自同一个 fallback，跟页面代码无关。
 import type { Ev } from './schema'
+import { promptHash } from './hash'
 
 export interface Fixture {
   // 该页专属的模型桩：prompt → 输出。缺省才落到全局兜底。
@@ -44,7 +45,9 @@ export function createMockContext(
   return {
     emit,
     llm: async (prompt: string) => {
-      emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length })
+      // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
+      // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
+      emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
       const out = answer(prompt)
       // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
       emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })

@@ -16,7 +16,8 @@
     ],
     "llm.call": [
       "model",
-      "promptChars"
+      "promptChars",
+      "promptHash"
     ],
     "tool.call": [
       "tool",

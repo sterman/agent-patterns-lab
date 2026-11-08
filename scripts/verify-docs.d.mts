@@ -61,5 +61,10 @@ export function runPageFixture(input: { scenarioDir: string; tone: string; runti
 
 export function main(
   argv?: string[],
-  io?: { log?: (message: string) => void; error?: (message: string) => void },
-): number
+  io?: {
+    log?: (message: string) => void
+    error?: (message: string) => void
+    /** 门 6 在线档的网络注入面（默认 globalThis.fetch）；测试注入假实现，`--online --dry-run` 一次都不调。 */
+    fetcher?: ((url: string, init?: unknown) => Promise<{ status: number; body?: { cancel?: () => unknown } }>) | null
+  },
+): Promise<number>

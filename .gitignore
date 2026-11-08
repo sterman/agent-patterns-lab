@@ -1,5 +1,6 @@
 node_modules
 dist
+.gate7-dist/
 *.local
 .worktrees/
 
