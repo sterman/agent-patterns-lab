@@ -173,9 +173,11 @@ describe('门 6：cost.source 闭集 + mock-fixtures 配对（§6.1 第 7 条）
 
 describe('门 6：反向门（词表真源不许分家）', () => {
   it('§2 表格出现 §3 没有的标签 → 红', () => {
+    // 锚定「行 11 的最后一个单元格」而不写死列数：v5.15 给 §1/§2 表格加了 `落地` / `doc` 两列，
+    // 这条反向门要证明的是「表里的标签必须 ⊆ §3」，不该因为排版加列而变红（也不该靠改测试来“修”）。
     const drifted = CATALOG.replace(
-      '| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `no_termination_condition` |',
-      '| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `unclear_agent_boundary` |',
+      /^(\| 11 \| supervisor \|.*\| )`no_termination_condition`( \|)$/m,
+      '$1`unclear_agent_boundary`$2',
     )
     expect(drifted).not.toBe(CATALOG)
     const r = verifyCatalog(drifted)

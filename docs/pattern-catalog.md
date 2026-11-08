@@ -14,29 +14,29 @@
 
 ## 1. 核心模式（10 页）
 
-| # | 模式 | 事件类型 | 能力依赖 | 成本量级（未实测） | fails_when 标签 |
-|---|---|---|---|---|---|
-| 1 | prompt chaining | `step` `llm.call` | 指令遵循 | ≈N×（N=链长） | `no_checkpoint_between_steps` `no_schema_retry` |
-| 2 | routing | `step` `llm.call` | 分类可靠性 | ≈1.1× | `ambiguous_class_boundary` |
-| 3 | parallelization | `step` `llm.call` | — | ≈K×（K=分支） | `hidden_branch_dependency` |
-| 4 | orchestrator-workers | `handoff` `step` `llm.call` | 规划能力 | ≈5–15× | `unplannable_subtasks` |
-| 5 | evaluator-optimizer | `step` `llm.call` `note` | **可验证裁判信号** | ≈3–10× | `same_source_judge_no_signal` `no_termination_condition` |
-| 6 | ReAct（工具循环） | `tool.call` `tool.result` `step` | function calling | ≈3–10× | `unverifiable_tool_result` `no_termination_condition` |
-| 7 | 结构化输出 | `llm.call` `guard.block` | 格式约束 | ≈1.2× | `no_schema_retry` |
-| 8 | 记忆（写/读） | `memory.write` `memory.read` | 检索质量 | ≈+1× 写 / +1× 读 | `no_eviction_policy` |
-| 9 | 护栏 / 守卫 | `guard.block` `note` | — | ≈0 | `stale_rule_definition` |
-| 10 | HITL | `hitl.ask` `hitl.answer` | — | 人时 | `approval_fatigue` |
+| # | 模式 | 事件类型 | 能力依赖 | 成本量级（未实测） | 落地 | doc | fails_when 标签 |
+|---|---|---|---|---|---|---|---|
+| 1 | prompt chaining | `step` `llm.call` | 指令遵循 | ≈N×（N=链长） | 已落地（手写） | `src/scenarios/base/prompt-chaining/doc.md` | `no_checkpoint_between_steps` `no_schema_retry` |
+| 2 | routing | `step` `llm.call` | 分类可靠性 | ≈1.1× | 已落地（手写） | `src/scenarios/base/routing/doc.md` | `ambiguous_class_boundary` |
+| 3 | parallelization | `step` `llm.call` | — | ≈K×（K=分支） | 已落地（手写） | `src/scenarios/base/parallelization/doc.md` | `hidden_branch_dependency` |
+| 4 | orchestrator-workers | `handoff` `step` `llm.call` | 规划能力 | ≈5–15× | 已落地（框架） | `src/scenarios/orchestration/orchestrator-workers/doc.md` | `unplannable_subtasks` |
+| 5 | evaluator-optimizer | `step` `llm.call` `note` | **可验证裁判信号** | ≈3–10× | 已落地（手写） | `src/scenarios/base/evaluator-optimizer/doc.md` | `same_source_judge_no_signal` `no_termination_condition` |
+| 6 | ReAct（工具循环） | `tool.call` `tool.result` `step` | function calling | ≈3–10× | 已落地（手写） | `src/scenarios/base/react/doc.md` | `unverifiable_tool_result` `no_termination_condition` |
+| 7 | 结构化输出 | `llm.call` `guard.block` | 格式约束 | ≈1.2× | 已落地（手写） | `src/scenarios/base/structured-output/doc.md` | `no_schema_retry` |
+| 8 | 记忆（写/读） | `memory.write` `memory.read` | 检索质量 | ≈+1× 写 / +1× 读 | 已落地（手写） | `src/scenarios/base/memory/doc.md` | `no_eviction_policy` |
+| 9 | 护栏 / 守卫 | `guard.block` `note` | — | ≈0 | 已落地（手写） | `src/scenarios/quality/guardrails/doc.md` | `stale_rule_definition` |
+| 10 | HITL | `hitl.ask` `hitl.answer` | — | 人时 | 已落地（手写） | `src/scenarios/quality/hitl/doc.md` | `approval_fatigue` |
 
 ## 2. 组合 / 进阶（6 页，必须建立在核心页之上）
 
-| # | 模式 | 事件类型 | 关键前提 | fails_when 标签 |
-|---|---|---|---|---|
-| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `no_termination_condition` |
-| 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | `same_source_judge_no_signal` |
-| 13 | self-consistency | `step` `llm.call` | 采样真独立 | `correlated_samples` |
-| 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | `unsupported_by_retrieval` |
-| 15 | durable run | `run.start` `run.end` `step` | 崩溃可恢复 | `non_resumable_state` |
-| 16 | 成本/延迟预算 | `llm.call` `llm.result` `note` | 需 `llm.result.outputChars` | `unmeasured_cost` |
+| # | 模式 | 事件类型 | 关键前提 | 落地 | doc | fails_when 标签 |
+|---|---|---|---|---|---|---|
+| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | 已落地（框架） | `src/scenarios/orchestration/supervisor/doc.md` | `no_termination_condition` |
+| 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | 已落地（手写） | `src/scenarios/advanced/reflection/doc.md` | `same_source_judge_no_signal` |
+| 13 | self-consistency | `step` `llm.call` | 采样真独立 | 已落地（手写） | `src/scenarios/advanced/self-consistency/doc.md` | `correlated_samples` |
+| 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | 已落地（手写） | `src/scenarios/advanced/rag/doc.md` | `unsupported_by_retrieval` |
+| 15 | durable run | `run.start` `run.end` `step` | 崩溃可恢复 | 已落地（框架） | `src/scenarios/orchestration/durable-run/doc.md` | `non_resumable_state` |
+| 16 | 成本/延迟预算 | `llm.call` `llm.result` `note` | 需 `llm.result.outputChars` | 已落地（手写） | `src/scenarios/quality/cost-budget/doc.md` | `unmeasured_cost` |
 
 ## 3. fails_when 受控词表（新增标签要改本节）
 
@@ -202,9 +202,14 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
   （终止条件全挂在裁判身上 → 撞 `steps-over-max`，由预算拦住）。
 - 页 6 已于 v5.12 补齐（`no_termination_condition`）。
 - **v5.14（batch-2）四页均为单档，不需要第二标签**：页 4 orchestrator-workers（`mechanism`，`unplannable_subtasks`）、页 8 memory（`silent`，`no_eviction_policy`）、页 9 guardrails（`mechanism`，`stale_rule_definition`）、页 10 hitl（`silent`，`approval_fatigue`）——每页 `doc.md` 的 `fail_kind` 只有一个值，A11 对称覆盖自然满足；catalog §1 行 4/8/9/10 的标签数保持 1，**词表零新增**。
-- **页 12（reflection）尚未建页：建页时适用同一规则**——第二标签同样只能从 §3 取、语义对应第二个 `fail_kind`，不许自造新词。
+- **v5.15（batch-3）四页落地备注**（`fail_kind` 逐页取自 `doc.md` front-matter，标签数取自 `src/registry/fail-fixtures.json`；两态证据取自 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表）：
+  - **页 12 reflection**（手写，`c0d6be8`）：`fail_kind: silent` **单档**（`doc.md:5`）、标签 `same_source_judge_no_signal`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:reflection 外部校验通过 轮=1}`；fail `completed` + `guard.block{rule:'quality-gate:self-judge-no-signal'}`（`scenario.ts:52`）+ `note{轮=0}`。**与页 5 的对照关系**：同一条标签、互补的两半——页 5 证明「同源裁判给的是噪音」，页 12 指出噪音的来源是**缺外部判据**（任务卡带外部可核验判据 → 外部校验这一支能收敛；没有 → 同源自评 `score=10` 而稿子缺「监控告警」）。两页互为正反面。**⚠️ 两条未解决项（不许当成已落地）**：① **本表 row 12 的 `silent + mechanism` 与本页实现的单档 `silent` 冲突，属待裁项**（QA 复核 `t_532e5853` 提出、`t_bae28376` 交付第 4 节第 1 条）——两条出路：按实现把 row 12 改单档，或给页 12 补 `mechanism` 侧（补则新增一条标签：19 → 20 条、`fixtures=19/19` → `20/20`）；**本卡只记现状，不裁决**。② **页 12 ↔ 页 5 的互链对照已建立，但两条链接各少一级 `../`（实际解析到 `src/scenarios/advanced/base/`、`src/scenarios/base/advanced/`，均不存在 → 404），路径缺陷待 `t_45e363a0` 修**。
+  - **页 14 rag**（手写，`d237047`）：`fail_kind: silent`、标签 `unsupported_by_retrieval`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:RAG 有据作答 数字=-}`；fail `completed` + `guard.block{rule:'quality-gate:unsupported-by-retrieval'}`（`scenario.ts:42`）——无据判定由 `unsupportedNumbers()` 数答案里的数字得出，不靠文案子串。
+  - **页 15 durable-run**（框架，`7da7c5c`）：`fail_kind: mechanism`、标签 `non_resumable_state`、fail 档 `fail`。两态 = ok `completed` + `note{marker:durable-run 复原 fetch 续跑至 fetch/draft/review}`；fail `error` + `throw`（`scenario.ts:90`）+ `note{marker:durable-run 检查点不可解析 重跑 3 步}`——证据是 `parseCheckpoint()` 反序列化不出进度，不是「崩了」这件事实本身。
+  - **页 16 cost-budget**（手写，`8148303`）：`fail_kind: silent`、标签 `unmeasured_cost`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5}`；fail `completed` + `guard.block{rule:'quality-gate:unmeasured-cost'}`（`scenario.ts:39`）。页面三个比值全部由 `costBreakdown(events)` 从 `llm.result.outputChars` 算出；`fixtures.ts` 的 `oneshot` 只提供 `premiumRatio` 的分母（同任务单次直调），不是测量值。
+  - 页 12/14/16 是 `silent` 单档、页 15 是 `mechanism` 单档，**四页都不需要第二标签**（A11 对称覆盖自然满足）。
 
-词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（v5.14 现值：**12 页共 15 条**；页 13 补 `silent` 侧后为 16 条），不按 fixture 数计。
+词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（v5.15 现值：**16 页共 19 条**；页 13 补 `silent` 侧后为 20 条），不按 fixture 数计。
 
 | 页 | fail_kind |
 |---|---|
@@ -219,7 +224,7 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 | 9 护栏 | mechanism |
 | 10 HITL | **silent**（审批疲劳=全过） |
 | 11 supervisor | mechanism（已落） |
-| 12 reflection | **silent** + mechanism |
+| 12 reflection | **silent** + mechanism（**待裁**：实现为单档 `silent`，见 §9.1 v5.15 备注） |
 | 13 self-consistency | model-flake |
 | 14 RAG | **silent**（无据作答） |
 | 15 durable run | mechanism |
