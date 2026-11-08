@@ -12,6 +12,7 @@ const status = ref<'idle' | 'running' | 'terminated' | 'error'>('idle')
 const terminatedBy = ref<string | null>(null)
 const runId = ref(0)
 const violations = ref<string[]>([])
+const errorText = ref<string | null>(null)
 const runner = createRunner(5000)
 
 const statusText = computed(() => {
@@ -24,6 +25,7 @@ async function run() {
   status.value = 'running'
   events.value = []
   violations.value = []
+  errorText.value = null
   terminatedBy.value = null
   const trace = await runner.run(code.value)
   runId.value = trace.runId
@@ -31,12 +33,21 @@ async function run() {
   terminatedBy.value = trace.terminatedBy
   status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
   violations.value = validate(trace, ['planner', 'researcher', 'writer'])
+  // 用户的语法/运行时错误也要看得见：错误文案来自 runtime 写的 note 事件
+  const note = trace.events.find((e) => e.type === 'note' && String(e.text).startsWith('error:'))
+  errorText.value =
+    terminatedBy.value === 'timeout'
+      ? '执行超时（5s），worker 已终止并重建'
+      : note
+        ? String(note.text)
+        : null
 }
 
 function reset() {
   code.value = initialCode
   events.value = []
   violations.value = []
+  errorText.value = null
   terminatedBy.value = null
   status.value = 'idle'
 }
@@ -66,8 +77,8 @@ onBeforeUnmount(() => runner.dispose())
             <span>{{ Object.entries(e).filter(([k]) => k !== 'type').map(([k, v]) => `${k}=${v}`).join(' ') }}</span>
           </li>
         </ol>
-        <p v-if="violations.length" data-testid="error-banner">
-          契约违规：{{ violations.join(' / ') }}
+        <p v-if="violations.length || errorText" data-testid="error-banner">
+          {{ violations.length ? '契约违规：' + violations.join(' / ') : errorText }}
         </p>
       </div>
     </section>
