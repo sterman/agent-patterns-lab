@@ -10,6 +10,15 @@ import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 const REPO = resolve(import.meta.dirname, '..')
+// 副本 = 真仓 + 1 个 silent 页（1 条标签）。总数从真表现算、不写死：这条用例要断言的是
+// 「副本里每条标签都被门实跑过」，写死一个数字会让每次加页都来改它，还会把基线漂移藏进去。
+const BASE_TAGS = (() => {
+  const map = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8')) as {
+    pages: Record<string, { tags: Record<string, unknown> }>
+  }
+  return Object.values(map.pages).reduce((n, p) => n + Object.keys(p.tags).length, 0)
+})()
+const COPY_TAGS = BASE_TAGS + 1
 
 const SILENT_DOC = `---
 title: 质量门 silent 示范页
@@ -122,10 +131,10 @@ afterAll(() => {
 })
 
 describe('门 6 · A6 正面判据：合规 silent 条目端到端必须绿', () => {
-  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=12/12（P0：这些页以前写不出合规证据）', () => {
+  it(`带一个 silent 页的副本仓库 → EXIT=0，fixtures=${COPY_TAGS}/${COPY_TAGS}（P0：这些页以前写不出合规证据）`, () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=12/12')
+    expect(r.stdout).toContain(`fixtures=${COPY_TAGS}/${COPY_TAGS}`)
     expect(r.stdout).not.toContain('✗')
   })
 

@@ -4,6 +4,7 @@
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
 import { failSilent as routingFailSilent, ok as routingOk } from './scenarios/base/routing/fixtures'
 import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
+import { fail as owFail, ok as owOk } from './scenarios/orchestration/orchestrator-workers/fixtures'
 import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer/fixtures'
 import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
 import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
@@ -16,6 +17,7 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   // 本页只有 silent 一档失效（catalog §1 行 2 只有一个标签），fail 位绑专项档。
   routing: { ok: routingOk, fail: routingFailSilent },
   parallelization: { ok: parOk, fail: parFail },
+  'orchestrator-workers': { ok: owOk, fail: owFail },
   'evaluator-optimizer': { ok: eoOk, fail: eoFail },
   react: { ok: reactOk, fail: reactFail },
   'structured-output': { ok: soOk, fail: soFail },

@@ -36,6 +36,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:归并完成' },
     fail: { terminatedBy: 'error', marker: 'hidden-branch-dependency' },
   },
+  'orchestrator-workers': {
+    ok: { terminatedBy: 'completed', marker: 'marker:归并通过 3 个子任务' },
+    fail: { terminatedBy: 'error', marker: 'unplannable-subtasks' },
+  },
   'evaluator-optimizer': {
     ok: { terminatedBy: 'completed', marker: 'marker:终稿 score=10' },
     fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },

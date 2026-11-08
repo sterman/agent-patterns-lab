@@ -17,6 +17,15 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { checkEvidence, checkKinds, checkMapShape, verifyFailFixtures } from '../scripts/lib/fail-fixtures.mjs'
 
 const REPO = resolve(import.meta.dirname, '..')
+// 副本 = 真仓 + 1 个双档页（2 条标签）。总数从真表现算、不写死（与 A6 用例同一口径）：
+// 断言的是「副本里每条标签都被门实跑过」，不是某个固定数字。
+const BASE_TAGS = (() => {
+  const map = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8')) as {
+    pages: Record<string, { tags: Record<string, unknown> }>
+  }
+  return Object.values(map.pages).reduce((n, p) => n + Object.keys(p.tags).length, 0)
+})()
+const COPY_TAGS = BASE_TAGS + 2
 
 /**
  * 临时副本要软链到一份**真的** node_modules：worktree 里 `REPO/node_modules` 可能只是
@@ -140,10 +149,10 @@ const runGate = (dir: string, args: string[] = []) =>
 const multiDoc = (dir: string) => join(dir, 'src/scenarios/quality/multi-demo/doc.md')
 
 describe('门 6 · A11 正面：同页两档各绑一条 fixture，证据各取各的 trace', () => {
-  it('副本全量跑 → EXIT=0，十三条标签全跑过（fixtures=13/13），多档页不再互相覆盖', () => {
+  it(`副本全量跑 → EXIT=0，${COPY_TAGS} 条标签全跑过（fixtures=${COPY_TAGS}/${COPY_TAGS}），多档页不再互相覆盖`, () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=13/13')
+    expect(r.stdout).toContain(`fixtures=${COPY_TAGS}/${COPY_TAGS}`)
     expect(r.stdout).not.toContain('✗')
   })
 

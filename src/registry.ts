@@ -1,6 +1,7 @@
 // 加一个目录 = 多一个场景。构建时静态收集，不做运行时请求。
 // 列表顺序 = docs/pattern-catalog.md 的页号：1 prompt-chaining / 2 routing / 3 parallelization /
-// 5 evaluator-optimizer / 6 react / 7 structured-output / 11 supervisor / 13 self-consistency。
+// 4 orchestrator-workers / 5 evaluator-optimizer / 6 react / 7 structured-output / 8 memory /
+// 9 guardrails / 10 hitl / 11 supervisor / 13 self-consistency。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
@@ -10,6 +11,9 @@ import { failSilent as routingFailSilent, ok as routingOk } from './scenarios/ba
 import parCode from './scenarios/base/parallelization/scenario.ts?raw'
 import parDoc from './scenarios/base/parallelization/doc.md?raw'
 import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
+import owCode from './scenarios/orchestration/orchestrator-workers/scenario.ts?raw'
+import owDoc from './scenarios/orchestration/orchestrator-workers/doc.md?raw'
+import { fail as owFail, ok as owOk } from './scenarios/orchestration/orchestrator-workers/fixtures'
 import eoCode from './scenarios/base/evaluator-optimizer/scenario.ts?raw'
 import eoDoc from './scenarios/base/evaluator-optimizer/doc.md?raw'
 import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer/fixtures'
@@ -69,6 +73,15 @@ export const scenarios: Scenario[] = [
     doc: parDoc,
     runtime: 'hand-written',
     fixtures: { ok: parOk, fail: parFail },
+  },
+  {
+    id: 'orchestrator-workers',
+    title: '编排-工作者（框架栏）',
+    section: '编排与协作',
+    code: owCode,
+    doc: owDoc,
+    runtime: 'framework',
+    fixtures: { ok: owOk, fail: owFail },
   },
   {
     id: 'evaluator-optimizer',

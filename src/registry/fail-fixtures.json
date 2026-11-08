@@ -52,6 +52,21 @@
         }
       }
     },
+    "orchestrator-workers": {
+      "runtime": "framework",
+      "tags": {
+        "unplannable_subtasks": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "子任务之间的依赖在分派前拆不清：「行动」段需要「原因」段的结论，并行分派时拿不到 → worker 各写各的，归并契约才看得见脱节，只能返工",
+          "evidence": [
+            { "kind": "guard.block", "rule": "unplannable-subtasks" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "marker:返工 1 个子任务" }
+          ]
+        }
+      }
+    },
     "evaluator-optimizer": {
       "runtime": "hand-written",
       "tags": {
