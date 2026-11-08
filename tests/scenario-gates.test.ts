@@ -1,14 +1,35 @@
 // 门 2b：每页 ok / fail 两态。断言全是精确值 + 该页 marker，不用「不等于」。
 // fail 态也走契约校验：坏得对，也是契约的一部分。
+//
+// 为什么期望值放在测试侧，而不是 scenarios/*/fixtures.ts：
+// fixtures 只是模型桩（喂给页面的假 LLM），它顺带声明「我期望产出什么」没有任何东西
+// 会去执行——门 6 也不采信声明，只认事件流（U10 的死规格源）。测试才是这些值的消费者，
+// 所以期望值必须跟着断言走，放在这张表里；新增页面忘了写期望值会被下面的护栏测试拦下。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { execute } from '../src/runtime/core'
 import { costRatio } from '../src/runtime/cost'
-import { FALLBACK_MARKER, createMockContext } from '../src/runtime/mock'
-import { validate, type Ev } from '../src/runtime/schema'
+import { FALLBACK_MARKER } from '../src/runtime/mock'
+import { validate, type Ev, type TerminatedBy } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
 import { runScenario } from './helpers'
+
+interface Expected {
+  ok: { terminatedBy: TerminatedBy; marker: string }
+  fail: { terminatedBy: TerminatedBy; marker: string }
+}
+
+// 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
+const EXPECTED: Record<string, Expected> = {
+  'prompt-chaining': {
+    ok: { terminatedBy: 'completed', marker: '大纲：3 条' },
+    fail: { terminatedBy: 'error', marker: 'checkpoint-failed' },
+  },
+  supervisor: {
+    ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
+    fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
+  },
+}
 
 const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)
 const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 'note' && String(e.text).includes(needle))
@@ -16,23 +37,35 @@ const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 
 describe('门 2b：scenario:fixture-marker（ok / fail 两态）', () => {
   for (const s of scenarios) {
     it(`${s.id} · ok 态：completed + 本页 marker + 契约干净`, async () => {
+      const expected = EXPECTED[s.id]
+      expect(expected, `registry 里的 ${s.id} 缺少期望值条目`).toBeDefined()
       const trace = await runScenario(s, 'ok')
-      expect(trace.terminatedBy).toBe(s.expect.ok.terminatedBy)
-      expect(json(trace)).toContain(s.expect.ok.marker)
+      expect(trace.terminatedBy).toBe(expected.ok.terminatedBy)
+      expect(json(trace)).toContain(expected.ok.marker)
       expect(validate(trace, trace.declared)).toEqual([])
       expect(hasNote(trace.events, FALLBACK_MARKER)).toBe(false)
       expect(trace.events.every((e) => e.cost_measured !== true)).toBe(true)
     })
 
     it(`${s.id} · fail 态：精确 terminatedBy + 本页 fail marker + 契约干净（坏得对）`, async () => {
+      const expected = EXPECTED[s.id]
+      expect(expected, `registry 里的 ${s.id} 缺少期望值条目`).toBeDefined()
       const trace = await runScenario(s, 'fail')
-      expect(trace.terminatedBy).toBe(s.expect.fail.terminatedBy)
-      expect(json(trace)).toContain(s.expect.fail.marker)
+      expect(trace.terminatedBy).toBe(expected.fail.terminatedBy)
+      expect(json(trace)).toContain(expected.fail.marker)
       // 异常路径最容易随手 emit 一个没进白名单的类型
       expect(validate(trace, trace.declared)).toEqual([])
       expect(hasNote(trace.events, FALLBACK_MARKER)).toBe(false)
     })
   }
+
+  // 护栏：期望表的键必须与 registry 的 id 集合严格相等。
+  // 少一条 = 新增页静默跳过断言；多一条 = 页面被删了期望值还留着骗人。
+  it('期望表与 registry 的页面集合一一对应', () => {
+    const registryIds = scenarios.map((s) => s.id).sort()
+    const tableIds = Object.keys(EXPECTED).sort()
+    expect(tableIds).toEqual(registryIds)
+  })
 })
 
 describe('scenario:no-maxsteps-in-source —— 页面源码里不许出现 maxSteps（静态门）', () => {

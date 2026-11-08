@@ -1,6 +1,6 @@
 // A6 的正面判据要做到端到端：合规 silent 条目必须绿。
-// 但仓库里现在 16 页全是 mechanism —— 门跑的又是页面真代码，所以「silent 绿」在一份
-// **带 silent 页的临时仓库副本**上验：不往产品里塞一个假页（卡的范围也不含新增页），
+// 仓库里已经有 silent 页（routing / evaluator-optimizer），但「silent 绿」仍然在一份
+// **加了一页 silent-demo 的临时仓库副本**上验：不往产品里塞假页，
 // 也不给门加第二个注入面（那会削弱 A8）。副本里除了新增那一页，脚本与数据都是原物。
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -63,6 +63,9 @@ export const failSilent: Fixture = {
 `
 
 const SILENT_TAG = 'no_checkpoint_between_steps'
+// prompt-chaining 的 mechanism 档标签：它绑通用 fail（终止证据是 notEquals），
+// silent 标签现在绑 failSilent（终止证据是 equals: completed）—— 反面判据要挑前者。
+const MECH_TAG = 'no_schema_retry'
 const tmpDirs: string[] = []
 
 /**
@@ -119,10 +122,10 @@ afterAll(() => {
 })
 
 describe('门 6 · A6 正面判据：合规 silent 条目端到端必须绿', () => {
-  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=3/3（P0：这些页以前写不出合规证据）', () => {
+  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=8/8（P0：这些页以前写不出合规证据）', () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=3/3')
+    expect(r.stdout).toContain('fixtures=8/8')
     expect(r.stdout).not.toContain('✗')
   })
 
@@ -147,11 +150,11 @@ describe('门 6 · A6 正面判据：合规 silent 条目端到端必须绿', ()
 })
 
 describe('门 6 · A6 反面判据：mechanism 页不许用 equals: completed', () => {
-  it('真表把 prompt-chaining 的终止证据换成 equals: completed → 红，码恰为 fixture.evidence-weak', () => {
+  it('真表把 prompt-chaining 的 mechanism 条目（no_schema_retry）终止证据换成 equals: completed → 红，码恰为 fixture.evidence-weak', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gate6-mech-'))
     tmpDirs.push(dir)
     const map = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8'))
-    map.pages['prompt-chaining'].tags[SILENT_TAG].evidence = [{ kind: 'terminatedBy', equals: 'completed' }]
+    map.pages['prompt-chaining'].tags[MECH_TAG].evidence = [{ kind: 'terminatedBy', equals: 'completed' }]
     const mapFile = join(dir, 'mech.json')
     writeFileSync(mapFile, JSON.stringify(map))
     const r = spawnSync(process.execPath, [join(REPO, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', '--fail-map', mapFile], {

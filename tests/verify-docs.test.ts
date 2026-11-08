@@ -19,7 +19,7 @@ const REAL_MAP = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.
 const GOOD_FM = `---
 title: 测试页
 verified: null
-fails_when: [no_checkpoint_between_steps]
+fails_when: [hidden_branch_dependency]
 fail_kind: mechanism
 injected_globals: []
 cost:
@@ -106,7 +106,7 @@ describe('门 6：四类红用例（§6.0 下限）', () => {
   })
 
   it('③ 词表外标签 —— no-checkpoint 这类连字符写法不属于 §3', () => {
-    const r = verify(GOOD_FM.replace('fails_when: [no_checkpoint_between_steps]', 'fails_when: [no-checkpoint]'))
+    const r = verify(GOOD_FM.replace('fails_when: [hidden_branch_dependency]', 'fails_when: [no-checkpoint]'))
     expect(fields(r)).toContain('fails_when')
     expect(codes(r)).toContain('vocab.unknown')
     expect(r.violations[0].line).toBe(4) // fails_when 在第 4 行（GOOD_FM：--- / title / verified / fails_when），报错必须指到这行
@@ -200,10 +200,11 @@ describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
   }
   const runMap = (map: string) => cli('--now', '2026-11-08', '--fail-map', map)
 
-  it('真表：两页两标签都实跑过，退出码 0', () => {
+  it('真表：5 页 7 标签都实跑过，退出码 0', () => {
     const r = cli('--now', '2026-11-08')
     expect(r.status, r.stdout).toBe(0)
-    expect(r.stdout).toContain('fixtures=2/2')
+    expect(r.stdout).toContain('门 6：5 页')
+    expect(r.stdout).toContain('fixtures=7/7')
   })
 
   it('① 标签在表里没有条目 → 红，指到 doc.md 的 fails_when 行', () => {
@@ -217,8 +218,10 @@ describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
   })
 
   it('② fixture 在、但事件流里没有对应证据 → 红，并报出实际事件', () => {
+    // 指向 mechanism 条目（no_schema_retry，绑通用 fail）：silent 条目的 evidence[0] 是 terminatedBy，
+    // 没有 rule 字段可改 —— 改它只会测到别的规则。
     const map = mapWith('u2-no-evidence.json', (m) => {
-      m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.evidence[0].rule = 'no-such-rule'
+      m.pages['prompt-chaining'].tags.no_schema_retry.evidence[0].rule = 'no-such-rule'
     })
     const r = runMap(map)
     expect(r.status).toBe(1)
@@ -267,10 +270,10 @@ describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
 })
 
 describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
-  it('真仓库两页必须绿，且退出码 0', () => {
+  it('真仓库 5 页必须绿，且退出码 0', () => {
     const r = cli('--now', '2026-11-08')
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('门 6：2 页')
+    expect(r.stdout).toContain('门 6：5 页')
     expect(r.stdout).toContain('词表 15 条')
   })
 
@@ -284,7 +287,7 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
   it('--file 只校验指定文件（路径触发档：红页旁边的绿页不受牵连，且总数只算 1 页）', () => {
     const good = writeTmp('good-doc.md', GOOD_FM)
     // 仓外 doc 必须用 --page 绑页：绑不上就没有 fail fixture 可验，门不许当绿放过（A7）
-    const r = cli('--file', good, '--page', 'prompt-chaining', '--now', '2026-11-08')
+    const r = cli('--file', good, '--page', 'parallelization', '--now', '2026-11-08')
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('门 6：1 页')
   })
@@ -292,7 +295,7 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
   it('多文件：绿 + 红 = 只报红的那页', () => {
     const good = writeTmp('g2-doc.md', GOOD_FM)
     const bad = writeTmp('b2-doc.md', GOOD_FM.replace('fail_kind: mechanism', 'fail_kind: bug'))
-    const r = cli('--file', good, '--page', 'prompt-chaining', '--file', bad, '--page', 'prompt-chaining', '--now', '2026-11-08')
+    const r = cli('--file', good, '--page', 'parallelization', '--file', bad, '--page', 'parallelization', '--now', '2026-11-08')
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('门 6：2 页')
     expect(r.stdout).toContain('b2-doc.md')
@@ -331,7 +334,7 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
   })
 
   it('--now-today 解析的是本地当天日期（跨零点留一天容差）', () => {
-    const r = cli('--file', writeTmp('today2-doc.md', GOOD_FM), '--page', 'prompt-chaining', '--now-today')
+    const r = cli('--file', writeTmp('today2-doc.md', GOOD_FM), '--page', 'parallelization', '--now-today')
     expect(r.status).toBe(0)
     const got = r.stdout.match(/now=(\d{4}-\d{2}-\d{2})/)?.[1] ?? ''
     const [y, m, d] = got.split('-').map(Number)
@@ -452,11 +455,16 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
     expect(v2.map((x) => x.message).join(' ')).toContain('互斥')
   })
 
-  it('实跑侧：mechanism 页写 silent 形态 → CLI 红（fixture.evidence-kind + no-evidence 带 why）', () => {
+  it('实跑侧：单档 mechanism 页（supervisor）写 silent 形态 → CLI 红（不是该页 doc fail_kind + no-evidence 带 why）', () => {
+    // 用 supervisor 而不是 prompt-chaining：后者 doc 现在同时含 silent，
+    // 把条目改成 silent 反而落在子集内，「不是该页 doc fail_kind」那条红就不会出现。
     const m: any = JSON.parse(JSON.stringify(REAL_MAP))
-    const e = m.pages['prompt-chaining'].tags['no_checkpoint_between_steps']
+    const e = m.pages.supervisor.tags['no_termination_condition']
     e.fail_kind = 'silent'
-    e.evidence = [{ kind: 'terminatedBy', equals: 'completed' }, { kind: 'guard.block', rule: 'quality-gate:no-checkpoint_between_steps' }]
+    e.evidence = [
+      { kind: 'terminatedBy', equals: 'completed' },
+      { kind: 'guard.block', rule: 'quality-gate:no-termination-condition' },
+    ]
     const r = cli('--now', '2026-11-08', '--fail-map', writeTmp('u2-silent.json', JSON.stringify(m)))
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('[fixture.evidence-kind]')
@@ -469,7 +477,7 @@ describe('门 6：A7 计数守恒 + 跳过态可区分', () => {
   const fixturesToken = (out: string) => out.match(/fixtures=(\S+?)，/)?.[1] ?? ''
 
   it('仓外 doc 声明 2 个标签却没绑页 → 红，fixtures=0/2（QA 那条反例，以前是本句有歧义的绿）', () => {
-    const two = writeTmp('u2-two_tags.md', GOOD_FM.replace('[no_checkpoint_between_steps]', '[no_checkpoint_between_steps, no_termination_condition]'))
+    const two = writeTmp('u2-two_tags.md', GOOD_FM.replace('[hidden_branch_dependency]', '[hidden_branch_dependency, no_termination_condition]'))
     const r = cli('--file', two, '--now', '2026-11-08')
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('[fixture.coverage-mismatch]')
@@ -478,11 +486,11 @@ describe('门 6：A7 计数守恒 + 跳过态可区分', () => {
 
   it('同一份 doc 用 --page 绑页后 → 绿，fixtures=1/1；两种状态的 token 逐字节不同', () => {
     const one = writeTmp('u2-one_tag.md', GOOD_FM)
-    const r = cli('--file', one, '--page', 'prompt-chaining', '--now', '2026-11-08')
+    const r = cli('--file', one, '--page', 'parallelization', '--now', '2026-11-08')
     expect(r.status, r.stdout).toBe(0)
     expect(fixturesToken(r.stdout)).toBe('1/1')
     // 防回归：谁把「跳过/没绑」与「实跑」合并成一句话，这条先红
-    const unbound = cli('--file', writeTmp('u2-two_tags2.md', GOOD_FM.replace('[no_checkpoint_between_steps]', '[no_checkpoint_between_steps, no_termination_condition]')), '--now', '2026-11-08')
+    const unbound = cli('--file', writeTmp('u2-two_tags2.md', GOOD_FM.replace('[hidden_branch_dependency]', '[hidden_branch_dependency, no_termination_condition]')), '--now', '2026-11-08')
     expect(fixturesToken(r.stdout)).not.toBe(fixturesToken(unbound.stdout))
   })
 
@@ -519,10 +527,10 @@ describe('门 6：A8 入口自检 —— --fail-map 只是测试注入面', () =
 
 describe('门 6：A9 变异测试 —— 真表改一字必红，改回必绿', () => {
   const mutations: [string, (m: any) => void][] = [
-    ['guard.block 的 rule 改一字', (m) => (m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.evidence[0].rule += 'x')],
+    ['guard.block 的 rule 改一字', (m) => (m.pages['prompt-chaining'].tags.no_schema_retry.evidence[0].rule += 'x')],
     ['note 的 contains 改一字', (m) => (m.pages.supervisor.tags.no_termination_condition.evidence[0].contains += 'x')],
     ['terminatedBy 的 notEquals 换成 equals（mechanism 页不许）', (m) => {
-      const ev = m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.evidence[1]
+      const ev = m.pages['prompt-chaining'].tags.no_schema_retry.evidence[1]
       delete ev.notEquals
       ev.equals = 'completed'
     }],

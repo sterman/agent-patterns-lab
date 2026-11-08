@@ -17,7 +17,10 @@ import { checkKinds, evidenceHolds } from '../scripts/lib/fail-fixtures.mjs'
 
 const REPO = resolve(import.meta.dirname, '..')
 const REAL_MAP = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8'))
-const TAG = 'no_checkpoint_between_steps'
+// prompt-chaining 现在是「两档两标签」：`no_schema_retry` 才是 mechanism 档（绑通用 fail，
+// 证据 guard.block{checkpoint-failed} + terminatedBy ≠ completed）；`no_checkpoint_between_steps`
+// 已改绑 failSilent 的 silent 档 —— 拿它做「机制缺定位证据」的变异只会撞上 silent 的形态规则。
+const TAG = 'no_schema_retry'
 const GATE = join(REPO, 'scripts/verify-docs.mjs')
 
 const tmpDirs: string[] = []
@@ -53,8 +56,8 @@ const onePage = (tag: string, kinds: string[]) => ({
 const oneMap = (tags: Record<string, any>) => ({ pages: { p: { runtime: 'hand-written', tags } } }) as any
 
 describe('门 6 · A12：mechanism 必须有定位证据（只加在 mechanism 上）', () => {
-  it('变异：删掉 prompt-chaining 的 guard.block、只留 notEquals → 红，码 fixture.evidence-weak', () => {
-    // 这条在 A12 之前是**绿**的（实测 fixtures=2/2，EXIT=0）：旧下限只问「崩了没」。
+  it('变异：删掉 prompt-chaining 的 no_schema_retry（mechanism 档）的 guard.block、只留 notEquals → 红，码 fixture.evidence-weak', () => {
+    // 这条在 A12 之前是**绿**的（当时实测 EXIT=0）：旧下限只问「崩了没」。
     const r = gateWith((m) => {
       m.pages['prompt-chaining'].tags[TAG].evidence = [{ kind: 'terminatedBy', notEquals: 'completed' }]
     })
@@ -89,10 +92,11 @@ describe('门 6 · A12：mechanism 必须有定位证据（只加在 mechanism �
     expect(r.stdout).toContain('✗')
   })
 
-  it('现表回归：真表两页仍绿，fixtures=2/2（零回归：两条本来的定位证据都带 rule/contains）', () => {
+  it('现表回归：真表 5 页 7 标签仍绿，fixtures=7/7（零回归：每条本来的定位证据都带 rule/contains）', () => {
     const r = gateWith(() => {})
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=2/2')
+    expect(r.stdout).toContain('门 6：5 页')
+    expect(r.stdout).toContain('fixtures=7/7')
     expect(r.stdout).not.toContain('✗')
     expect(r.stdout.trim().split('\n').pop()).toMatch(/绿$/)
   })

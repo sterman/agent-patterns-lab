@@ -4,8 +4,10 @@
 //   1) 同一页两个标签要能拿到**不同**的 trace（silent 要 completed、mechanism 要 ≠completed，
 //      按页覆盖的旧实现让两者物理互斥）；
 //   2) 档名必须与页面 fixtures.ts 的导出同名（写个不存在的档，跑不动就得红，不许拿别的档顶替）。
-// 仓库里现在只有两页 mechanism，所以正面判据在**带多档页的临时仓库副本**上跑（与 A6 同一套方案）：
-// 不往产品里塞假页，也不给门加第二个注入面。
+// 仓库里现在有两页 mechanism（supervisor / parallelization）、两页 silent（routing / evaluator-optimizer）
+// 与一页多档（prompt-chaining / evaluator-optimizer），但「同页两档各绑一条 fixture」的正面判据
+// 仍在**带多档页的临时仓库副本**上跑（与 A6 同一套方案）：不往产品里塞假页（只加副本页），
+// 也不给门加第二个注入面。
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -138,10 +140,10 @@ const runGate = (dir: string, args: string[] = []) =>
 const multiDoc = (dir: string) => join(dir, 'src/scenarios/quality/multi-demo/doc.md')
 
 describe('门 6 · A11 正面：同页两档各绑一条 fixture，证据各取各的 trace', () => {
-  it('副本全量跑 → EXIT=0，四条标签全跑过（fixtures=4/4），多档页不再互相覆盖', () => {
+  it('副本全量跑 → EXIT=0，九条标签全跑过（fixtures=9/9），多档页不再互相覆盖', () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=4/4')
+    expect(r.stdout).toContain('fixtures=9/9')
     expect(r.stdout).not.toContain('✗')
   })
 

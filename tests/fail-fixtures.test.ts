@@ -1,9 +1,11 @@
 // 门 6 · fail fixture 档的两条底线：
 //   1) 门自己跑出的 trace 必须与 vitest 侧（tests/helpers.ts → 真 core）逐字段相等 ——
 //      否则门跑的是「另一个执行核心」，它证明的不是页面会坏，而是副本会坏。
-//   2) 映射表 ↔ registry ↔ doc.md 三处页与标签必须同集 —— 任一处漂移都要在测试里红，
+//   2) 映射表 ↔ 场景目录 ↔ doc.md 的页与标签必须同集 —— 任一处漂移都要在测试里红，
 //      而不是等读者发现「表里写了 fixture、页面上根本没有」。
-import { readFileSync } from 'node:fs'
+//      注：UI registry 现在只是**子集**（新页先进 src/scenarios + 映射表，接线到 registry.ts 是另一步），
+//      所以对它用 ⊇ 而不是相等 —— 相等断言会把「表先长出来」误判成漂移。
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_TONE_RE, checkKinds, evidenceHolds, normalizeKinds } from '../scripts/lib/fail-fixtures.mjs'
@@ -21,6 +23,16 @@ const failMap = JSON.parse(readFileSync(MAP_PATH, 'utf8')) as {
   >
 }
 
+/** 扫 src/scenarios/<section>/<pageId>/doc.md —— 页 id = 场景目录名（与门 6 同一口径）。 */
+const PAGES = readdirSync(join(REPO, 'src/scenarios'), { recursive: true })
+  .map(String)
+  .filter((f) => f.endsWith('doc.md'))
+  .map((f) => {
+    const dir = f.slice(0, -'/doc.md'.length)
+    return { pageId: dir.split('/').pop() as string, dir }
+  })
+  .sort((a, b) => a.pageId.localeCompare(b.pageId))
+
 const docTags = (dir: string) => {
   const text = readFileSync(join(REPO, `src/scenarios/${dir}/doc.md`), 'utf8')
   const block = text.split('---')[1] ?? ''
@@ -29,19 +41,17 @@ const docTags = (dir: string) => {
   return inner.split(',').map((s) => s.trim()).filter(Boolean)
 }
 
+/** doc.md 的 fail_kind（单值或行内数组）—— 与门解析的是同一行。 */
+const docKinds = (dir: string) => {
+  const text = readFileSync(join(REPO, `src/scenarios/${dir}/doc.md`), 'utf8')
+  const line = (text.split('---')[1] ?? '').split('\n').find((l) => l.trimStart().startsWith('fail_kind:')) ?? ''
+  return normalizeKinds(line.replace('fail_kind:', '').split('#')[0].trim().replace(/^\[(.*)\]$/, '$1').split(',').map((k) => k.trim().replace(/['"]/g, '')).filter(Boolean))
+}
+
 const scenarioDir = (pageId: string) => {
-  const s = scenarios.find((x) => x.id === pageId)
-  if (!s) throw new Error(`registry 里没有 ${pageId}`)
-  // registry 的 id 与场景目录名同源；这里从 fixtures 的引用反推目录不靠谱，直接按 id 找目录
-  const dir = ['base', 'orchestration', 'memory', 'quality', 'advanced'].map((g) => `${g}/${pageId}`)
-  return dir.find((d) => {
-    try {
-      readFileSync(join(REPO, 'src/scenarios', d, 'doc.md'))
-      return true
-    } catch {
-      return false
-    }
-  }) as string
+  const p = PAGES.find((x) => x.pageId === pageId)
+  if (!p) throw new Error(`src/scenarios 下没有 ${pageId}`)
+  return p.dir
 }
 
 describe('门 6 · fail fixture：门跑的是真核心（不是副本）', () => {
@@ -60,11 +70,18 @@ describe('门 6 · fail fixture：门跑的是真核心（不是副本）', () =
   }
 })
 
-describe('门 6 · fail fixture：映射表 ↔ registry ↔ doc.md 同集', () => {
-  it('页集合一致（registry / 表 / 场景目录）', () => {
-    const registryIds = scenarios.map((s) => s.id).sort()
-    const mapIds = Object.keys(failMap.pages).sort()
-    expect(mapIds).toEqual(registryIds)
+describe('门 6 · fail fixture：映射表 ↔ 场景目录 ↔ doc.md 同集', () => {
+  it('页集合一致（场景目录 / 表）', () => {
+    // 真不变量：表里的页 == src/scenarios 下扫得到的页（孤儿页与漏登记都在这条上红）
+    expect(Object.keys(failMap.pages).sort()).toEqual(PAGES.map((p) => p.pageId).sort())
+  })
+
+  it('registry 的页是表页集合的子集（新页先进场景目录与表，接线到 registry.ts 是另一张卡）', () => {
+    // 为什么不是相等：routing / parallelization / evaluator-optimizer 的页面与 fail fixture 已落地，
+    // 但还没进 src/registry.ts 的 UI 列表 —— 那一步不属于「门 6 的页集合」这条不变量。
+    // 相等断言会让「表先长出来」被判成漂移，进而在接线卡里逼人删掉已验过的条目。
+    const mapIds = new Set(Object.keys(failMap.pages))
+    for (const s of scenarios) expect(mapIds.has(s.id), `${s.id} 不在表里`).toBe(true)
   })
 
   it('每页的 runtime 与 registry 一致（否则框架页会被当手写页跑，langgraph 注入不上）', () => {
@@ -74,19 +91,16 @@ describe('门 6 · fail fixture：映射表 ↔ registry ↔ doc.md 同集', () 
   })
 
   it('每页的标签集合与 doc.md 的 fails_when 一致（双向，不许有死条目）', () => {
-    for (const s of scenarios) {
-      expect(Object.keys(failMap.pages[s.id].tags).sort(), `${s.id} tags`).toEqual(docTags(scenarioDir(s.id)).sort())
+    // 遍历扫盘得到的**所有**页，不只 registry 的 2 页：多档页的标签契约才是本次的真实形状
+    for (const { pageId, dir } of PAGES) {
+      expect(Object.keys(failMap.pages[pageId].tags).sort(), `${pageId} tags`).toEqual(docTags(dir).sort())
     }
   })
 
   it('真表按 fail_kind 分档无违例（A6：mechanism 页走 notEquals，silent 页走 completed + quality-gate）', () => {
-    for (const s of scenarios) {
-      const dir = scenarioDir(s.id)
-      const text = readFileSync(join(REPO, 'src/scenarios', dir, 'doc.md'), 'utf8')
-      const kindLine = (text.split('---')[1] ?? '').split('\n').find((l) => l.trimStart().startsWith('fail_kind:')) ?? ''
-      const kinds = normalizeKinds(kindLine.replace('fail_kind:', '').split('#')[0].trim().replace(/^\[(.*)\]$/, '$1').split(',').map((k) => k.trim().replace(/['"]/g, '')).filter(Boolean))
-      const page = { pageId: s.id, file: `src/scenarios/${dir}/doc.md`, tags: docTags(dir).map((tag) => ({ tag, line: 1 })), kinds }
-      expect(checkKinds(failMap as any, [page]), `${s.id} 分档`).toEqual([])
+    for (const { pageId, dir } of PAGES) {
+      const page = { pageId, file: `src/scenarios/${dir}/doc.md`, tags: docTags(dir).map((tag) => ({ tag, line: 1 })), kinds: docKinds(dir) }
+      expect(checkKinds(failMap as any, [page]), `${pageId} 分档`).toEqual([])
     }
   })
 
