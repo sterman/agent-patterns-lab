@@ -202,11 +202,11 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 | # | 故障（条文，原样） | 状态（v5.19 实测判决） |
 |---|---|---|
-| 1 | `sandbox:infinite-loop` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=0` / `pending=0`（约 1003 ms，`timeoutMs=1000`）—— 忙循环一个事件都没发，父侧计时到点 `terminate()`。用例：`sandbox:infinite-loop → timeout + events=0（忙循环一个事件都没发）`（`tests/sandbox.test.ts`，`3ad7c14`） |
-| 2 | `sandbox:sync-block` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=**1**`（约 1004 ms）—— 先 `emit` 过 1 条再 `Atomics.wait` 睡 10s，父侧据 `events=1` 与 infinite-loop 分开，且证明**同步阻塞**也拦得住（C2）。用例：`sandbox:sync-block → timeout + events=1（与忙循环靠事件数区分：先发过 start）` |
-| 3 | `sandbox:throws` | ✅ **最小实现 · 5/5**：`status=error` / `terminatedBy=error` / `events=0` / `error=boom`（约 29 ms）—— 同步抛出收敛成 `error`，**不当超时/成功处理**。用例：`sandbox:throws → error + 错误文本含 boom（不当超时处理）` |
-| 4 | `sandbox:never-resolves` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=0` / `pending=**1**`（约 1004 ms）—— worker 侧先报 `pending`，父侧据此把「卡在 await」与「忙循环」分开。用例：`sandbox:never-resolves → timeout + events=0 + pending=1（卡在 await，不是忙循环）` |
-| 5 | `sandbox:emit-flood` | ✅ **最小实现 · 5/5**：`status=flood` / `terminatedBy=flood` / `events=**5**`（== `maxEvents`，约 41 ms）—— 十万条事件里父侧只收到 5 条就判 flood 并 `terminate()`，**上限先于超时**。用例：`sandbox:emit-flood → flood + events === maxEvents（上限先于超时）` |
+| 1 | `sandbox:infinite-loop` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=0` / `pending=0`（三次实测 1003 ms，`timeoutMs=1000`）—— 忙循环一个事件都没发，父侧计时到点 `terminate()`。用例：`sandbox:infinite-loop → timeout + events=0（忙循环一个事件都没发）`（`tests/sandbox.test.ts`，`3ad7c14`） |
+| 2 | `sandbox:sync-block` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=**1**`（三次实测 1003–1005 ms）—— 先 `emit` 过 1 条再 `Atomics.wait` 睡 10s，父侧据 `events=1` 与 infinite-loop 分开，且证明**同步阻塞**也拦得住（C2）。用例：`sandbox:sync-block → timeout + events=1（与忙循环靠事件数区分：先发过 start）` |
+| 3 | `sandbox:throws` | ✅ **最小实现 · 5/5**：`status=error` / `terminatedBy=error` / `events=0` / `error=boom`（三次实测 30–41 ms）—— 同步抛出收敛成 `error`，**不当超时/成功处理**。用例：`sandbox:throws → error + 错误文本含 boom（不当超时处理）` |
+| 4 | `sandbox:never-resolves` | ✅ **最小实现 · 5/5**：`status=timeout` / `terminatedBy=timeout` / `events=0` / `pending=**1**`（三次实测 1003–1006 ms）—— worker 侧先报 `pending`，父侧据此把「卡在 await」与「忙循环」分开。用例：`sandbox:never-resolves → timeout + events=0 + pending=1（卡在 await，不是忙循环）` |
+| 5 | `sandbox:emit-flood` | ✅ **最小实现 · 5/5**：`status=flood` / `terminatedBy=flood` / `events=**5**`（== `maxEvents`，三次实测 32–44 ms）—— 十万条事件里父侧只收到 5 条就判 flood 并 `terminate()`，**上限先于超时**。用例：`sandbox:emit-flood → flood + events === maxEvents（上限先于超时）` |
 
 **矩阵计数：5/5**（原 0/5）。五条指纹两两不同：`timeout/0`（infinite-loop）、`timeout/1`（sync-block）、`timeout/0 + pending=1`（never-resolves）、`error/boom`（throws）、`flood/5`（emit-flood）；另有两条结构性用例守 C3/C4：`同一沙箱连跑 ok → flood → ok（§4.1 C3/C4：坏了能重建、跨 run 不共享状态）`、`连跑 3 轮五类故障：每次返回都「已终止」，进程内零残留 worker，五类指纹互不相同`（`tests/sandbox.test.ts` 共 **7** 条）。
 
