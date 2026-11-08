@@ -7,7 +7,12 @@
     "build": "vite build",
     "test": "vitest run",
     "gate:docs": "node scripts/verify-docs.mjs --now-today",
+    "env:check": "node scripts/check-env.mjs",
     "verify": "pnpm test && pnpm gate:docs && pnpm build"
+  },
+  "engines": {
+    "node": ">=22.23.1 <23",
+    "pnpm": ">=11.15.1"
   },
   "dependencies": {
     "@langchain/langgraph": "^1.7.2",
