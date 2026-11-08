@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "gate:docs": "node scripts/verify-docs.mjs --now $(date -I)",
+    "gate:docs": "node scripts/verify-docs.mjs --now-today",
     "verify": "pnpm test && pnpm gate:docs && pnpm build"
   },
   "dependencies": {

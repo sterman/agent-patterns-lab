@@ -47,6 +47,8 @@ export function verifyDoc(input: {
 
 export function verifyCatalog(catalogText: string): { violations: Violation[]; vocab: string[] }
 
+export function localToday(clock?: Date): string
+
 export function main(
   argv?: string[],
   io?: { log?: (message: string) => void; error?: (message: string) => void },

@@ -190,6 +190,48 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
     for (const line of violationLines) expect(line).toMatch(/^.+:\d+:[A-Za-z0-9_.\[\]]+ ✗ /)
   })
 
+  it('gate:docs 不依赖 shell 替换（跨平台：日期由脚本给，不由 shell 方言给）', () => {
+    const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'))
+    expect(pkg.scripts['gate:docs']).toBe('node scripts/verify-docs.mjs --now-today')
+    expect(pkg.scripts['gate:docs']).not.toContain('$(')
+  })
+
+  it('--now-today：与 --now <它自己解析出的同一天> 结论完全一致', () => {
+    const f = writeTmp('today-doc.md', GOOD_FM.replace('verified: null', 'verified: 2020-01-01'))
+    const a = cli('--file', f, '--now-today')
+    const today = a.stdout.match(/now=(\d{4}-\d{2}-\d{2})/)?.[1]
+    expect(today, a.stdout).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    const b = cli('--file', f, '--now', String(today))
+    // 结论行（含违规与总判）逐行相等，只有 now= 之后的措辞允许不同
+    const shape = (out: string) =>
+      out
+        .split('\n')
+        .filter((l) => l.includes('✗') || l.startsWith('门 6'))
+        .map((l) => l.replace(/now=\S+/, 'now=*'))
+    expect(shape(a.stdout)).toEqual(shape(b.stdout))
+    expect(a.status).toBe(b.status)
+  })
+
+  it('--now-today 解析的是本地当天日期（跨零点留一天容差）', () => {
+    const r = cli('--file', writeTmp('today2-doc.md', GOOD_FM), '--now-today')
+    expect(r.status).toBe(0)
+    const got = r.stdout.match(/now=(\d{4}-\d{2}-\d{2})/)?.[1] ?? ''
+    const [y, m, d] = got.split('-').map(Number)
+    const now = new Date()
+    const diffDays = Math.abs(Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000
+    expect(diffDays, `--now-today 给出 ${got}`).toBeLessThanOrEqual(1)
+  })
+
+  it('--now-today 真的在查过期：verified: 2020-01-01 必红（不注入也能复现）', () => {
+    const r = cli('--file', writeTmp('stale-today-doc.md', GOOD_FM.replace('verified: null', 'verified: 2020-01-01')), '--now-today')
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('verified.stale')
+  })
+
+  it('--now 与 --now-today 同时给 → 用法错误码 2（谁说了算不猜）', () => {
+    expect(cli('--file', writeTmp('both-doc.md', GOOD_FM), '--now', '2026-11-08', '--now-today').status).toBe(2)
+  })
+
   it('--now 不合法 → 用法错误码 2，不静默放过', () => {
     const r = cli('--file', writeTmp('n-doc.md', GOOD_FM), '--now', 'yesterday')
     expect(r.status).toBe(2)

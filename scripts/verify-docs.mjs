@@ -5,10 +5,14 @@
 //   node scripts/verify-docs.mjs                       # 扫 src/scenarios/**/doc.md
 //   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档）
 //   node scripts/verify-docs.mjs --now 2026-11-08      # 注入时钟，用于 verified ≤90 天判定
+//   node scripts/verify-docs.mjs --now-today           # 脚本自己解析本地当天日期，并把它打进输出
 //
-// 时钟口径：脚本本身从不读真实时钟。没有 --now 时跳过过期检查并打印 notice，
-// 因此同一份输入永远得到同一个结果；需要「现在」的调用方（pnpm gate:docs）负责把
-// 日期通过 --now 传进来，红的时候命令行里就带着那个日期，可以直接复现。
+// 时钟口径：脚本从不隐式读真实时钟。
+//   --now <ISO>  完全由调用方注入，可复现。
+//   --now-today  脚本解析本地当天日期（唯一一处主动取时间的入口，因为 gate:docs 需要一个「今天」），
+//                解析结果固定打进输出 `now=YYYY-MM-DD`，所以红的时候照着那个日期用 --now 重跑必得同一结论。
+//   两者都不给   跳过过期检查并打印 notice —— 结果不随墙上时钟漂移。
+//   两个同时给   用法错误（谁说了算不明确就不猜）。
 //
 // 词表口径：fails_when 的受控词表从 docs/pattern-catalog.md §3 解析，不在本文件留副本。
 // 反向门：catalog §1/§2 表格里出现的标签若不在 §3 词表里，本脚本也红 —— 文档两处真源分家同样是漂移。
@@ -412,7 +416,7 @@ const display = (file) => {
 }
 
 const parseArgs = (argv) => {
-  const opts = { files: [], now: null }
+  const opts = { files: [], now: null, nowToday: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--file') {
@@ -423,13 +427,22 @@ const parseArgs = (argv) => {
       const v = argv[++i]
       if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) throw new Error('--now 需要 ISO 日期（YYYY-MM-DD）')
       opts.now = v
+    } else if (a === '--now-today') {
+      opts.nowToday = true
     } else if (a === '--help' || a === '-h') opts.help = true
     else throw new Error(`未知参数：${a}`)
   }
+  if (opts.nowToday && opts.now !== null) throw new Error('--now 与 --now-today 只能给一个（谁说了算不猜）')
   return opts
 }
 
-const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD>]`
+/** 本地当天日期 YYYY-MM-DD。只用本地时区，跟人说的「今天」一致（不用 toISOString 的 UTC）。 */
+export function localToday(clock = new Date()) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${clock.getFullYear()}-${p(clock.getMonth() + 1)}-${p(clock.getDate())}`
+}
+
+const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD> | --now-today]`
 
 export function main(argv = process.argv.slice(2), { log = console.log, error = console.error } = {}) {
   let opts
@@ -442,6 +455,11 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
   if (opts.help) {
     log(USAGE)
     return 0
+  }
+
+  if (opts.nowToday) {
+    opts.now = localToday()
+    log(`note clock --now-today → ${opts.now}（本地时区；复现用 --now ${opts.now}）`)
   }
 
   let catalogText
