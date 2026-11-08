@@ -1,6 +1,6 @@
 # 模式目录 v1.0（AIM 维护；大纲真源）
 
-用途：为 20 页场景提供**大纲真源**。任何一页必须能映射到 `events.schema.json` 的类型白名单；
+用途：为 20 页场景提供**大纲真源**（**落地进度：16 页** = §1 的 10 行 + §2 的 6 行；剩余 4 页未建页，分母一律按 16 计，别再拿 20 当分母）。任何一页必须能映射到 `events.schema.json` 的类型白名单；
 映射不上的模式不写页，或先改契约。**契约即大纲**，不要先长页面再补事件。
 
 口径（与 `docs/acceptance-gates.md` v2 对齐，冲突以 v2 为准）：
@@ -33,7 +33,7 @@
 |---|---|---|---|---|---|---|
 | 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | 已落地（框架） | `src/scenarios/orchestration/supervisor/doc.md` | `no_termination_condition` |
 | 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | 已落地（手写） | `src/scenarios/advanced/reflection/doc.md` | `same_source_judge_no_signal` |
-| 13 | self-consistency | `step` `llm.call` | 采样真独立 | 已落地（手写） | `src/scenarios/advanced/self-consistency/doc.md` | `correlated_samples` |
+| 13 | self-consistency | `step` `llm.call` | 采样真独立 | ≈2–3×（`cost.range` [2, 3]） | 已落地（手写） | `src/scenarios/advanced/self-consistency/doc.md` | `correlated_samples` `same_source_judge_no_signal` |
 | 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | 已落地（手写） | `src/scenarios/advanced/rag/doc.md` | `unsupported_by_retrieval` |
 | 15 | durable run | `run.start` `run.end` `step` | 崩溃可恢复 | 已落地（框架） | `src/scenarios/orchestration/durable-run/doc.md` | `non_resumable_state` |
 | 16 | 成本/延迟预算 | `llm.call` `llm.result` `note` | 需 `llm.result.outputChars` | 已落地（手写） | `src/scenarios/quality/cost-budget/doc.md` | `unmeasured_cost` |
@@ -208,8 +208,9 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
   - **页 15 durable-run**（框架，`7da7c5c`）：`fail_kind: mechanism`、标签 `non_resumable_state`、fail 档 `fail`。两态 = ok `completed` + `note{marker:durable-run 复原 fetch 续跑至 fetch/draft/review}`；fail `error` + `throw`（`scenario.ts:90`）+ `note{marker:durable-run 检查点不可解析 重跑 3 步}`——证据是 `parseCheckpoint()` 反序列化不出进度，不是「崩了」这件事实本身。
   - **页 16 cost-budget**（手写，`8148303`）：`fail_kind: silent`、标签 `unmeasured_cost`、fail 档 `failSilent`。两态 = ok `completed` + `note{marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5}`；fail `completed` + `guard.block{rule:'quality-gate:unmeasured-cost'}`（`scenario.ts:39`）。页面三个比值全部由 `costBreakdown(events)` 从 `llm.result.outputChars` 算出；`fixtures.ts` 的 `oneshot` 只提供 `premiumRatio` 的分母（同任务单次直调），不是测量值。
   - 页 12/14/16 是 `silent` 单档、页 15 是 `mechanism` 单档，**四页都不需要第二标签**（A11 对称覆盖自然满足）。
+  - **v5.16（`95324d5`）页 13 补第二档**：self-consistency 的 `fail_kind` 由 `model-flake` 改为 `[model-flake, silent]`，新增 `failSilent` 档（相关样本一致 → 假共识），第二标签 **`same_source_judge_no_signal`**（取自 §3 现有 15 条，**零新增词**），证据 = `completed` + `guard.block{rule:'quality-gate:unverified-consensus'}`；本表 row 13 与 §1 行 13 同步。同时修掉 v5.15 收口时 **§1 行 13 丢掉成本列**的缺陷（`采样真独立` 当时落在成本列上）：补回 `≈2–3×`，取自该页 `cost.range: [2, 3]`。
 
-词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（v5.15 现值：**16 页共 19 条**；页 13 补 `silent` 侧后为 20 条），不按 fixture 数计。
+词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（**v5.16 现值：16 页共 20 条**）；页 13 的 `silent` 侧已在 `95324d5` 补入，本节 v5.15 备注里「19 → 20 条」的预期已兑现，不按 fixture 数计。
 
 | 页 | fail_kind |
 |---|---|
@@ -225,7 +226,7 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 | 10 HITL | **silent**（审批疲劳=全过） |
 | 11 supervisor | mechanism（已落） |
 | 12 reflection | **silent** + mechanism（**待裁**：实现为单档 `silent`，见 §9.1 v5.15 备注） |
-| 13 self-consistency | model-flake |
+| 13 self-consistency | model-flake + **silent**（相关样本一致 → 假共识：`completed` + `guard.block{rule:'quality-gate:unverified-consensus'}`，`95324d5`） |
 | 14 RAG | **silent**（无据作答） |
 | 15 durable run | mechanism |
 | 16 成本预算 | **silent**（贵了但跑通） |

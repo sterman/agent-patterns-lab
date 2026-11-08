@@ -16,23 +16,28 @@
 | 运行期依赖 | `package.json.dependencies`，**name 级白名单** |
 | 宿主（host） | 一组契约（§4.1），不是某个具体实现。**门绑契约，不绑实现** |
 
-### 0.1 落地盘点（v5 实跑核对，勿以"全绿"代替）
+### 0.1 落地盘点（v5.16 实跑核对，勿以"全绿"代替）
 
-| 组 | 状态 |
+> 口径（v5.16 起）：本表每一行都必须带**本版实跑的命令与输出末行**，不许写"应该 / 预期 / 已具备"。
+> 本版基线：worktree `wt/t_db074ddb`（master `1fbd32d`），`now=2026-11-08`。
+
+| 组 | 状态（含实测命令与输出） |
 |---|---|
-| 门 1 | **8 条断言全 ✅**（7 条契约不变量 + `scenario:no-maxsteps-in-source`）：`schema:budget-exhaustion-typed` 已实现（`19d01ad`），静态门已绑 registry（`e46c93a`，见 §1.2）；`schema:steps-under-max` 仍只作一致性检查，不计入门数。**v5.15 在 16 页基线重跑两条变异复核 ✅ 仍可守**：删预算 `guard.block` push → `Test Files 9 failed / 2 passed`、`Tests 22 failed / 233 passed`（共 255）+ 门 6 EXIT=1（3 条 `fixture.no-evidence` 精确指到 evaluator-optimizer / react / supervisor）；撤一页 registry → `expected 16 to be 15`（见 §1.1 / §1.2） |
-| 门 2 快照 | **0**（无 `.snap`、无 `vitest.config.ts`；`vite.config.ts` 里只有 `test.exclude`）。由后续卡 `t_eba01e68` 收口；本版**不记 ✅** |
-| 门 2b | 已落地，**16/20 页**（registry 全 16 页的 ok/fail 两态金值钉在 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表；手写 **13** 页 + 框架 **3** 页——页 4 orchestrator-workers / 页 11 supervisor / 页 15 durable-run；v5.15 本卡实跑该文件 **36/36** 绿）。**残留 U14**：两态断言仍是 `expect(json(trace)).toContain(marker)`（`:103` / `:114`），类型化证据由门 6 承担；同样由 `t_eba01e68` 收口 |
-| 门 3 E2E | **0**（无 `e2e/`，也没有轻量版的用例文件）。用户已裁定**不做**严格 Playwright E2E，改为轻量版：`tests/gate3-lite.test.ts` 读 manifest 做静态断言（手写页不得带 framework chunk）——该文件当前**不存在**，由卡 `t_d5c26028` 落地；本版**不记 ✅** |
-| 门 4 沙箱 | **0/5**（`for(;;){}` 在 node 侧直接挂死进程；**已归档推迟**，不排期） |
-| 门 5 差分门 | 已落地（含 `no-error-exit`；`tests/gates.test.ts` 5 条 `determinism:*` 用例） |
-| 门 6 文档 | **仅离线档**已落地（`5f05a3e`+`90bac1f`+`442bcee`+`20e1fe6`）：**16 页全量**（1–16）/ 词表 15 条 / A1–A13 全部实现并有用例（A13 落地 `f453e1c` / 合并 `6495a97`；batch-1 合并 `90a66cb`；batch-2 合并 `e5f2704`；**batch-3 四页在 master 上线性落地**：页 12 `c0d6be8` / 页 14 `d237047` / 页 15 `7da7c5c` / 页 16 `8148303`）；`fixtures=` 分子 = **声明标签总数**（16 页共 **19** 条标签），**不是 fixture 数**；入口 `--now-today`（全仓无 shell 替换）；D1 已修；**未闭合：U1（路径触发档缩源 / 在线全量档为零）、U11（`llm.call` 无内容标识，接 proxy 前必做）、U13（页 13 保持 `model-flake`，`silent` 侧在卡 `t_a258adf1`）、U14（§2b 子串断言在单测层残留）、U15（§6.1 规则 7 措辞无机器判据）**；已关闭：U10（`9ec51a6` 删 `expect`）、U12（页 1/5 第二标签 v5.13；页 12 落地为单档 `silent`，无需第二标签，v5.15）、U2/U4（v5.14 关闭，v5.15 复核仍成立），见 §6.0 差距登记 |
-| 门 7 范围 | **0**：`scope:deps-allowlist` 无任何用例；三条 `bundle:*` 体积门未实现，当前**只按实况报告、不阻塞**（§7 的 150 / 60 / 380 KB 仍是口径，不假装有用例在守）；由 `t_19f07da7` 收口，本版不预支 |
-| 测试基线 | **11 文件 / 255 条**（主树真值，`.worktrees/**` 已被 vitest 排除并有用例守卫，`adfae42`；v5.15 本卡实跑 `Test Files 11 passed (11)` / `Tests 255 passed (255)`，EXIT=0）；`node scripts/verify-docs.mjs --now 2026-11-08` → **门 6：16 页，词表 15 条，fixtures=19/19，now=2026-11-08 → 绿**（EXIT=0）；`pnpm build` **467 ms**（`✓ built in 467ms`；ff 落 master 后复跑 **495 ms**，两次产物 `gzip -c dist/assets/*` 都是 430,304 B——同一份字节，耗时随负载浮动）；首屏 **64.42** KiB gz（`dist/index.html` 241 B + 入口 JS 65,218 B + 入口 CSS 513 B = 65,972 B）/ worker **49.04**（50,220 B）/ 框架 chunk **306.99**（314,353 B）；`gzip -c dist/assets/*` 合计 **430,304** B |
+| 门 1 | **9 条断言全 ✅**（6 条契约不变量 + `scenario:no-maxsteps-in-source` + `schema:budget-exhaustion-typed`（v5，`19d01ad`）+ `schema:prompt-hash`（v5.16，`781cf3f`））。实测：`npx vitest run tests/gates.test.ts tests/prompt-hash.test.ts tests/scenario-gates.test.ts` → `Test Files 3 passed (3)` / `Tests 60 passed (60)`（10 + 9 + 41）。`schema:budget-exhaustion-typed` 已实现（`19d01ad`，变异可红，见 §1.1）；`schema:steps-under-max` 仍只作一致性检查、**不计入门数**。两条变异复核的原始输出见 §1.1 / §1.2（v5.15 在 16 页基线跑过，v5.16 未重跑，形态未变） |
+| 门 2 快照 | **17 条快照已入库**（`tests/__snapshots__/snapshot.test.ts.snap`：16 页 `doc.md` 原文 + 1 条沙箱注入物探针）。三重护栏 = `vitest.config.ts` 的 `test.update:'none'` + `exclude`（并回 `configDefaults.exclude`，含 `.worktrees/**` `dist/**`）+ `tests/global-setup.ts` 拒可写模式。实测：`npx vitest run -u` → **EXIT=1**，报 `门 2（§2）：快照门拒绝在可写模式下运行（检测到 -u / --update / UPDATE_SNAPSHOT=all）`，且 `.snap` sha256 `28d03f1c…f214` 前后一致（`SNAP_UNCHANGED=yes`）；`npx vitest run tests/snapshot.test.ts` → `Tests 18 passed (18)` |
+| 门 2b | **16/16 页**（分母 = `pattern-catalog.md` §1 的 10 行 + §2 的 6 行 = **16 页**；手写 **13** + 框架 **3**，框架页 = 4 orchestrator-workers / 11 supervisor / 15 durable-run）。实测：`npx vitest run tests/scenario-gates.test.ts` → `Tests 41 passed (41)`。两态断言已改**事件类型 + 一个精确字段**（`matchesEvidence`：`guard.block.rule` / `step.name` / `note.text` / `note.textPrefix`），字段名有白名单（只许 `rule|name|text|textPrefix`），另有「期望表键集合 == registry id 集合」护栏；**U14 已关闭**（`af4c787`）：`rg -n "toContain\(expected" tests/scenario-gates.test.ts` → 零命中。**合规例外照实写**：页 7 structured-output 的 fail 证据是 `note{textPrefix:'error: json-parse-failed: '}`，因为该页的教学点就是「这条校验连 `guard.block` 都没有」，不要读成"全部页面都用 `guard.block`" |
+| 门 3 | **轻量版 10 条用例已落地**（`tests/gate3-lite.test.ts`，`c5a8468`；实测 `npx vitest run tests/gate3-lite.test.ts` → `Tests 10 passed (10)`）。用户裁定**不做**严格 Playwright E2E：`e2e:no-framework-chunk-on-handwritten` **保留但改静态形态**（读 `dist/.vite/manifest.json`，entry 递归闭包 + 字节层双侧断言），`e2e:run-fail-button` / `e2e:cost-render-matches-events` **不适用（自用项目，需真浏览器）**。Playwright **未进仓库**（`devDependencies` 无、`node_modules` 无）——这是裁定后的现状，不是待办。替代方案覆盖不到的部分写在 §3 |
+| 门 4 | **延后（用户裁定 2026-11-08），本版不做**：**0/5**，条文保留不删（§4 一字未动）。`for(;;){}` 在 node 侧直接挂死进程，任何"跑通了"的说法都得先有可中断宿主 |
+| 门 5 | 已落地（含 `no-error-exit`）。实测：`npx vitest run tests/gates.test.ts` → `Tests 10 passed (10)`，其中 `determinism:*` **5 条**（`rg -n "it\('determinism:" tests/gates.test.ts` → 5 命中：date-must-be-injected / globalThis-date-blocked / math-seeded / ok-fixture-stable / no-error-exit） |
+| 门 6 | **三档实况：离线 ✅ / 路径触发 ✅ / 在线全量 ⚠️（命令形态已实现，无 nightly 调度）**。实测三条：① `node scripts/verify-docs.mjs --now 2026-11-08` → `门 6：16 页，词表 15 条，fixtures=20/20，sources=16/16（离线·未取网），相对链接 2 条 / 违规 0 条，docs=16/16，now=2026-11-08 → 绿`（EXIT=0）；② `--file src/scenarios/base/routing/doc.md` → `sources=1/1（路径触发·只跑本次文件的源·未取网）`；③ `--online --dry-run` → `sources=16/16（在线·dry-run·未取网）`，逐条打印 16 条 `would-GET`，**一次网络都没打**。`fixtures=` 分子 = **声明标签总数**（16 页共 **20** 条标签），不是 fixture 数；`docs=16/16` 与「相对链接 2 条 / 违规 0」由 `1fbd32d` 新增的静态链接检查兑现。A1–A13 全部实现并有用例。**未闭合**：U1 后半（在线全量档的 nightly 调度，本仓无 CI）、U15（§6.1 规则 7 措辞无机器判据）、U16（`framework:no_retry_no_jitter` 零实现）。**已关闭**：U2 / U4（v5.14）、U10（`9ec51a6`）、U12（v5.13 / v5.15）、**U3 / U5 / U13（`95324d5`）**、**U14（`af4c787`）**、**U11（`781cf3f`：`llm.call.promptHash` 必填 + `schema:prompt-hash` 断言）** |
+| 门 7 | **6 条断言：3 条有断言守，3 条报告制**。有断言 = `scope:deps-allowlist`（`dependencies` 集合 == 白名单集合，多一个少一个都红）、`scope:no-server-runtime`（三层：`src/**` 与 `index.html` / dev 中间件白名单 / 构建产物字节）、`bundle:handwritten-pages-exclude-framework`（由 `tests/gate3-lite.test.ts` 兑现，**不依赖 Playwright**）。报告制 = `bundle:first-load-gzip` / `bundle:worker-gzip` / `bundle:framework-chunk-gzip`：只打印实测值，**永不因体积返回非零**。实测：`npx vitest run tests/gate7-scope.test.ts` → `Tests 10 passed (10)`；`node scripts/bundle-report.mjs` → `report-only: 三条都不设上限、不参与退出码（§7，用户 2026-11-08 裁定）`，EXIT=0（唯一非零退出 = 算不出数，码 2） |
+| 测试基线 | **18 文件 / 353 条**（主树真值）：`npx vitest run` → `Test Files 18 passed (18)` / `Tests 353 passed (353)`，EXIT=0。`node scripts/verify-docs.mjs --now 2026-11-08` → 见门 6 行（EXIT=0）。`pnpm build` → `✓ built in 781ms`（同版另一次冷跑 811 ms，产物字节相同）。三份 gz（`node scripts/bundle-report.mjs`）：首屏 **66,932 B（65.36 KiB）**、worker **51,059 B（49.86 KiB）**、框架 chunk **314,648 B（307.27 KiB）**；`gzip -9 -c dist/assets/*.js | wc -c` → **431,887 B** |
 
 ## 1. 门 1 · 事件契约不变量
 
 真源 `src/runtime/events.schema.json`。
+
+> v5.16 起 `llm.call` 的 `promptHash` 是**必填字段**（U11 关闭）：A13 的同输入判据从"`promptChars` 等长"升级为"同一 `promptHash`"，等长异文 / 同长重排不再能蒙过。
 
 | 断言 | 状态 |
 |---|---|
@@ -44,6 +49,7 @@
 | `schema:limit-override-rejected` | ✅ API 契约：调用方不能传非默认上限 |
 | `scenario:no-maxsteps-in-source` | ✅ 页面级静态门（正则足够，**不升 AST**） |
 | `schema:budget-exhaustion-typed`（**v5 新增**） | ✅ 已实现（`19d01ad`，变异可红，见 §1.1） |
+| `schema:prompt-hash`（**v5.16 新增，U11 的落地**） | ✅ 已实现（`781cf3f`）：`llm.call` 必须有 `promptHash`（`src/runtime/events.schema.json` 的必填字段，`mock.ts:50` 按 `src/runtime/hash.ts` 的裸 SHA-256 填），同输入相等、改一字必变；`tests/prompt-hash.test.ts` 9 条（①自实现 SHA-256 == `node:crypto` ②真 `execute` 契约 ③schema 真源）|
 | `schema:steps-under-max` | ⚠️ 降级为一致性检查，不计入门数 |
 
 ### 1.1 `schema:budget-exhaustion-typed`（v5 新增，已实现 `19d01ad`）
@@ -85,6 +91,14 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 
 `snapshot.update: 'none'` + `.snap` 入库；`snapshot:no-obsolete`。快照只证明"没变"，必须配门 1。
 
+**落地形态（v5.16，`af4c787`，实测见 §0.1 门 2 行）**：`vitest.config.ts` 写 `test.update: 'none'`（vitest 5.1 的
+配置键名，对应文档里的 `snapshot.update`）并显式并回 `configDefaults.exclude`（`**/.worktrees/**`、`**/dist/**`
+——覆盖 `exclude` 会丢掉 vitest 的默认排除项）；`tests/global-setup.ts` 在开跑前拒掉可写模式。
+
+**更新入口（唯一）**：`SNAPSHOT_UPDATE=1 npx vitest run -u`。这是门 2 的代价，必须照付：
+**任何页面文案改动都会红**，`.snap` 的 diff 必须**单独提交审阅**，不许混在业务改动里顺手消化掉。
+实测（本版）：直接 `npx vitest run -u` → EXIT=1，`.snap` sha256 前后一致。
+
 **跨机器常量归本门管**：`performance.timeOrigin`、`process.pid`、`navigator.*` 在进程内稳定，
 差分门永远看不见，只有换机器跑同一份 `.snap` 才会红。
 **前提是该值被 emit 进事件流**——没被 emit 的没人知道，残余风险记在这里，不假装解决。
@@ -99,6 +113,17 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 第 1 页 `guard.block{rule}` 与 `Error('checkpoint-failed: …')` 同字符串，删掉 emit 那行测试照样绿。
 断言必须读 **事件类型 + 字段**。
 
+**落地形态（v5.16，`af4c787`）**：`tests/scenario-gates.test.ts` 的 `EXPECTED` 表每页两态各写
+`terminatedBy` + **一个精确字段**（`guard.block.rule` / `step.name` / `note.text` / `note.textPrefix`），
+由 `matchesEvidence` 逐事件比对；字段名有白名单（只许这四种），并另有一条「期望表键集合 == registry id 集合」护栏
+（少一页 = 新页静默跳过，多一页 = 删页留鬼）。**U14（单测层子串断言）已关闭**：
+`rg -n "toContain\(expected" tests/scenario-gates.test.ts` 零命中。
+
+**覆盖分母 = 16 页**（`pattern-catalog.md` §1 的 10 行 + §2 的 6 行），**不是 20**：
+v5.13 起本行误写的 `/20` 是旧口径残留，v5.16 更正为 `/16`；手写 13 + 框架 3。
+**合规例外**：页 7 structured-output 的 fail 证据是 `note{textPrefix:'error: json-parse-failed: '}` 而不是
+`guard.block` —— 该页的教学点就是「这条校验连 `guard.block` 都没有」，不要把它当成规格外的破例。
+
 **`fail_kind`（v4）**：
 
 | `fail_kind` | 含义 | 断言期望 |
@@ -110,21 +135,38 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 
 **范围上限**：每页 `fails_when` ≤3 标签，fail fixture 数 = 标签数。
 
-## 3. 门 3 · E2E（Playwright，进仓库才算数）
+## 3. 门 3 · E2E（自用项目：轻量版静态门，不做 Playwright）
 
-4 条完整只在 `pipeline` + `supervisor`；其余只跑 `e2e:smoke-all-pages`。另加：
+**用户裁定（2026-11-08）：自用项目，不做严格 E2E。** 需要真浏览器的点击/渲染断言不立项；
+Playwright **未进仓库**（`devDependencies` 无、`node_modules` 无，实测），本仓库不装。
 
-| 断言 | 内容 |
-|---|---|
-| `e2e:run-fail-button` | 点 `[data-testid="run-fail"]` 后出现 fail 证据事件与精确 `data-state`，且**跑完能回到 ok 态** |
-| `e2e:cost-render-matches-events` | 页面上每个比值元素必须带 `data-ratio="step\|premium\|work"` 与 `data-task-id`；E2E 逐个重算并比对。**没带 `data-ratio` 的数字一律视为红**（v5 收紧） |
-| `e2e:no-framework-chunk-on-handwritten` | 打开手写页，网络日志里**不得**出现 `worker-framework*`；打开框架页，必须出现（v5 新增） |
+落地形态 = `tests/gate3-lite.test.ts`（`c5a8468`，**10 条用例**；`npx vitest run tests/gate3-lite.test.ts` → `Tests 10 passed (10)`），
+读构建产物 `dist/.vite/manifest.json` 做静态断言，分三层：① 分页层（分母来自 `src/registry.ts`，16 页 = 13 手写 + 3 框架，
+手写页不得 `import` 框架 runtime、框架页必须 `import @langchain/langgraph`）② manifest 层（唯一 `isEntry`；entry 的
+`imports`/`dynamicImports` 递归闭包里**不得**出现 `worker-framework*`；框架 chunk 只准以 `assets`（`new Worker(new URL)`）挂载）
+③ 字节层（手写宿主不含框架 runtime，框架宿主必须含 `@langchain/langgraph` 的 `PregelNode` 标记 —— 两侧 fail-closed，
+另有一条「合成 manifest 第 3 层的框架 chunk 必须被找到」的闭包递归用例：只走一层不算数）。
 
-**为什么第三条是门**：体积门只管"文件多大"，不管"谁加载了它"。`bd581a7` 的教训是
-动态 import 会把框架内联进**所有**页面的宿主（47 → 320 KB gz）；改回去一次，两个体积门全绿，
-手写页却悄悄涨 5 倍。
+三条原断言的现行处置：
 
-**硬规则**：变化型断言必须断言**新值恰好等于期望值**，禁止 `a !== b`。人工跑过 ≠ 门。
+| 原断言 | 现行状态 | 兑现方式 / 为什么不做 |
+|---|---|---|
+| `e2e:no-framework-chunk-on-handwritten` | **保留（改静态形态）** | 由本文件兑现：manifest 递归闭包 + 字节层双侧断言。**这不依赖 Playwright**，也不读网络日志 |
+| `e2e:run-fail-button` | **不适用（自用项目）** | 需真浏览器点 `[data-testid="run-fail"]` 后读 `data-state` 并验证能回到 ok 态，本版不做 |
+| `e2e:cost-render-matches-events` | **不适用（自用项目）** | 需真浏览器按 `data-ratio` + `data-task-id` 逐个重算，本版不做 |
+
+**这条替代方案覆盖不到的部分（写清，不许当成已解决）**：
+
+1. **点击层不验**：「点 run-fail 能否回到 ok 态」「按钮与 `data-state` 是否同步」没有机器断言，只有人肉点过。
+2. **渲染层不验**：`data-ratio` 是否存在、页面上的数字是否等于事件流算出的数字（§6.1 规则 6「可追性」）没有门守。
+3. **证据正确性不由本门承担**：本门只证明「手写页的加载路径里没有框架字节」，不证明页面行为对不对；
+   行为正确性由**门 2b**（两态金值）与**门 6**（fixture 证据）承担。
+
+**为什么第三条必须留成门**：体积门只管"文件多大"，不管"谁加载了它"。`bd581a7` 的教训是动态 import 会把框架内联进
+**所有**页面的宿主（47 → 320 KB gz）；改回去一次，两个体积门全绿，手写页却悄悄涨 5 倍。静态形态用的是同一份
+构建产物（`manifest.json` + chunk 字节），所以这条判据没有随 Playwright 一起消失。
+
+**硬规则（保留）**：变化型断言必须断言**新值恰好等于期望值**，禁止 `a !== b`。人工跑过 ≠ 门。
 
 ## 4. 门 4 · 沙箱容错 5 类
 
@@ -139,7 +181,9 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 | C3 | `rebuild()` 后同页能再跑一次并回到 `completed` |
 | C4 | 跨 run 不共享状态 |
 
-5 类故障在**任一**宿主上按 C1–C4 断言。**现状 0/5**（`for(;;){}` 在 node 侧直接挂死进程）。
+5 类故障在**任一**宿主上按 C1–C4 断言。**状态：延后（用户裁定 2026-11-08），本版不做 —— 0/5**。
+理由照原样留档：`for(;;){}` 在 node 侧直接挂死进程，没有可中断宿主就没有一条能跑的断言。
+**条文一条不删**：章节、5 类故障、C1–C4 契约全部保留，将来做的时候按本节验收，不重签。
 worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一个满足 C1–C4 的宿主，不重签本节。
 
 ## 5. 门 5 · 两次运行等值（差分门）
@@ -167,15 +211,21 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 ## 6. 门 6 · 文档（三档）
 
-| 档 | 时机 | 内容 | 阻塞 | 实现状态 |
+| 档 | 时机 | 内容 | 阻塞 | 实现状态（v5.16 实测） |
 |---|---|---|---|---|
-| 离线 | PR | front-matter schema / `verified` ≤90 天 / license 机器来源 | 是 | ✅ `e31dbdc` |
-| 路径触发 | PR 改到 `doc.md` | 只跑改动文件里的源（≤4 URL） | 是 | ⚠️ 只做到「缩页面范围」；**缩源未实现**（U1） |
-| 在线全量 | nightly | 全量源 | 否，红则开 issue + 该页写 `stale:` | ❌ 未实现（U1） |
+| 离线 | PR | front-matter schema / `verified` ≤90 天 / license 机器来源 / **`doc.md` 正文相对链接可解析** | 是 | ✅ `e31dbdc`；相对链接 `1fbd32d`（`docs=16/16`、`相对链接 2 条 / 违规 0 条`） |
+| 路径触发 | PR 改到 `doc.md` | 只跑改动文件里的源（≤4 URL） | 是 | ✅ `781cf3f`（U1 前半关闭）：`--file <doc.md>` 真缩源，实测 `sources=1/1（路径触发·只跑本次文件的源）`；全量档对照 `sources=16/16` |
+| 在线全量 | nightly | 全量源 | 否，红则开 issue + 该页写 `stale:` | ⚠️ **命令形态已实现（`pnpm gate:docs:online`），但没有 nightly 调度**：`--online --dry-run` 实测打印 16 条 `would-GET`、零取网、EXIT=0；本仓无 `.github/workflows`，所以"按日程跑全量"这件事没有发生，**不记 ✅**（U1 后半仍开） |
 
 `license: unknown` 合法（须有 `license_source: none-found`，该行标 ⚠️）。`stale:` 必须渲染横幅。
 
 **必填字段**：`fails_when:`（1–3 标签）、`fail_kind:`、`injected_globals:`、`cost:`（见 §6.1）。
+
+**`injected_globals:` 的闭集与相等要求（v5.16，`95324d5`）**：取值只能是
+`Date` / `Math` / `performance`（门 5 §5.1 的遮蔽清单），且必须**等于**该页 `scenario.ts` 实际引用到的注入源 ——
+**多写、少写都红**（`injected.orphan` / `injected.missing`）。判据来自 sucrase 词法器扫页面源码的 token：
+字符串、注释、模板串、对象键、类型位置、他人属性上的同名标识**不算**引用（例如 `obj.Date` 不算用到全局 `Date`）。
+词法层解析不出来即 `injected.parse` fail-closed。
 
 **报告口径**：`gate:docs` 在 `--now-today` 下按真实日期判过期，所以**绿只对输出里那行 `now=` 有效**。
 引用门 6 结论必须连 `now=` 一起引用；同一提交 90 天后无声变红是日历触发，不是 flake。
@@ -186,7 +236,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 |---|---|---|
 | 脚本 | `scripts/verify-docs.mjs` | 两页 `doc.md` front-matter 注释已写死此路径（工件先承诺，实现对齐） |
 | 命令 | `pnpm gate:docs`（独立二进制） | 文档红不得表现成单测红；红因要看 `file:line:field`，不是 vitest 堆栈 |
-| 唯一阻塞入口 | `pnpm verify = test && gate:docs && build` | 现无 `.github/workflows`，不存在 CI 口径，故先定本地单入口 |
+| 唯一阻塞入口 | `pnpm verify = test && gate:docs && build && gate:bundle`（v5.16 同步 `package.json` 实际值；`gate:bundle` 是**报告制**，只打印体积、永不因体积失败） | 现无 `.github/workflows`，不存在 CI 口径，故先定本地单入口 |
 | 退出码 | 违规 **非零**退出，禁止只打日志 | 没有退出码的门 = 没有门 |
 | 单文件 | 支持 `--file <doc.md>` | 路径触发档要求只校验改动页 |
 | 报错格式 | `file:line:field` | 可定位 |
@@ -266,7 +316,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 |---|---|---|
 | A13.1 | 含 `model-flake` 的条目必须有 `also` 与非空 `diverges`；不含 `model-flake` 的条目**不得**有这两个字段 | `fixture.flake-pair` |
 | A13.2 | `fixture` 与 `also` 两档都必须有 trace（按 `(pageId, fixture)` 取）；缺任一条即违例，消息必须指明是哪一档（`also` 跑不起来由 A4 既有的 `fixture.run-failed` 先报，不另设码） | `fixture.no-evidence` |
-| A13.3 | **同输入**：两条 trace 的 `llm.call.promptChars` 序列公共前缀长度 ≥ 1（逐项相等）；两档必须共享同一 `now`/`seed` | `fixture.pair-input` |
+| A13.3 | **同输入**：两条 trace 的 `llm.call.promptHash` 序列公共前缀长度 ≥ 1（逐项相等；v5.16 起看 `promptHash`，不再看 `promptChars` —— U11 关闭后缺 hash 记 `null` 且不与任何值相等，fail-closed）；两档必须共享同一 `now`/`seed` | `fixture.pair-input` |
 | A13.4 | 在闭集上算差异集合 `D`（排除 `note`、`runId`、`run.start`/`run.end` 计数）；`D = ∅` → 拒 | `fixture.pair-identical` |
 | A13.5 | `D` 必须**恰好等于** `diverges`（集合相等，对齐 §3「变化型断言禁 `a !== b`」）；报错必须打印实际 `D` | `fixture.pair-undeclared` |
 | A13.6 | `diverges` 至少含一个结构判别器；`note` / `note.text` / `event-count:note` / 整条 trace 深比较一律非法 | `fixture.pair-weak` |
@@ -296,9 +346,9 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | 条目 | 可守性 | 现状与证据 | 处置 |
 |---|---|---|---|
 | **U10** `fixtures.ts` 里的 `expect` 字段 | **已关闭（v5.13）** | 无任何执行器消费（`fail-fixtures.mjs:115` 自己写明"fixture 自己的 expect 不算证据"，`scripts/`+`src/runtime/` grep 仅注释命中）；dt-aim 突变里 `expect: error` 实跑 `completed` 一声没吭 | **已关闭（删除 `expect`，提交 `9ec51a6`，合并 `90a66cb`）**：batch-1 删掉全部 `fixtures.ts` 的 `expect` 字段（含页 2 与 supervisor 桩），期望值只留在 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表 + `src/registry/fail-fixtures.json`（唯一真源）。关闭证据（v5.13 本卡实跑）：`rg -n "expect:" src/scenarios --glob '**/fixtures.ts'` **零命中**（`EXIT=1`，无输出） |
-| **U11**（新）`llm.call` 没有内容标识，同输入判据只到"等长" | `可守·未实现`（**需契约变更，PM 签**） | `events.schema.json` 的 `llm.call` 只有 `model`/`promptChars`：等长异文、同长重排、ReAct args 内容不可比（`docs/u9/README.md` §3.3 G1–G4） | 不阻塞 A13；**接真模型（proxy）档前必须做**：加 `promptHash`，判据从 `promptChars` 换 `promptHash`，闭集不变 |
-| **U12**（新）多 `fail_kind` 页的标签数不足 | **已关闭（v5.13，PM 逐条签）** | `pattern-catalog.md` §1 每页只列 1 个 `fails_when` 标签，而 §9.1 页 1/5/6/12 是多值；`checkKinds` 互斥（`fail-fixtures.mjs:269–278`）+ A11 对称覆盖 ⇒ 多值页必须 ≥2 标签 | **收口（v5.13）**：三个多值页的第二标签全部取自 §3 现有 15 条词表（词表仍 15 条、**零新增词**），语义对应各自第二个 `fail_kind`，并已进 catalog §1：<br>· 页 6 `no_termination_condition`（v5.12，`f453e1c`）<br>· **页 1 `no_schema_retry`**（`mechanism` 侧：步间只靠自由文本、无 schema 校验与重试 → 校验点直接失败 `guard.block{rule:'checkpoint-failed'}`；`silent` 侧仍 `no_checkpoint_between_steps`）<br>· **页 5 `no_termination_condition`**（`mechanism` 侧：终止条件全挂在裁判身上、裁判永不给够分 → 撞 `steps-over-max`；`silent` 侧仍 `same_source_judge_no_signal`）<br>catalog §1 行 1 / 行 5 已在 v5.13 补齐，§9.1 备注写明第二标签对应哪一档。**页 12（reflection）已建页（`c0d6be8`）且 `fail_kind: silent` 单档 → 不需要第二标签**：v5.15 按实况收口（旧写「建页时适用同一规则」已兑现为「无需新增词、无需第二标签」，catalog §2 行 12 保持 1 个标签）。门 6 现读 `fixtures=19/19`（分子 = 16 页 19 条声明标签，v5.15 复核），EXIT=0 |
-| **U13**（新，仅登记）页 13 的 `silent` 侧无处表达 | `已裁·留后续卡`（v5.12 裁定，v5.13 给处置；**v5.15 核对 board：卡 `t_a258adf1` 已建、未完成**） | §9.1 页 13 = `model-flake`，但 self-consistency 最要命的失效是"相关样本一致 → 假自信"（`completed` + `quality-gate:*`，属 `silent`） | **PM 处置（v5.13，只写结论、本卡不建卡）**：页 13 **保持 `model-flake`** 不动（本页主目标 = 可观测的投票分裂，`docs/u9/README.md` §6.3 同口径）。`silent` 侧**开卡**（v5.15 核对：board 上为 `t_a258adf1`「尾巴三条：U3 / U5 / U13」，assignee dt-tm、状态 todo；本卡不落地）：<br>· **标题**：页 13 self-consistency 补 `silent` 侧（相关样本一致 → 假自信）<br>· **判据**：① `src/scenarios/advanced/self-consistency/doc.md` 的 `fail_kind` 改 `model-flake + silent`，新增 `failSilent` 档 fixture，证据 = `terminatedBy: completed` + `guard.block{rule:'quality-gate:<tag>'}`（A6）；② catalog §1 行 13 补第二标签 **`same_source_judge_no_signal`**（取自 §3 现有 15 条，语义 = 投票器与生成器同源 ⇒ 一致性判决没有独立信号；词表不新增）；③ catalog §9.1 页 13 行改 `model-flake + silent`，与页 5 的写法一致；④ A13 的 `also`/`diverges` 与 `correlated_samples` 档**不得改动**（A13.1 只管含 `model-flake` 的条目）；⑤ 验收：`node scripts/verify-docs.mjs --now <日期>` → `fixtures=20/20` 绿（16 页 20 条标签，v5.15 现值为 19/19）、`npx vitest run` 只增不减、两态门 2b 金值表同步加 `failSilent` 条目<br>· **依赖**：无阻塞前置（U12 规则已在 v5.13 定稿）；页 4/8/9/10 已于 v5.14 落地（`e5f2704`）、页 12/14/15/16 已于 v5.15 落地（`c0d6be8`/`d237047`/`7da7c5c`/`8148303`），本卡只碰 `src/scenarios/advanced/self-consistency/` + catalog §1/§9.1 两行，无并发冲突；catalog 行改动仍需与其他改 catalog 的卡串行合并，避免行冲突 |
+| **U11**（v5.11 登记，**v5.16 关闭**）`llm.call` 没有内容标识，同输入判据只到「等长」 | **已关闭（`781cf3f`）** | 关闭前：`events.schema.json` 的 `llm.call` 只有 `model`/`promptChars`，等长异文 / 同长重排 / ReAct args 内容不可比。关闭后：`llm.call.promptHash` 成为 **schema 必填字段**（`src/runtime/hash.ts` 裸 SHA-256，`mock.ts:50` 写入），门 1 新增 `schema:prompt-hash`（`tests/prompt-hash.test.ts` 9 条：自实现 == `node:crypto`、同输入相等 / 改一字必变、schema 真源）；A13.3 的同输入判据改为 **`promptHash` 序列公共前缀 ≥ 1**，缺 hash 的位置记 `null` 且不与任何值相等（fail-closed，报错会点名「U11 之前的事件流没有内容标识」） | 关闭。接真模型（proxy）档时按 `promptHash` 复放对齐，判据闭集不变 |
+| **U12**（新）多 `fail_kind` 页的标签数不足 | **已关闭（v5.13，PM 逐条签）** | `pattern-catalog.md` §1 每页只列 1 个 `fails_when` 标签，而 §9.1 页 1/5/6/12 是多值；`checkKinds` 互斥（`fail-fixtures.mjs:269–278`）+ A11 对称覆盖 ⇒ 多值页必须 ≥2 标签 | **收口（v5.13）**：三个多值页的第二标签全部取自 §3 现有 15 条词表（词表仍 15 条、**零新增词**），语义对应各自第二个 `fail_kind`，并已进 catalog §1：<br>· 页 6 `no_termination_condition`（v5.12，`f453e1c`）<br>· **页 1 `no_schema_retry`**（`mechanism` 侧：步间只靠自由文本、无 schema 校验与重试 → 校验点直接失败 `guard.block{rule:'checkpoint-failed'}`；`silent` 侧仍 `no_checkpoint_between_steps`）<br>· **页 5 `no_termination_condition`**（`mechanism` 侧：终止条件全挂在裁判身上、裁判永不给够分 → 撞 `steps-over-max`；`silent` 侧仍 `same_source_judge_no_signal`）<br>catalog §1 行 1 / 行 5 已在 v5.13 补齐，§9.1 备注写明第二标签对应哪一档。**页 12（reflection）已建页（`c0d6be8`）且 `fail_kind: silent` 单档 → 不需要第二标签**：v5.15 按实况收口（旧写「建页时适用同一规则」已兑现为「无需新增词、无需第二标签」，catalog §2 行 12 保持 1 个标签）。门 6 现读 `fixtures=20/20`（分子 = 16 页 20 条声明标签，v5.16 实跑），EXIT=0 |
+| **U13**（v5.12 登记，**v5.16 关闭**）页 13 的 `silent` 侧无处表达 | **已关闭（`95324d5`）** | 关闭前只裁了处置（页 13 保持 `model-flake`，`silent` 侧无 fixture）。关闭后：页 13 `doc.md` 的 `fail_kind` = `[model-flake, silent]`、`fails_when` 加第二标签 `same_source_judge_no_signal`（词表零新增）、新增 `failSilent` 档，证据 = `terminatedBy: completed` + `guard.block{rule:'quality-gate:unverified-consensus'}`（由 `scenario.ts` 的算式质量门 `firstDayBelow()` 产生，不靠文案子串）；门 2b 加 silent 金值；门 6 `fixtures=19/19 → 20/20`。**变异实测（`t_a258adf1`）**：`failSilent` 的 llm 改成答对（`16`）→ 质量门放行 → `EXIT=1`，`fail-fixtures.json:1…same_source_judge_no_signal.evidence[1] ✗ 事件流里没有 guard.block{rule=quality-gate:unverified-consensus}` | 关闭。catalog §1 行 13 / §9.1 页 13 行同步为双标签双档 |
 
 **A6 的规格依据**（PM 签，同时修订 catalog §9.1 的实现口径）：
 `silent` 的规范证据是 `terminatedBy: completed` + `guard.block{rule:'quality-gate:*'}`。
@@ -313,25 +363,25 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 | 条目 | 可守性 | 现状与证据（PM/QA 实测） | 处置 |
 |---|---|---|---|
-| **U1** §6 三档表：路径触发档「只跑改动文件里的源（≤4 URL）」、在线全量档（nightly 全量源） | `可守·未实现` | 脚本 import 只有 `node:fs` / `node:path`，**零网络请求**；`--file` 只缩**页面**范围，不缩**源** | 未排期；§0.1 已标「仅离线档」，不拿一档冒充三档 |
-| **U2** catalog §3 硬约束：每个标签必须有该页可触发的 `fail` fixture 及其事件证据 | **已关闭（v5.14，v5.15 复核仍成立）** | 本行原写「**缺 A6/A7/A8**」，那是 v5.4 的旧账：三条在 `5f05a3e` + `90bac1f`（v5.5，早于 batch-1 合并 `90a66cb`）就已落地，只是这行没跟着更新。v5.14 按实况逐条复核，v5.15 在 16 页基线上再复核一次：A6 `fixture.evidence-kind`（`scripts/lib/fail-fixtures.mjs:330/346/357/369/384/423`；`silent` 走 `completed` + `quality-gate:*`）、A7 `fixture.coverage-mismatch`（`:725`）、A8 `fixture.map-override`（`:653`）；`grep -n "fail-map" package.json` → EXIT=1 零命中。门 6 现读 `fixtures=19/19`（16 页 **19** 条声明标签全部有门侧实跑证据）。**A6 反向对照（v5.14 E2 自跑，v5.15 未重跑）**：把页 8 的 `quality-gate:stale-memory` 改一字 → 门 6 `EXIT=1`，精确报 `pages.memory.tags.no_eviction_policy.evidence[1]`（打印实际 `terminatedBy=completed` 与事件类型），恢复即绿 | **关闭**：A1–A13 全实现且在 16 页上生效；新页按 §6.0.1 走，不再单独立项 |
-| **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁"贵 N 倍" | `可守·未实现`（连字段都没有） | `rg oneshot` 命中两份 docs + 页 16 `fixtures.ts` 的 `ONESHOT` 常量（`{promptChars:17, outputChars:100}`，v5.15 新出现）——**但 `cost` schema 仍无基线位**，门 6 不读它 | 卡 `t_a258adf1`（U3/U5/U13 三条一卡）；本版不预支 |
-| **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | **已关闭（v5.14，v5.15 复核并扩容）** | batch-3 后 **8** 个 `silent` 页各有一条 `guard.block{rule:'quality-gate:*'}` 证据，且都在门 6 实跑下通过：页 1 `chapters-drift` / 页 2 `misrouted` / 页 5 `revision-degraded` / 页 8 `stale-memory`（`aab4b8f`）/ 页 10 `approval-fatigue`（`452419d`）/ **页 12 `self-judge-no-signal`（`c0d6be8`）/ 页 14 `unsupported-by-retrieval`（`d237047`）/ 页 16 `unmeasured-cost`（`8148303`）**；`grep -c '"rule": "quality-gate:' src/registry/fail-fixtures.json` → **8** 条命中 | **由 A6 一并兑现**（反向对照见 U2 行的改字实验）；本条关闭，后续新 `silent` 页由 A6 自动守 |
-| **U5** §5/§6：`injected_globals` 必须与页面**实际用到的注入源**一致 | `可守·未实现`（今天碰巧一致） | 只验「字段存在 + 字符串数组」；两页写 `[]` 且恰好都没用 `Date`/`Math`；门 2 快照 **0 个**，没有门把两者对上 | 信号源（fixture/registry）随 U2 关闭已具备；仍等门 2 快照，未排期 |
+| **U1** §6 三档表：路径触发档「只跑改动文件里的源（≤4 URL）」、在线全量档（nightly 全量源） | **前半已关闭（v5.16，`781cf3f`）；后半仍开** | 前半：`--file <doc.md>` 现在**真缩源**（只跑本次文件、每页上限 4 条），实测 `sources=1/1（路径触发·只跑本次文件的源）` vs 全量 `sources=16/16`。后半：`--online` 已能取网（`pnpm gate:docs:online`），`--online --dry-run` 实测打印 16 条 `would-GET`、零取网；但本仓无 CI/nightly，按日程跑全量这件事从未发生 | 前半关闭；后半等有调度面再收，届时补「红则开 issue + 该页写 `stale:`」的实跑证据。本版 §0.1 门 6 行按三档实况写，不拿一档冒充三档 |
+| **U2** catalog §3 硬约束：每个标签必须有该页可触发的 `fail` fixture 及其事件证据 | **已关闭（v5.14，v5.15 复核仍成立）** | 本行原写「**缺 A6/A7/A8**」，那是 v5.4 的旧账：三条在 `5f05a3e` + `90bac1f`（v5.5，早于 batch-1 合并 `90a66cb`）就已落地，只是这行没跟着更新。v5.14 按实况逐条复核，v5.15 在 16 页基线上再复核一次：A6 `fixture.evidence-kind`（`scripts/lib/fail-fixtures.mjs:330/346/357/369/384/423`；`silent` 走 `completed` + `quality-gate:*`）、A7 `fixture.coverage-mismatch`（`:725`）、A8 `fixture.map-override`（`:653`）；`grep -n "fail-map" package.json` → EXIT=1 零命中。门 6 现读 `fixtures=20/20`（16 页 **20** 条声明标签全部有门侧实跑证据；v5.16 页 13 补 silent 侧后由 19 升为 20）。**A6 反向对照（v5.14 E2 自跑，v5.15 未重跑）**：把页 8 的 `quality-gate:stale-memory` 改一字 → 门 6 `EXIT=1`，精确报 `pages.memory.tags.no_eviction_policy.evidence[1]`（打印实际 `terminatedBy=completed` 与事件类型），恢复即绿 | **关闭**：A1–A13 全实现且在 16 页上生效；新页按 §6.0.1 走，不再单独立项 |
+| **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁「贵 N 倍」 | **已关闭（v5.16，`95324d5`）** | 关闭前：`cost` schema 连基线位都没有，门 6 不读它（`rg oneshot` 只命中 docs 与页 16 的 `ONESHOT` 常量）。关闭后：`scripts/lib/cost-baseline.mjs` 落地 —— `doc.cost.oneshot` ⟺ `fixtures.ts` 逐项相等（五个违规码 `missing` / `mismatch` / `orphan` / `tone-drift` / `unreadable`）、`cost` 键改闭集（拼错 `oneShot` → `schema.unknown`）、无基线时正文数字锚定「贵 N 倍」开火（`cost.premium-wording`）。**变异实测（`t_a258adf1`）**：删掉页 16 doc 的 `oneshot` 三行（fixture 仍声明）→ `EXIT=1`，`src/scenarios/quality/cost-budget/doc.md:1:cost.oneshot ✗ [cost.oneshot.missing]`；恢复 → EXIT=0 | 规则 1 的措辞半边仍是人审（见「不可守三条」第 2 条），机器只守「数字与基线同真同假」 |
+| **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | **已关闭（v5.14，v5.15 复核并扩容）** | v5.16 起 **9** 个 `silent` 页各有一条 `guard.block{rule:'quality-gate:*'}` 证据（页 13 于 `95324d5` 补入：`quality-gate:unverified-consensus`），且都在门 6 实跑下通过：页 1 `chapters-drift` / 页 2 `misrouted` / 页 5 `revision-degraded` / 页 8 `stale-memory`（`aab4b8f`）/ 页 10 `approval-fatigue`（`452419d`）/ **页 12 `self-judge-no-signal`（`c0d6be8`）/ 页 14 `unsupported-by-retrieval`（`d237047`）/ 页 16 `unmeasured-cost`（`8148303`）**；`rg -c "quality-gate:" src/registry/fail-fixtures.json` → **9** 条命中（v5.16 本卡实测，页 13 补入后 8 → 9）| **由 A6 一并兑现**（反向对照见 U2 行的改字实验）；本条关闭，后续新 `silent` 页由 A6 自动守 |
+| **U5** §5/§6：`injected_globals` 必须与页面**实际用到的注入源**一致 | **已关闭（v5.16，`95324d5`）** | 关闭前只验「字段存在 + 字符串数组」；两页写 `[]` 且恰好都没用 `Date`/`Math`，没有门把两者对上。关闭后：`scripts/lib/injected-globals.mjs` 用 sucrase 词法器取页面实际引用的注入源（`Date`/`Math`/`performance`），与 `injected_globals` **严格相等**：多写 → `injected.orphan`、少写 → `injected.missing`、解析不出 → `injected.parse`（fail-closed）；字符串 / 注释 / 模板 / 对象键 / 类型位置 / 他人属性不算引用。**变异实测（`t_a258adf1`）**：页 2 `scenario.ts` 加 `Math.random()` 而 doc 仍写 `[]` → `EXIT=1`，`src/scenarios/base/routing/doc.md:6:injected_globals ✗ 页面源码实际用到了注入源但没声明：Math`；恢复 → EXIT=0 | 新页按 §6 必填字段一节写 `injected_globals`，门自动守 |
 | **D3** catalog §9.3：`task_id` 只在该页确有「同任务两栏」时才写 | `可守·未实现` | 在 `TOP_KEYS` 内放行，`task_id: chaining-v1` 实测绿 | 预登记，当前无页面写该字段，不扩范围 |
 | **U6** §6：`stale:` 必须渲染横幅 | `靠门 3` | 脚本只打 notice；`rg stale src/` 零命中；渲染侧无门 | 门 3 建起来再收，不归门 6 |
 | **U7** §6.1：`source: author-estimate` 页面须显示「作者估计，未经实测」横幅 | `靠门 3` | 脚本只打 ⚠️ notice、不改退出码（`e31dbdc` 起）；横幅本身无人守 | 门 3 建起来再收 |
-| **U14**（新，v5.14，v5.15 复核行号）§2b「fail marker 禁止子串匹配」在**单测层**仍有残留 | `可守·未实现` | `tests/scenario-gates.test.ts:103/114`（v5.14 时为 `:87/98`，batch-3 四页把行号推后）用 `expect(json(trace)).toContain(expected.{ok,fail}.marker)` —— 正是 §2b（本文档 `:95–97`）明文禁止的子串形态。**v5.14 E2 自跑两条对照**：①把页 9 映射表的 `stale-rule:order-id-format` 改一字 → 门 6 `EXIT=1`（`fixture.no-evidence` 精确指到 `evidence[0]`），而 `tests/scenario-gates.test.ts` **仍绿**；②门 6 早已按类型化证据判（A3/A10），说明守门人守住了、单测层没守住。ok 侧 `toContain(ok.marker)` 同样无类型化兜底（QA 复核 `t_3c11b4fa` 记为 P1，`pre_existing`） | 后续卡（建议 assignee dt-tm）：两处 marker 断言改成读**事件类型 + 字段**（ok 侧断 `terminatedBy === 'completed'` + 该页专属 `note{contains}`/结构事件；fail 侧按 `fail-fixtures.json` 的 `evidence` 逐条比对），并补一条「改一字必红」变异用例。**本卡不动 `tests/**`** |
+| **U14**（v5.14 登记，**v5.16 关闭**）§2b「fail marker 禁止子串匹配」在**单测层**仍有残留 | **已关闭（`af4c787`）** | 关闭前：`tests/scenario-gates.test.ts` 用 `expect(json(trace)).toContain(expected.{ok,fail}.marker)`（正是 §2b 明文禁止的子串形态）：门 6 红而该文件仍绿。关闭后（本版实测）：`rg -n "toContain\(expected" tests/scenario-gates.test.ts` → **零命中**；两态改由 `matchesEvidence` 读「事件类型 + 一个精确字段」（`guard.block.rule` / `step.name` / `note.text` / `note.textPrefix`），字段名有白名单（`rule|name|text|textPrefix`），另有「期望表键集合 == registry id 集合」护栏；`npx vitest run tests/scenario-gates.test.ts` → `Tests 41 passed (41)` | 关闭。新页只许往 `EXPECTED` 表加类型化证据，不许回到子串断言 |
 | **U15**（新，v5.14）§6.1 规则 7「页面措辞不得出现实测」无机器判据 | `可守·未实现`（正则可判） | 规格已写（§6.1 第 7 条末句），脚本零检查。实况（本卡自跑 `rg -n "实测" src/scenarios/*/*/doc.md`）：**全文 20 处命中 12 文件**，拆开是 **12 处 front-matter 的 `cost` 注释**（不进渲染）+ **正文 8 处**；正文里 **5 处非「未实测」/ 4 页**——页 2 `routing/doc.md:63`「mock fixture 实测」、页 3 `parallelization/doc.md:67`「mock 实测 ok 3.8」、页 5 `evaluator-optimizer/doc.md:78`「三档实测」、页 10 `hitl/doc.md:28`「实测 1.0」+ `:63`「实测两档都是 1.0」（QA 在 `t_3c11b4fa` 最先指出 hitl 两处，记为 P2）；另 3 处写「未实测」（页 8/9/4），正是该有的措辞 | 后续卡：先把判据写进 §6.1（`cost.source: mock-fixtures` 的页，正文出现「实测」且其前一字符不是「未」→ 红；front-matter 注释不计），再改页面文案为「mock 实跑」。**本卡不动 `src/**`** |
 | **U16**（新，v5.15）catalog §6 硬约束 #2 `framework:no_retry_no_jitter` 无任何实现 | `可守·未实现` | `grep -rn "no_retry_no_jitter" --include='*.ts' --include='*.mjs' --include='*.json' --include='*.vue'` → **零命中**（只存在于 catalog §6 文本）；`grep -rn "retryMax" src/` 与 `grep -rn "maxRetries" src/` → 均零命中（`src/` 里与 provider 相关的只有 `src/runtime/mock.ts:1` 的一句注释）；`tests/**` 无一条用例断言「框架配置重试次数 = 1、provider = mock」。三个框架页（4 orchestrator-workers / 11 supervisor / 15 durable-run）都缺这条守卫 | 后续卡（建议 dt-tm，可与 U11 同卡）：先判这条**能否被观测**——① 框架适配层能读到配置 → 给三页的注入配置加可读字段（`retryMax` / `provider`）并断言；② 读不到 → **在 catalog §6 把该条降级为「框架栏设计约束（无机器判据）」并写明理由**。两条都不做，等于让规格自己变成假证据（与 §6.0「没有断言的门不认」同一口径）。本卡不动 `src/**` |
 
 **登记为不可守的三条**（写在此处是为了让上表能被清空，而不是被它们长期占据）：
 
-| 规则 | 为什么机器守不住 | 归谁 |
+| 规则 | 为什么机器守不住（写清机制，不许写"同上"） | 归谁 |
 |---|---|---|
-| `verified` 由脚本机器写入、禁止手填 | 门只能看到字段值，拿不到"谁写的" | 靠流程（写入口收在脚本内） |
-| §6.1 规则 1 的**措辞**禁句（"贵 N 倍"） | 正文自然语言，机器判不了 | 人审 / 门 3 |
-| §6.1 规则 5、6 的**显示口径** | 同上，属界面渲染观测 | 门 3 |
+| `verified` 由脚本机器写入、禁止手填 | 门能读到字段值，读不到"谁写的"：`git blame` 指向提交者，而脚本提交时提交者就是同一个 agent；能被机器检查的只有"机器写入的形态"，不能检查"来源" | 流程（写入口只收在 `scripts/verify-docs.mjs` 内）+ PR 人审 |
+| §6.1 规则 1 的**措辞**禁句（"贵 N 倍"） | 判据是"这句话是否在宣称一个没有基线的倍数"，同一意思有无限种说法（贵好几倍 / 大约三倍 / 比直调高 200%），判据无法穷举。机器只守得住**带数字的锚定形式**（`cost.premium-wording` 抓 `贵 N 倍`），无数字的同义句抓不到 | 人审。**自用项目不做门 3，没有渲染层兜底**——本版明确接受这条残余，不假装有门 |
+| §6.1 规则 5、6 的**显示口径**（三个数分开显示、每个数字可追到 ratio） | 需要看真实 DOM：元素是否存在、数字是否由事件流算出。静态读源码只能查到"有没有写 `data-ratio`"，查不到浏览器里渲染了什么，更查不到数字与事件流是否一致 | 人审。`e2e:cost-render-matches-events` 已裁定**不适用（自用项目）**，由人工抽查承担 |
 
 **文案纪律**：报错文案里列出的枚举/规则，必须是代码真在比的东西。出现"文案列了枚举、代码没比"（D1 的原始形态），按缺陷处理，不按文案问题处理。
 
@@ -360,26 +410,65 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
    依据：两页现有 `cost.source` 已是 `mock-fixtures`（prompt-chaining 3.4/5.9、supervisor ok 2.2 / fail 1.0），
    枚举不收它，就等于门上放行了一条规格里没有的值。
 
+**规则 1 / 2 的实现状态（v5.16，`95324d5`）**：`scripts/lib/cost-baseline.mjs` 已落地，五个违规码 ——
+`cost.oneshot.missing`（doc 写了基线而 `fixtures.ts` 没有 / 反之）、`cost.oneshot.mismatch`（`promptChars`/`outputChars`
+逐项不等）、`cost.oneshot.orphan`（doc 声明的档名在 `fixtures.ts` 里不存在）、`cost.oneshot.tone-drift`（同页多档声明互不一致）、
+`cost.oneshot.unreadable`（读不出来即 fail-closed）。**规则 1 的机器形态** = 「`doc.cost.oneshot` ⟺ `fixtures.ts` 声明」：
+页面是否渲染 `premiumRatio` 由 `fixture.oneshot` 决定，所以「doc 有基线」「fixture 有基线」「页面显示 premium」三者必须同真同假。
+**残余（人审）**：正文是否出现"贵 N 倍"由数字锚定正则兜一层（`cost.premium-wording`，无基线时开火），真正的措辞判断仍属人审 —— 见登记表下"不可守三条"。
+
+**`cost` 的键是闭集（v5.16）**：`unit` / `measured` / `range` / `value` / `source` / `oneshot`。
+拼错的键（如 `oneShot`）→ `schema.unknown` 红。这正是 U3 的原始病因（字段写了没人读、拼错了没人管）的补丁。
+
 ```
 cost:
   unit: char-ratio          # mock 阶段只能 char-ratio；接真模型 usage 才可 token-ratio
   measured: false
   range: [3, 10]            # measured:false 只准区间
   source: catalog-v1        # 或 URL；写 author-estimate 时横幅显示"作者估计，未经实测"
+  oneshot:                  # 可选（规则 2）：同任务单次直调基线，非负整数且 promptChars+outputChars > 0
+    promptChars: 17
+    outputChars: 100
 ```
 
 ## 7. 门 7 · 范围守卫
 
-- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`, `@langchain/langgraph`）。
-  加包 = 改本文件 = PM 签。
+**本门 6 条断言，v5.16 实况：3 条有断言守、3 条体积门为「报告制」**（用户裁定 2026-11-08）。
+
+- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`, `@langchain/langgraph`）。加包 = 改本文件 = PM 签。
+
+  状态 ✅（`781cf3f`）：`tests/gate7-scope.test.ts` 三条 —— 白名单解析非空且形状合法（解析失败即红，不许退化成「空集合 = 全放行」）/ `dependencies` 集合严格相等 / 加包必红变异。
+
 - `scope:no-server-runtime`：禁运行期依赖与产物出现 server 入口。dev 中间件白名单只有 `vite.config.ts`。
-- `bundle:first-load-gzip` ≤ **150 KB**（基线 31.4）
-- `bundle:worker-gzip` ≤ **60 KB**（基线 47.25）
-- `bundle:framework-chunk-gzip` ≤ **380 KB**（基线 311.4，余量 22%）—— 采纳 TM 的实测重钉，原 420 作废。
-- `bundle:handwritten-pages-exclude-framework`：由 §3 的 `e2e:no-framework-chunk-on-handwritten` 兑现。
+
+  状态 ✅（`781cf3f`）：同文件三层 —— 源码层扫 `src/**` 与 `index.html`（分母护栏：扫不到 10 个文件不算通过）、dev 中间件钩子只许出现在白名单文件、产物层扫构建后的 js/html 字节（`node:http` / `createServer(` / `.listen(` 等标记）。
+
+- `bundle:first-load-gzip`（**报告制**）：只打印实测值，不设上限。本版实测 **66,932 B（65.36 KiB）** = `index.html` 239 + 入口 JS 66,180 + 入口 CSS 513。原口径 `≤150 KB` 作废（见本节末「体积门现行口径」）。
+
+- `bundle:worker-gzip`（**报告制**）：本版实测 **51,059 B（49.86 KiB）**（含 sucrase 的手写页宿主）。原口径 `≤60 KB` 作废。
+
+- `bundle:framework-chunk-gzip`（**报告制**）：本版实测 **314,648 B（307.27 KiB）**（含 `@langchain/langgraph` 的框架宿主）。原口径 `≤380 KB`（更早 420）作废。
+
+- `bundle:handwritten-pages-exclude-framework`：由 `tests/gate3-lite.test.ts` 兑现（`c5a8468`，10 条），**不依赖 Playwright**。
+
   **加载面与体积分开立门**：前者防"改回动态 import 让所有页背负框架"，后者防"框架自己发胖"。
 
-20 页补齐后按实测重钉，改数须改本文件。
+**体积门的现行口径（用户裁定 2026-11-08）：`bundle:*` 三条从硬阈值改为「记录不阻塞」。**
+自用项目**不设硬上限**；超了不阻塞构建，也**不许为此改代码结构**。原 `≤150 / ≤60 / ≤380 KB` 只作历史口径留档，
+不再是门（本版起不再有"余量 22%"这类判读）。
+`pnpm gate:bundle` 已接进 `pnpm verify` 末尾，**只打印、永不因体积返回非零**；唯一非零退出是"算不出数"（退出码 2）。
+
+**基线重钉（v5.16 实测；原值 → 新值 + 原因）**：
+
+| 项 | 原值（v5.15 记录，master `8148303` 产物） | 新值（本版实测） | 原因 |
+|---|---|---|---|
+| 首屏 gzip | 64.42 KiB（65,972 B） | **65.36 KiB（66,932 B）** | `8148303` 之后 master 前进 5 个提交（`af4c787` / `c5a8468` / `781cf3f` / `95324d5` / `1fbd32d`），其中 `781cf3f` 把 `promptHash` 写进 runtime（入口 JS 65,218 → 66,180 B）、`95324d5` 给页 13 加 `failSilent` 档。**未做逐字节归因**，按实测重钉 |
+| worker gzip | 49.04 KiB（50,220 B） | **49.86 KiB（51,059 B）** | 同上区间，手写宿主随 runtime 变更重算 |
+| framework chunk gzip | 306.99 KiB（314,353 B） | **307.27 KiB（314,648 B）** | 同上区间，框架宿主重算 |
+| `gzip -9 -c dist/assets/*.js` 合计 | 430,304 B | **431,887 B** | 同上（三条 chunk 之和的 `gzip -9` 口径） |
+
+**页数口径**：catalog 现为 **16 页**（§1 的 10 行 + §2 的 6 行），不是最初大纲的 20 页；本版重钉就是按 16 页实跑做的。
+今后任何体积数值变动都要改本文件并写「原值 → 新值 + 原因」。
 
 ### 7.1 条件门（预登记，未生效）
 
@@ -395,16 +484,24 @@ cost:
 
 ### 7.2 类型门（预登记，未生效）
 
-`tsc -p tsconfig.json --noEmit` 当前 **8 个既有错误**（实测，退出码 1）：
+**v5.16 实测（本卡）**：`npx tsc -p tsconfig.json --noEmit` → **8 个既有错误 / EXIT=1**，逐文件：
 `src/main.ts` ×1、`src/runtime/core.ts` ×1、`src/scenarios/orchestration/supervisor/scenario.ts` ×4、`tests/spine.test.ts` ×2。
-门 6 那一切片**不碰**这些文件（TM 只加了 `@types/node` + `scripts/verify-docs.d.mts`，零新增错误），所以不把 typecheck 塞进门 3，也不顺手扩到既有债务上。
+与 v5.1 登记的值**一模一样（8 → 8）**：`af4c787` / `c5a8468` / `781cf3f` / `95324d5` / `1fbd32d` 五个提交零新增、零修复。
 
-预登记形态（基线清零后才生效）：`pnpm typecheck` 独立入口 + 一张**错误数不增加**的基线门；清零前任何"接入即红"的门都只是把红当常态。
+**所以门不生效**：`type:no-new-errors` 的触发条件之一"清零后才允许从预登记改成生效"没有达成 ——
+基线没清零，把 `tsc` 接进 `pnpm verify` 只会让红变成常态。**本版维持预登记，登记值仍为 8**（不是 0，也不假装是 0）。
+
+**入口也还没建**：`package.json` 里没有 `typecheck` 脚本（实测）。预登记形态（基线清零后才做）：
+
+`pnpm typecheck` 独立入口 + 一张**错误数不增加**的基线门；清零前任何"接入即红"的门都只是把红当常态。
 
 | 断言 | 触发 | 期望 |
 |---|---|---|
 | `type:no-new-errors` | 改任一 `.ts` | 错误数 ≤ 基线（当前 8，清零后 0） |
 | `type:gate-scripts-clean` | 改 `scripts/**` | 该路径错误数必须为 0（不等基线） |
+
+**注意**：本版门 3 已降级为静态门（§3），typecheck **不再有"寄生在门 3 里"的选项** ——
+将来要做类型门，就得独立立门、独立基线，不能借别的门顺手带上。
 
 ## 8. 授权边界（/yolo）
 
@@ -436,5 +533,7 @@ cost:
 | **v5.14 · 页 8** | **memory 落地**（`aab4b8f`）：**手写页** / 标签 `no_eviction_policy`（`silent`）/ fail 档 `failSilent`；两态 = ok `completed` + `note{marker:记忆命中 7 天}`，fail `terminatedBy=completed` + `guard.block{rule:'quality-gate:stale-memory'}` + `note{marker:记忆未命中 7 天}`（`memory.read{turn-4,hit:false}`）；cost 区间 [3.6, 3.9]（ok 4 次 / failSilent 6 次调用） | 同上；本页是 U4 关闭的直接证据（`silent` 页有 quality-gate 证据），本卡用它做 A6 反向对照（rule 改一字 → 门 6 `EXIT=1`） |
 | **v5.14 · 页 9** | **guardrails 落地**（`8ccdd27`）：**手写页** / 标签 `stale_rule_definition`（`mechanism`）/ fail 档 `fail`；两态 = ok `completed` + `note{marker:放行 ORD-1024}`（旧格式放行），fail `guard.block{rule:'stale-rule:order-id-format'}` + `terminatedBy≠completed` + `note{marker:误杀 合法订单号 A-2024}`；cost 区间 [1, 1.5]（ok 2 次 / fail 1 次调用） | 同上；本卡用本页 `rule` 改一字做 U14 的对照实验（门 6 红、`scenario-gates` 仍绿） |
 | **v5.14 · 页 10** | **hitl 落地**（`452419d`）：**手写页** / 标签 `approval_fatigue`（`silent`）/ fail 档 `failSilent`；`hitl.ask` / `hitl.answer` 成对出流；两态 = ok 4 真 1 假 + `note{marker:审批有驳回 1/5}`，fail 5×`approved:true` + `note{marker:审批全放行 5/5}` + `guard.block{rule:'quality-gate:approval-fatigue'}`（`terminatedBy=completed`）；cost 区间 [1, 1.1]（审批是人时、不进字符比） | 同上；QA 附带指出本页正文 `:28`/`:63` 两处「实测」措辞（§6.1 规则 7）→ 本卡登记 **U15**（不动 `src/**`） |
-| **v5.15** | **batch-3 四页落地 + 16 页文档收口**：页面 **12 → 16**（`c0d6be8` 页 12 / `d237047` 页 14 / `7da7c5c` 页 15 / `8148303` 页 16 —— 四个提交在 master 上**线性落地**，没有 batch-3 合并提交）；`fixtures` 口径 **15/15 → 19/19**（分子 = 16 页**声明标签总数 19 条**，不是 fixture 数）；§0.1 的门 1 / 门 2b / 门 6 / 测试基线四行按 16 页实跑真值重写（门 2b **16/20 页** = 手写 13 + 框架 3；基线 **11 文件 / 227 条 → 255 条**；`pnpm build` **467 ms**；首屏 **64.42** / worker **49.04** / 框架 **306.99** KiB gz，`gzip -c dist/assets/*` 合计 430,304 B）；§1.1 / §1.2 的门 1 ✅ 在 16 页基线重跑变异复核；**门 2 / 3 / 4 / 7 只按实况写、不预支**（门 2 = 0，待 `t_eba01e68`；门 3 = 0，用户裁定不做 Playwright E2E、轻量版 `tests/gate3-lite.test.ts` 待 `t_d5c26028`；门 4 = 0/5，已归档推迟；门 7 = 0，三条 `bundle:*` 当前只报告不阻塞）；catalog §1/§2 十六行全部标「已落地」并给 doc 路径，§9.1 补页 12/14/15/16 备注；**U2 / U4 复核仍成立**（U4 扩到 **8** 个 `silent` 页）、**U12 收口**（页 12 单档 `silent`，无需第二标签）、U13 指向已建卡 `t_a258adf1`、新登记 **U16**（`framework:no_retry_no_jitter` 零实现）、U14 行号同步为 `:103/:114` | 文档收口卡 `t_5b3c3fad`（dt-pm）在 master `8148303` 基线上实跑：`npx vitest run` → `Test Files 11 passed (11)` / `Tests 255 passed (255)`；`node scripts/verify-docs.mjs --now 2026-11-08` → `门 6：16 页，词表 15 条，fixtures=19/19，now=2026-11-08 → 绿`（EXIT=0）；`pnpm build` → `✓ built in 467ms`（ff 落 master 后复跑 **495 ms**，产物字节相同）；首屏三件实测 241 / 513 / 65,218 B，worker 50,220 B，框架 314,353 B。两条门 1 变异本卡独立复现（E2，恢复后工作区干净）：①删 `src/runtime/core.ts` 的预算 `guard.block` push → `Test Files 9 failed / 2 passed`、`Tests 22 failed / 233 passed (255)`，门 6 `EXIT=1` 且 3 条 `fixture.no-evidence` 精确指到 evaluator-optimizer / react / supervisor；②从 `src/registry.ts` 撤页 `self-consistency` → `expected 16 to be 15` + 期望表集合不等，`scenario-gates` 2 failed / 34 passed。改动面 = `docs/` 两文件 + `tests/verify-docs.test.ts` **一处**（反向门用例的行 11 锚定从「写死整行」改成「行 11 最后一个单元格」正则 —— 因 §1/§2 表格新增 `落地` / `doc` 两列；语义与断言目标不变，**越卡文「只含 docs 两文件」的这一处已在交付里申报**）。**本版只记录、未修复的缺陷**：页 12↔页 5 两条互链各少一级 `../`（404）、页 15 `doc.md:80`「6 个 `step`」实测为 5 —— 两条都在 `t_45e363a0` 修；页 12 `fail_kind` 单档 `silent` 与 §9.1 row 12 的 `silent + mechanism` 冲突，**待裁**（本卡不拍板） |
+| **v5.15** | **batch-3 四页落地 + 16 页文档收口**：页面 **12 → 16**（`c0d6be8` 页 12 / `d237047` 页 14 / `7da7c5c` 页 15 / `8148303` 页 16 —— 四个提交在 master 上**线性落地**，没有 batch-3 合并提交）；`fixtures` 口径 **15/15 → 19/19**（分子 = 16 页**声明标签总数 19 条**，不是 fixture 数）；§0.1 的门 1 / 门 2b / 门 6 / 测试基线四行按 16 页实跑真值重写（门 2b **16/20 页** = 手写 13 + 框架 3；基线 **11 文件 / 227 条 → 255 条**；`pnpm build` **467 ms**；首屏 **64.42** / worker **49.04** / 框架 **306.99** KiB gz，`gzip -c dist/assets/*` 合计 430,304 B）；§1.1 / §1.2 的门 1 ✅ 在 16 页基线重跑变异复核；**门 2 / 3 / 4 / 7 只按实况写、不预支**（门 2 = 0，待 `t_eba01e68`；门 3 = 0，用户裁定不做 Playwright E2E、轻量版 `tests/gate3-lite.test.ts` 待 `t_d5c26028`；门 4 = 0/5，已归档推迟；门 7 = 0，三条 `bundle:*` 当前只报告不阻塞）；catalog §1/§2 十六行全部标「已落地」并给 doc 路径，§9.1 补页 12/14/15/16 备注；**U2 / U4 复核仍成立**（U4 扩到 **8** 个 `silent` 页）、**U12 收口**（页 12 单档 `silent`，无需第二标签）、U13 指向已建卡 `t_a258adf1`、新登记 **U16**（`framework:no_retry_no_jitter` 零实现）、U14 行号同步为 `:103/:114` | 文档收口卡 `t_5b3c3fad`（dt-pm）在 master `8148303` 基线上实跑：`npx vitest run` → `Test Files 11 passed (11)` / `Tests 255 passed (255)`；`node scripts/verify-docs.mjs --now 2026-11-08` → `门 6：16 页，词表 15 条，fixtures=19/19，now=2026-11-08 → 绿`（EXIT=0）；`pnpm build` → `✓ built in 467ms`（ff 落 master 后复跑 **495 ms**，产物字节相同）；首屏三件实测 241 / 513 / 65,218 B，worker 50,220 B，框架 314,353 B。两条门 1 变异本卡独立复现（E2，恢复后工作区干净）：①删 `src/runtime/core.ts` 的预算 `guard.block` push → `Test Files 9 failed / 2 passed`、`Tests 22 failed / 233 passed (255)`，门 6 `EXIT=1` 且 3 条 `fixture.no-evidence` 精确指到 evaluator-optimizer / react / supervisor；②从 `src/registry.ts` 撤页 `self-consistency` → `expected 16 to be 15` + 期望表集合不等，`scenario-gates` 2 failed / 34 passed。改动面 = `docs/` 两文件 + `tests/verify-docs.test.ts` **一处**（反向门用例的行 11 锚定从「写死整行」改成「行 11 最后一个单元格」正则 —— 因 §1/§2 表格新增 `落地` / `doc` 两列；语义与断言目标不变，**越卡文「只含 docs 两文件」的这一处已在交付里申报**）。**本版只记录、未修复的缺陷**：页 12↔页 5 两条互链各少一级 `../`（404）、页 15 `doc.md:80`「6 个 `step`」实测为 5 —— 两条都在 `t_45e363a0` 修；页 12 `fail_kind` 单档 `silent` 与 §9.1 row 12 的 `silent + mechanism` 冲突，**待裁**（本卡不拍板）。**v5.16 补记**：本行提到的三条「待收口」都已落地——门 2 由 `af4c787`（`t_eba01e68`）、门 3 轻量版由 `c5a8468`（`t_d5c26028`）、门 7 由 `781cf3f`；D1/D2 两条缺陷由 `b04a95f` 修复（互链双向 `test -f` OK、页 15 改为 5 个 `step`）。**仍待裁**：页 12 的单档 `silent` 与 catalog §9.1 row 12 的 `silent + mechanism` 冲突（v5.16 未拍板，等用户裁） |
 | **v5.15 · 页 12 / 14 / 15 / 16（四条一记）** | **batch-3 四页一条，哈希即上行的四个提交**：<br>· **页 12 reflection**（`c0d6be8`，手写）：`silent` / `same_source_judge_no_signal` / fail 档 `failSilent`；fail 证据 = `terminatedBy=completed` + `guard.block{rule:'quality-gate:self-judge-no-signal'}`（`scenario.ts:52`）。**与页 5 的对照关系**：两页共用同一条标签、是互补的两半 —— 页 5 演「同源裁判给的只是噪音」，页 12 演「噪音的来源是缺外部判据」（任务卡带外部可核验判据 → 外部校验这一支收敛；没有 → 同源自评 `score=10` 而稿子缺监控）。对照节两边 `doc.md` 都已写；**但互链路径各少一级 `../`（实际指向不存在的目录 → 404），缺陷在 `t_45e363a0` 修，本版不记为已落地**。<br>· **页 14 RAG**（`d237047`，手写）：`silent` / `unsupported_by_retrieval` / `failSilent`；fail 证据 = `completed` + `guard.block{rule:'quality-gate:unsupported-by-retrieval'}`（`scenario.ts:42`），无据判定由 `unsupportedNumbers()` 数答案里的数字，不靠文案子串。<br>· **页 15 durable run**（`7da7c5c`，框架）：`mechanism` / `non_resumable_state` / `fail`；fail 证据 = `error` + `throw`（`scenario.ts:90`）+ note「检查点不可解析 重跑 3 步」，证据是 `parseCheckpoint()` 反序列化失败，不是「崩了」这件事实本身。（该页正文 `doc.md:80` 写「6 个 `step`」、实测 5 —— 缺陷待 `t_45e363a0` 修。）<br>· **页 16 成本预算**（`8148303`，手写）：`silent` / `unmeasured_cost` / `failSilent`；fail 证据 = `completed` + `guard.block{rule:'quality-gate:unmeasured-cost'}`（`scenario.ts:39`）；页面三个比值全由 `costBreakdown(events)` 从 `llm.result.outputChars` 算出，`fixtures.ts` 的 `oneshot` 只是 `premiumRatio` 的分母（不来自测量） | 卡 `t_5b3c3fad`（dt-pm）；QA 复核 `t_532e5853` 结论「阻断项 0」，其 D1（互链）/ D2（step 计数）两条必修进 `t_45e363a0`、D3（§9.1 row 12）待 PM 裁；门 6 `fixtures=19/19` 涵盖四页各 1 条标签 |
+| **v5.16** | **门 1–7 全量对账（终版）+ 用户三条裁定入档 + 体积重钉 + 类型门基线复核**。§0.1 九行逐组按实跑重写（每行带命令与输出末行，不写"应该"）：门 1 增第 9 条 `schema:prompt-hash`（`781cf3f`，`Tests 60 passed`）；门 2 = **17 条快照入库 + `test.update:'none'` + `global-setup` 拒 `-u`**（`af4c787`；实测 `npx vitest run -u` → EXIT=1 且 `.snap` sha256 `28d03f1c…f214` 前后一致），并新增「唯一更新入口 `SNAPSHOT_UPDATE=1 npx vitest run -u`、`.snap` diff 单独审」；门 2b = **16/16 页**（分母更正 `/20 → /16`：catalog §1 的 10 行 + §2 的 6 行），**U14 关闭**（类型化 `matchesEvidence` + 字段白名单 + 期望表键集合护栏）；**门 3 降级**：`tests/gate3-lite.test.ts` 10 条静态门（`c5a8468`）为落地形态，`e2e:run-fail-button` / `e2e:cost-render-matches-events` 标**不适用（自用项目）**、`e2e:no-framework-chunk-on-handwritten` 保留但改静态形态（manifest 递归闭包 + 字节层双侧断言），并写清覆盖不到的点击层 / 渲染层；**门 4 推迟**：0/5、条文一条不删；门 6 三档实况（离线 ✅ / 路径触发 ✅ `sources=1/1` / 在线全量 ⚠️ 仅 `--dry-run` 形态、无 nightly）；**门 7 = 3 条有断言守 + 3 条体积门报告制**（`781cf3f`），`bundle:*` 不设上限、超了不阻塞、不为此改结构；**体积基线重钉并写「原值 → 新值 + 原因」**（首屏 65,972 → 66,932 B、worker 50,220 → 51,059 B、框架 314,353 → 314,648 B、`gzip -9` 合计 430,304 → 431,887 B）；§7.2 类型门复核 **8 错 → 8 错**，维持**预登记**并注明 `package.json` 无 `typecheck` 入口；登记表关闭 **U1 前半 / U3 / U5 / U11 / U13 / U14**，剩 **U1 后半 / U15 / U16**；不可守三条改成机制级理由（含「自用项目无门 3 兜底」）。`docs/pattern-catalog.md` 行 13 补回丢失的成本列（`≈2–3×`）与第二标签 `same_source_judge_no_signal`，§9.1 页 13 行改 `model-flake + silent`；`docs/u9/README.md` §0.1 那条已被 `19d01ad` 推翻的 E3 断言加「已过时，见 §1.1」标记（编排者巡检登记项） | 本卡（dt-pm `t_db074ddb`）在 master `1fbd32d` 上实跑：`npx vitest run` → `Test Files 18 passed (18)` / `Tests 353 passed (353)`（EXIT=0）；`node scripts/verify-docs.mjs --now 2026-11-08` → `门 6：16 页，词表 15 条，fixtures=20/20，sources=16/16（离线·未取网），相对链接 2 条 / 违规 0 条，docs=16/16，now=2026-11-08 → 绿`（EXIT=0）；`pnpm build` → `✓ built in 781ms`（冷跑 811 ms）；`node scripts/bundle-report.mjs` → report-only EXIT=0；`npx tsc -p tsconfig.json --noEmit` → 8 错 / EXIT=1；`npx vitest run -u` → EXIT=1 且 `.snap` 未变。改动面 = `docs/acceptance-gates.md` + `docs/pattern-catalog.md` + `docs/u9/README.md`（三份都是文档，零 `src/**` `tests/**` `scripts/**` 改动） |
+| **v5.16 · 落地提交索引** | **页面**：页 4 `02092c2`（orchestrator-workers）/ 页 8 `aab4b8f`（memory）/ 页 9 `8ccdd27`（guardrails）/ 页 10 `452419d`（hitl）/ 页 12 `c0d6be8`（reflection）/ 页 14 `d237047`（rag）/ 页 15 `7da7c5c`（durable-run）/ 页 16 `8148303`（cost-budget）。**门**：门 2 + 门 2b `af4c787`；门 3 `c5a8468`；门 6 三档源 + 门 7 `781cf3f`；门 6 `oneshot` 基线 + `injected_globals` 对账（U3 / U5）+ 页 13 `silent` 侧（U13）`95324d5`；门 6 相对链接 `1fbd32d`；门 1 `19d01ad`（预算耗尽类型化）+ `e46c93a`（静态门绑 registry）+ `781cf3f`（`prompt-hash`）；互链与 step 计数修复 `b04a95f`。**门 4 = 用户裁定延后，无提交**（是裁定，不是遗漏） | `git log --oneline` 逐条核对（本卡基线 `1fbd32d`），每个哈希与 message 都对得上 |

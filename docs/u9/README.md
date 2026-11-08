@@ -1,6 +1,12 @@
 # U9 设计卡：`model-flake` 的证据形态（同输入对照 + 判别器闭集）
 
-> 状态：**设计完成，等 PM 把 §8 的 A13 签进 `docs/acceptance-gates.md` §6.0.1**。
+> 状态：**设计完成，A13 已签进 `docs/acceptance-gates.md` §6.0.1 并已实现（`f453e1c`）**。
+>
+> ⚠️ **本文档是 2026-11-08 之前的设计快照**（E3 断言按当时的 `core.ts` 写）。其中「步数上限耗尽在事件流里是
+> `note{contains:'steps-over-max'}`、**不是** `guard.block`」与「`schema:budget-exhaustion-typed` ❌ 未实现」两类断言
+> **已被 `19d01ad` 推翻**（§0.1 表第 31 行、§6.2 :212–214、§9 第 7 条）。判据现以 `docs/acceptance-gates.md` §1.1 为准：
+> 上限路径直接 `events.push({type:'guard.block', rule:'steps-over-max'})`，门 1 对应断言已 ✅。下文相关段落保留原文作历史留档，**不要据此写新页面**。
+> 另：U11（`promptHash`）已由 `781cf3f` 关闭、U12（页 6 第二标签）已由 `f453e1c` 关闭、U13（页 13 silent 侧）已由 `95324d5` 关闭。
 > 本卡不改 `src/**` `scripts/**` `tests/**`，不改 `acceptance-gates.md` / `pattern-catalog.md` / `src/registry/fail-fixtures.json`。
 > 产物：本文件 + [`probe.mjs`](./probe.mjs)（可跑探针）+ [`registry-proposal.json`](./registry-proposal.json)（增量样例）。
 
@@ -28,7 +34,7 @@
 |---|---|---|
 | `Fixture` 接口只有 `llm` / `simulatedLatencyMs` 两个被运行时消费的字段 | **E3** | `src/runtime/mock.ts:6–12`、`:45` |
 | 门 6 只按 `entry.fixture` 取 trace、只从 `entry.fixture` 收集要跑的档 | **E3** | `scripts/lib/fail-fixtures.mjs:371`、`:449`、`:452` |
-| 步数上限耗尽在事件流里是 `note{contains:'steps-over-max'}`，**不是** `guard.block` | **E3** | `src/runtime/core.ts:58–60`（到上限即抛，不 emit）+ `:96–98`（catch 收成 `note{text:'error: …'}`）+ `docs/acceptance-gates.md:46`（`schema:budget-exhaustion-typed` ❌ 未实现）+ `src/registry/fail-fixtures.json:24`（supervisor 同款证据，门 6 今天绿） |
+| ~~步数上限耗尽在事件流里是 `note{contains:'steps-over-max'}`，**不是** `guard.block`~~ **【已过时，见 `acceptance-gates.md` §1.1 与 `19d01ad`】** | **E3（历史）** | `src/runtime/core.ts:58–60`（到上限即抛，不 emit）+ `:96–98`（catch 收成 `note{text:'error: …'}`）+ `docs/acceptance-gates.md:46`（`schema:budget-exhaustion-typed` ❌ 未实现）+ `src/registry/fail-fixtures.json:24`（supervisor 同款证据，门 6 今天绿） |
 | `JSON.parse` 的 SyntaxError 原文不含 `json-parse-failed`，该串只能由页面自己具名包装 | **E3** | `src/runtime/core.ts:96–98`（只发 `note{text:'error: ' + 原 message}`）；`fail-fixtures.mjs:74–79`（`hasLocator` 接受 `note{contains}`） |
 | 门脚本路径上两次运行的 `runId` 恒为 1 | **E3** | `scripts/verify-docs.mjs:494`（`runPageFixture` 不传 runId）+ `src/runtime/core.ts:53`（`opts.runId ?? 1`） |
 | 浏览器路径上 `runId` 自增 | **E3** | `src/runtime/runner.ts:14`、`:36–37` |
