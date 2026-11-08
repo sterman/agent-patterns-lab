@@ -228,6 +228,20 @@
         }
       }
     },
+    "durable-run": {
+      "runtime": "framework",
+      "tags": {
+        "non_resumable_state": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "检查点存的是一句自由文本（「fetch 已完成」）：框架把检查点原样交回，页面却复原不出已完成哪几步 → 只能整轮重跑（step fetch 出现两次）→ 以 error 收尾",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "marker:durable-run 检查点不可解析 重跑 3 步" }
+          ]
+        }
+      }
+    },
     "self-consistency": {
       "runtime": "hand-written",
       "tags": {

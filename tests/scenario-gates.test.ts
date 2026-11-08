@@ -80,6 +80,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:RAG 有据作答 数字=-' },
     fail: { terminatedBy: 'completed', marker: 'quality-gate:unsupported-by-retrieval' },
   },
+  'durable-run': {
+    ok: { terminatedBy: 'completed', marker: 'marker:durable-run 复原 fetch 续跑至 fetch/draft/review' },
+    fail: { terminatedBy: 'error', marker: 'marker:durable-run 检查点不可解析 重跑 3 步' },
+  },
 }
 
 const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)

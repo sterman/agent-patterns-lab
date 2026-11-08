@@ -40,6 +40,9 @@ import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
 import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
 import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
 import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
+import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
+import durCode from './scenarios/orchestration/durable-run/scenario.ts?raw'
+import durDoc from './scenarios/orchestration/durable-run/doc.md?raw'
 import ragCode from './scenarios/advanced/rag/scenario.ts?raw'
 import ragDoc from './scenarios/advanced/rag/doc.md?raw'
 import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
@@ -190,5 +193,14 @@ export const scenarios: Scenario[] = [
     runtime: 'hand-written',
     // 本页只有 silent 一档失效（catalog §2 行 14 只有一个标签），fail 位绑专项档。
     fixtures: { ok: ragOk, fail: ragFailSilent },
+  },
+  {
+    id: 'durable-run',
+    title: '持久运行（框架栏）',
+    section: '编排与协作',
+    code: durCode,
+    doc: durDoc,
+    runtime: 'framework',
+    fixtures: { ok: durOk, fail: durFail },
   },
 ]

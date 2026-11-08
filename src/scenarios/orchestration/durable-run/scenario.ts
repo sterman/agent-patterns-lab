@@ -1,0 +1,91 @@
+// durable run（框架栏）：状态交给框架的 checkpointer，进程被打断后从检查点续跑。
+// 这一页的判据只有一条：检查点里存的必须是**能反序列化的结构化进度**。
+// 存的是一句自由文本摘要时，框架把检查点原样交回来，页面却复原不出「哪几步已完成」——
+// 状态不可恢复，只能整轮重跑（重跑会把有副作用的步骤再做一遍）。
+import { Annotation, END, MemorySaver, START, StateGraph } from '@langchain/langgraph'
+
+interface Ctx {
+  emit: (e: { type: string; [k: string]: unknown }) => void
+  llm: (prompt: string) => Promise<string>
+}
+
+const TASK = '整理一份发布说明'
+const STEPS = ['fetch', 'draft', 'review'] as const
+
+const S = Annotation.Root({
+  done: Annotation<string[]>({ reducer: (_, b) => b, default: () => [] }),
+  ckpt: Annotation<string>({ reducer: (_, b) => b, default: () => '' }),
+})
+
+/** 复原判据：检查点必须能解析成「已完成哪几步、下一步是谁」。解析不出来就是不可恢复。 */
+const parseCheckpoint = (raw: string): { done: string[]; next: string } | null => {
+  try {
+    const v = JSON.parse(raw)
+    if (!Array.isArray(v?.done) || typeof v?.next !== 'string') return null
+    return { done: v.done.map(String), next: v.next }
+  } catch {
+    return null
+  }
+}
+
+const ckptPrompt = (done: string[]) => `检查点：已完成 ${done.join('/')}。请把进度写进检查点`
+
+export default async function run(ctx: Ctx) {
+  // 第一次尝试会在 draft 之后被打断（模拟进程被替换）：同一个 run 里只打断一次。
+  let interrupted = false
+
+  const graph = new StateGraph(S)
+    .addNode('fetch', async (s) => {
+      ctx.emit({ type: 'step', name: 'fetch' })
+      // 有副作用的步骤：重跑会重复它的代价
+      return { done: [...s.done, 'fetch'], ckpt: await ctx.llm(ckptPrompt(s.done)) }
+    })
+    .addNode('draft', async (s) => {
+      ctx.emit({ type: 'step', name: 'draft' })
+      await ctx.llm(`写正文：${TASK}`)
+      if (!interrupted) {
+        interrupted = true
+        throw new Error('interrupted: 这一步之后进程被替换')
+      }
+      return { done: [...s.done, 'draft'], ckpt: await ctx.llm(ckptPrompt([...s.done, 'draft'])) }
+    })
+    .addNode('review', async (s) => {
+      ctx.emit({ type: 'step', name: 'review' })
+      await ctx.llm(`校对：${s.done.join('/')}`)
+      return { done: [...s.done, 'review'], ckpt: await ctx.llm(ckptPrompt([...s.done, 'review'])) }
+    })
+    .addEdge(START, 'fetch')
+    .addEdge('fetch', 'draft')
+    .addEdge('draft', 'review')
+    .addEdge('review', END)
+
+  const app = graph.compile({ checkpointer: new MemorySaver() })
+  const thread = { configurable: { thread_id: 'durable-run' } }
+
+  // 第一次尝试：被打断在这一步，框架把最后一个成功的检查点留了下来。
+  try {
+    await app.invoke({}, thread)
+  } catch {
+    /* 打断不是这页的失效面，下面才是 */
+  }
+
+  const snap = await app.getState(thread)
+  const ckpt = String(snap?.values?.ckpt ?? '')
+  ctx.emit({ type: 'note', text: `检查点原文：${ckpt || '(空)'}` })
+
+  const restored = parseCheckpoint(ckpt)
+  if (restored) {
+    // 可恢复：让框架从检查点继续，已完成的步骤不重跑。
+    const out = (await app.invoke(null, thread)) as { done: string[] }
+    ctx.emit({
+      type: 'note',
+      text: `marker:durable-run 复原 ${restored.done.join('/') || '-'} 续跑至 ${out.done.join('/')}`,
+    })
+    return
+  }
+
+  // 不可恢复：检查点里只有一句自由文本。只能整轮重跑 —— 而重跑会把 fetch 的副作用再做一遍。
+  await app.invoke({}, { configurable: { thread_id: 'durable-run-retry' } })
+  ctx.emit({ type: 'note', text: `marker:durable-run 检查点不可解析 重跑 ${STEPS.length} 步` })
+  throw new Error('non-resumable-state: 检查点里没有可反序列化的进度，只能整轮重跑')
+}
