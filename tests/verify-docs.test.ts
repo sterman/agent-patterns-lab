@@ -1,0 +1,202 @@
+// 门 6 的自测：验收条件见 docs/acceptance-gates.md §6.0。
+// 这里的用例不是「脚本能跑」，而是「每一类红都真的红、且报错能定位到 file:line:field」。
+// 四类下限（字段缺失 / 值非法 / 词表外 / verified 过期）各一条，外加词表漂移与退出码。
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { parseVocab, verifyCatalog, verifyDoc } from '../scripts/verify-docs.mjs'
+
+const REPO = resolve(import.meta.dirname, '..')
+const SCRIPT = join(REPO, 'scripts/verify-docs.mjs')
+const CATALOG = readFileSync(join(REPO, 'docs/pattern-catalog.md'), 'utf8')
+const { vocab } = parseVocab(CATALOG)
+
+const GOOD_FM = `---
+title: 测试页
+verified: null
+fails_when: [no_checkpoint_between_steps]
+fail_kind: mechanism
+injected_globals: []
+cost:
+  unit: char-ratio
+  measured: false
+  range: [3.4, 5.9]
+  source: mock-fixtures
+sources:
+  - url: https://example.com/a
+    kind: official
+    assert: ["x"]
+tools: []
+---
+正文
+`
+
+const body = GOOD_FM.split('\n').slice(GOOD_FM.split('\n').indexOf('---', 1) + 1).join('\n')
+const fm = (lines: string) => `---\n${lines}\n---\n${body}`
+const verify = (text: string, now: string | null = null) => verifyDoc({ text, vocab, now })
+const fields = (r: { violations: { field: string }[] }) => r.violations.map((v) => v.field)
+const codes = (r: { violations: { code: string }[] }) => r.violations.map((v) => v.code)
+const fmLines = (drop: string) =>
+  GOOD_FM.split('\n')
+    .slice(1, GOOD_FM.split('\n').indexOf('---', 1))
+    .filter((l) => !l.startsWith(`${drop}:`))
+    .join('\n')
+
+const tmp = mkdtempSync(join(tmpdir(), 'docgate-'))
+afterAll(() => rmSync(tmp, { recursive: true, force: true }))
+const writeTmp = (name: string, text: string) => {
+  const p = join(tmp, name)
+  writeFileSync(p, text)
+  return p
+}
+const cli = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
+
+describe('门 6：绿基线', () => {
+  it('合格页零违规，且报告里带行号映射', () => {
+    const r = verify(GOOD_FM)
+    expect(r.violations).toEqual([])
+  })
+
+  it('词表从 catalog §3 解析出来（不是代码里的副本）', () => {
+    expect(vocab.length).toBe(15)
+    expect(vocab).toContain('no_termination_condition')
+    expect(vocab).not.toContain('unclear_agent_boundary') // PM 已弃用，代码里不能残留副本
+    expect(vocab).toContain('no_checkpoint_between_steps')
+  })
+
+  it('反向门：§1/§2 表格标签与 §3 词表一致', () => {
+    expect(verifyCatalog(CATALOG).violations).toEqual([])
+  })
+})
+
+describe('门 6：四类红用例（§6.0 下限）', () => {
+  it('① 字段缺失 —— 缺 fails_when 必红，位置指向 front-matter', () => {
+    const r = verify(fm(fmLines('fails_when')))
+    expect(fields(r)).toContain('fails_when')
+    expect(codes(r)).toContain('schema.missing')
+    expect(r.violations[0].line).toBe(1)
+  })
+
+  it('① 字段缺失 —— 四个必填字段各缺一次都得红', () => {
+    for (const key of ['fails_when', 'fail_kind', 'injected_globals', 'cost']) {
+      const r = verify(fm(fmLines(key)))
+      expect(fields(r), `缺 ${key} 应红`).toContain(key)
+    }
+  })
+
+  it('② 值非法 —— fail_kind 用词表外的值（值存在但不是三值之一）', () => {
+    const r = verify(GOOD_FM.replace('fail_kind: mechanism', 'fail_kind: bug'))
+    expect(fields(r)).toContain('fail_kind')
+    expect(codes(r)).toContain('value.invalid')
+  })
+
+  it('② 合法多值 —— fail_kind 允许数组（routing=silent、evaluator-optimizer=改差+机制 这类页要用）', () => {
+    expect(verify(GOOD_FM.replace('fail_kind: mechanism', 'fail_kind: [silent, mechanism]')).violations).toEqual([])
+    expect(codes(verify(GOOD_FM.replace('fail_kind: mechanism', 'fail_kind: [silent, oops]')))).toContain('value.invalid')
+  })
+
+  it('② 值非法 —— cost 的 measured:false 却写单值 / 区间上下界相等', () => {
+    expect(codes(verify(GOOD_FM.replace('range: [3.4, 5.9]', 'value: 3.4')))).toContain('schema.missing')
+    expect(codes(verify(GOOD_FM.replace('range: [3.4, 5.9]', 'range: [4, 4]')))).toContain('value.invalid')
+  })
+
+  it('③ 词表外标签 —— no-checkpoint 这类连字符写法不属于 §3', () => {
+    const r = verify(GOOD_FM.replace('fails_when: [no_checkpoint_between_steps]', 'fails_when: [no-checkpoint]'))
+    expect(fields(r)).toContain('fails_when')
+    expect(codes(r)).toContain('vocab.unknown')
+    expect(r.violations[0].line).toBe(4) // fails_when 在第 4 行（GOOD_FM：--- / title / verified / fails_when），报错必须指到这行
+  })
+
+  it('④ verified 过期 —— 90 天边界，靠 --now 注入而非读真实时钟', () => {
+    const stale = GOOD_FM.replace('verified: null', 'verified: 2026-01-01')
+    expect(codes(verify(stale, '2026-04-05'))).toContain('verified.stale') // 94 天 → 必须红
+    const fresh = verify(stale, '2026-03-01') // 59 天 → 不红
+    expect(codes(fresh)).not.toContain('verified.stale')
+    // 同一份输入、不同 now → 不同结论，证明判定只听 --now；不注入就跳过（结果不随墙上时钟漂）
+    expect(codes(verify(stale, null))).not.toContain('verified.stale')
+  })
+
+  it('④ 边界 —— 恰好 90 天不红，91 天红', () => {
+    const doc = GOOD_FM.replace('verified: null', 'verified: 2026-01-01')
+    expect(codes(verify(doc, '2026-04-01'))).not.toContain('verified.stale') // 90 天整
+    expect(codes(verify(doc, '2026-04-02'))).toContain('verified.stale') // 91 天
+  })
+
+  it('④ 未来日期也算红（未发生的验证不算验证）', () => {
+    expect(codes(verify(GOOD_FM.replace('verified: null', 'verified: 2026-12-01'), '2026-11-08'))).toContain('verified.future')
+  })
+})
+
+describe('门 6：反向门（词表真源不许分家）', () => {
+  it('§2 表格出现 §3 没有的标签 → 红', () => {
+    const drifted = CATALOG.replace(
+      '| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `no_termination_condition` |',
+      '| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `unclear_agent_boundary` |',
+    )
+    expect(drifted).not.toBe(CATALOG)
+    const r = verifyCatalog(drifted)
+    expect(r.violations.map((v) => v.code)).toContain('catalog.drift')
+    expect(r.violations[0].field).toBe('§2')
+  })
+
+  it('§3 词表为空 → 红（空词表会让一切标签变红，也是一种门失效）', () => {
+    // 只清空 §3 的标签列表，别动 §1/§2（否则连 §3 标题一起被吃掉，测的就不是「空词表」了）
+    const [head, rest] = CATALOG.split('## 3.')
+    const [sec3, tail] = rest.split('**变更记录**')
+    const empty = `${head}## 3.${sec3.replace(/`[^`]+`/g, '')}**变更记录**${tail}`
+    expect(verifyCatalog(empty).violations.map((v) => v.code)).toContain('catalog.vocab')
+  })
+})
+
+describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
+  it('真仓库两页必须绿，且退出码 0', () => {
+    const r = cli('--now', '2026-11-08')
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('门 6：2 页')
+    expect(r.stdout).toContain('词表 15 条')
+  })
+
+  it('违规必须是非零退出码（只打日志的门等于没有门）', () => {
+    const bad = writeTmp('bad/doc.md'.replace('/', '-'), fm(fmLines('fails_when')))
+    const r = cli('--file', bad, '--now', '2026-11-08')
+    expect(r.status).toBe(1)
+    expect(r.stdout).toMatch(/bad-doc\.md:1:fails_when/)
+  })
+
+  it('--file 只校验指定文件（路径触发档：红页旁边的绿页不受牵连，且总数只算 1 页）', () => {
+    const good = writeTmp('good-doc.md', GOOD_FM)
+    const r = cli('--file', good, '--now', '2026-11-08')
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('门 6：1 页')
+  })
+
+  it('多文件：绿 + 红 = 只报红的那页', () => {
+    const good = writeTmp('g2-doc.md', GOOD_FM)
+    const bad = writeTmp('b2-doc.md', GOOD_FM.replace('fail_kind: mechanism', 'fail_kind: bug'))
+    const r = cli('--file', good, '--file', bad, '--now', '2026-11-08')
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('门 6：2 页')
+    expect(r.stdout).toContain('b2-doc.md')
+    expect(r.stdout).not.toContain('g2-doc.md:')
+  })
+
+  it('报错格式 file:line:field —— 每一行违规都能被解析', () => {
+    const bad = writeTmp('fmt-doc.md', GOOD_FM.replace('fails_when: [no_checkpoint_between_steps]', 'fails_when: [nope]'))
+    const r = cli('--file', bad, '--now', '2026-11-08')
+    const violationLines = r.stdout.split('\n').filter((l) => l.includes('✗'))
+    expect(violationLines.length).toBeGreaterThan(0)
+    for (const line of violationLines) expect(line).toMatch(/^.+:\d+:[A-Za-z0-9_.\[\]]+ ✗ /)
+  })
+
+  it('--now 不合法 → 用法错误码 2，不静默放过', () => {
+    const r = cli('--file', writeTmp('n-doc.md', GOOD_FM), '--now', 'yesterday')
+    expect(r.status).toBe(2)
+  })
+
+  it('--file 缺参数 / 未知参数 → 用法错误码 2', () => {
+    expect(cli('--file').status).toBe(2)
+    expect(cli('--nope').status).toBe(2)
+  })
+})

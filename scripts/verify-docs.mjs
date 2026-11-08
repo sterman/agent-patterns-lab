@@ -1,0 +1,497 @@
+#!/usr/bin/env node
+// 门 6（离线档）：doc.md front-matter 校验。契约见 docs/acceptance-gates.md §6 / §6.0。
+//
+// 用法：
+//   node scripts/verify-docs.mjs                       # 扫 src/scenarios/**/doc.md
+//   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档）
+//   node scripts/verify-docs.mjs --now 2026-11-08      # 注入时钟，用于 verified ≤90 天判定
+//
+// 时钟口径：脚本本身从不读真实时钟。没有 --now 时跳过过期检查并打印 notice，
+// 因此同一份输入永远得到同一个结果；需要「现在」的调用方（pnpm gate:docs）负责把
+// 日期通过 --now 传进来，红的时候命令行里就带着那个日期，可以直接复现。
+//
+// 词表口径：fails_when 的受控词表从 docs/pattern-catalog.md §3 解析，不在本文件留副本。
+// 反向门：catalog §1/§2 表格里出现的标签若不在 §3 词表里，本脚本也红 —— 文档两处真源分家同样是漂移。
+//
+// 退出码：0 = 全绿；1 = 有违规；2 = 用法错误（参数缺失/文件读不到）。
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, resolve, relative } from 'node:path'
+
+const REPO_ROOT = resolve(import.meta.dirname, '..')
+const CATALOG = join(REPO_ROOT, 'docs/pattern-catalog.md')
+const FAIL_KINDS = ['mechanism', 'model-flake', 'silent']
+const TOP_KEYS = [
+  'title',
+  'verified',
+  'fails_when',
+  'fail_kind',
+  'injected_globals',
+  'cost',
+  'sources',
+  'tools',
+  'stale',
+  'task_id',
+]
+const VERIFIED_MAX_AGE_DAYS = 90
+const DAY_MS = 86_400_000
+
+// ── front-matter 解析（YAML 子集，带行号）────────────────────────────────────
+// 只需要覆盖 doc.md 实际用到的形状：标量、行内数组 [a, b]、块序列、序列里的映射、
+// 一层嵌套映射。不支持锚点/多行折叠——用到时报「不支持的语法」比猜一个值好。
+
+const stripComment = (s) => {
+  let out = ''
+  let quote = null
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      out += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      out += ch
+      continue
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(s[i - 1]))) break
+    out += ch
+  }
+  return out
+}
+
+const parseScalar = (raw) => {
+  const t = raw.trim()
+  if (t === '') return null
+  if (t === 'null' || t === '~') return null
+  if (t === 'true') return true
+  if (t === 'false') return false
+  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t)
+  if (t.startsWith('[') && t.endsWith(']')) {
+    const body = t.slice(1, -1).trim()
+    return body === '' ? [] : body.split(',').map((part) => parseScalar(part)).filter((v) => v !== null)
+  }
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) return t.slice(1, -1)
+  return t
+}
+
+const KEY_LINE = /^([^:#]+):(\s+(.*))?$/
+
+function parseMap(arr, i, indent, path, lines) {
+  const obj = {}
+  while (i < arr.length && arr[i].indent === indent && !arr[i].raw.startsWith('-')) {
+    const line = arr[i]
+    const m = line.raw.match(KEY_LINE)
+    if (!m) {
+      i++
+      continue
+    }
+    const key = m[1].trim()
+    const rest = m[2] === undefined ? '' : m[3] ?? ''
+    const p = path ? `${path}.${key}` : key
+    lines[p] = line.no
+    i++
+    if (rest.trim() === '') {
+      if (i < arr.length && arr[i].indent > indent) {
+        const r = parseNode(arr, i, arr[i].indent, p, lines)
+        obj[key] = r.value
+        i = r.next
+      } else {
+        obj[key] = null
+      }
+    } else {
+      obj[key] = parseScalar(rest)
+    }
+  }
+  return { value: obj, next: i }
+}
+
+function parseSeq(arr, i, indent, path, lines) {
+  const out = []
+  while (i < arr.length && arr[i].indent === indent && (arr[i].raw === '-' || arr[i].raw.startsWith('- '))) {
+    const line = arr[i]
+    const content = line.raw === '-' ? '' : line.raw.slice(2).trim()
+    const p = `${path}[${out.length}]`
+    lines[p] = line.no
+    if (content === '') {
+      i++
+      if (i < arr.length && arr[i].indent > indent) {
+        const r = parseNode(arr, i, arr[i].indent, p, lines)
+        out.push(r.value)
+        i = r.next
+      } else {
+        out.push(null)
+      }
+      continue
+    }
+    if (KEY_LINE.test(content) && !content.startsWith('[')) {
+      // "- key: value" —— 把这一行改写成映射的首行，后续同缩进的键归同一项。
+      arr[i] = { raw: content, indent: indent + 2, no: line.no }
+      const r = parseMap(arr, i, indent + 2, p, lines)
+      out.push(r.value)
+      i = r.next
+      continue
+    }
+    out.push(parseScalar(content))
+    i++
+  }
+  return { value: out, next: i }
+}
+
+function parseNode(arr, i, indent, path, lines) {
+  if (arr[i].raw === '-' || arr[i].raw.startsWith('- ')) return parseSeq(arr, i, indent, path, lines)
+  return parseMap(arr, i, indent, path, lines)
+}
+
+/** 解析 front-matter。返回 { data, lines, error }，error 是 { line, field, message }。 */
+export function parseFrontMatter(text) {
+  const raw = text.split(/\r?\n/)
+  if (raw[0]?.trim() !== '---') {
+    return { data: null, lines: {}, error: { line: 1, field: 'frontmatter', message: '文件第 1 行不是 ---，缺 front-matter' } }
+  }
+  const end = raw.findIndex((l, idx) => idx > 0 && l.trim() === '---')
+  if (end < 0) return { data: null, lines: {}, error: { line: 1, field: 'frontmatter', message: 'front-matter 没有闭合的 ---' } }
+
+  const arr = []
+  for (let idx = 1; idx < end; idx++) {
+    const text = stripComment(raw[idx]).replace(/\s+$/, '')
+    if (text.trim() === '') continue
+    const indent = text.length - text.trimStart().length
+    if (text.trimStart().startsWith('\t')) {
+      return { data: null, lines: {}, error: { line: idx + 1, field: 'frontmatter', message: 'front-matter 里禁止 tab 缩进' } }
+    }
+    arr.push({ raw: text.trimStart(), indent, no: idx + 1 })
+  }
+  if (arr.length === 0) return { data: {}, lines: {}, error: null }
+  const lines = {}
+  const { value } = parseNode(arr, 0, arr[0].indent, '', lines)
+  return { data: value ?? {}, lines, error: null }
+}
+
+// ── catalog 解析：§3 词表 + §1/§2 表格标签（反向门）──────────────────────────
+
+const sectionBody = (text, heading) => {
+  const rows = text.split(/\r?\n/)
+  const start = rows.findIndex((l) => l.startsWith(heading))
+  if (start < 0) return null
+  const body = []
+  for (let i = start + 1; i < rows.length; i++) {
+    if (/^##\s/.test(rows[i])) break
+    body.push({ text: rows[i], no: i + 1 })
+  }
+  return body
+}
+
+/** 从 catalog §3 解析受控词表（只取正文列表，不取变更记录里的历史标签）。 */
+export function parseVocab(catalogText) {
+  const body = sectionBody(catalogText, '## 3.')
+  if (!body) return { vocab: [], line: 1, error: '找不到 §3 fails_when 受控词表' }
+  const tags = []
+  for (const row of body) {
+    if (/^\s*\*\*(变更记录|硬约束)\*\*/.test(row.text)) break
+    if (row.text.startsWith('|') || row.text.trim().startsWith('#')) continue
+    for (const m of row.text.matchAll(/`([^`]+)`/g)) tags.push(m[1].trim())
+  }
+  const bad = tags.filter((t) => !/^[a-z][a-z0-9_]*$/.test(t))
+  const dup = tags.filter((t, i) => tags.indexOf(t) !== i)
+  let error = null
+  if (tags.length === 0) error = '§3 没有解析到任何标签（词表不能为空）'
+  else if (bad.length) error = `§3 词表含非法形状的标签：${bad.join(', ')}（只允许 a-z0-9_）`
+  else if (dup.length) error = `§3 词表有重复标签：${[...new Set(dup)].join(', ')}`
+  return { vocab: [...new Set(tags)], line: body[0]?.no ?? 1, error }
+}
+
+/** §1/§2 表格最后一列的标签 —— 反向门：这些标签必须都在 §3 里。 */
+export function parseTableTags(catalogText) {
+  const out = []
+  for (const heading of ['## 1.', '## 2.']) {
+    for (const row of sectionBody(catalogText, heading) ?? []) {
+      if (!row.text.startsWith('|')) continue
+      const cells = row.text.split('|').slice(1, -1)
+      if (cells.length === 0) continue
+      const last = cells[cells.length - 1]
+      for (const m of last.matchAll(/`([^`]+)`/g)) {
+        const tag = m[1].trim()
+        if (/^[a-z][a-z0-9_]*$/.test(tag)) out.push({ tag, line: row.no })
+      }
+    }
+  }
+  return out
+}
+
+// ── 校验 ─────────────────────────────────────────────────────────────────────
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
+const isStr = (v) => typeof v === 'string' && v.trim() !== ''
+
+/**
+ * 校验一份 doc.md。
+ * @returns {{ violations: Array, notices: Array }} violation 里每条都带 file/line/field/message
+ */
+export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now = null }) {
+  const violations = []
+  const notices = []
+  const { data, lines, error } = parseFrontMatter(text)
+  const at = (field, fallback = 1) => lines[field] ?? fallback
+  const add = (field, message, code = 'invalid') => violations.push({ file, line: at(field), field, message, code })
+
+  if (error) {
+    violations.push({ file, line: error.line, field: error.field, message: error.message, code: 'frontmatter' })
+    return { violations, notices }
+  }
+
+  for (const key of Object.keys(data)) {
+    if (!TOP_KEYS.includes(key)) add(key, `未知字段（schema 见 acceptance-gates §6；新增字段要先改契约）`, 'schema.unknown')
+  }
+
+  if (!isStr(data.title)) add('title', 'title 必须是非空字符串', 'schema.missing')
+
+  // verified：null（未验证）或 ISO 日期且不超过 90 天
+  if (!('verified' in data)) {
+    add('verified', '缺 verified 字段（未验证请显式写 null）', 'schema.missing')
+  } else if (data.verified !== null) {
+    const v = data.verified
+    if (!isStr(v) || !/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      add('verified', `verified 只接受 null 或 YYYY-MM-DD，收到 ${JSON.stringify(v)}`, 'schema.invalid')
+    } else {
+      const t = Date.parse(`${v}T00:00:00Z`)
+      if (Number.isNaN(t)) {
+        add('verified', `verified 不是合法日期：${v}`, 'schema.invalid')
+      } else if (now === null) {
+        notices.push({ file, field: 'verified', message: `verified=${v} 未校验有效期（没注入 --now）` })
+      } else {
+        const nowMs = now instanceof Date ? now.getTime() : Date.parse(now)
+        if (Number.isNaN(nowMs)) add('verified', `--now 不是合法日期：${String(now)}`, 'usage')
+        else {
+          const ageDays = Math.floor((nowMs - t) / DAY_MS)
+          if (ageDays < 0) add('verified', `verified=${v} 在未来（now=${new Date(nowMs).toISOString().slice(0, 10)}）—— 未发生的验证不算验证`, 'verified.future')
+          else if (ageDays > VERIFIED_MAX_AGE_DAYS) add('verified', `verified=${v} 已 ${ageDays} 天未复核（上限 ${VERIFIED_MAX_AGE_DAYS} 天）`, 'verified.stale')
+          else notices.push({ file, field: 'verified', message: `verified=${v}，${ageDays} 天前复核` })
+        }
+      }
+    }
+  }
+
+  // fails_when：1–3 个标签，且必须在 §3 词表里
+  if (!('fails_when' in data)) {
+    add('fails_when', '缺 fails_when（1–3 个 §3 受控标签）', 'schema.missing')
+  } else {
+    const v = data.fails_when
+    if (!Array.isArray(v)) add('fails_when', 'fails_when 必须是数组（1–3 个标签）', 'schema.invalid')
+    else if (v.length < 1 || v.length > 3) add('fails_when', `fails_when 必须 1–3 个标签，收到 ${v.length} 个`, 'schema.invalid')
+    else {
+      const seen = new Set()
+      for (const tag of v) {
+        if (!isStr(tag)) {
+          add('fails_when', `标签必须是非空字符串，收到 ${JSON.stringify(tag)}`, 'schema.invalid')
+          continue
+        }
+        if (seen.has(tag)) add('fails_when', `重复标签 ${tag}`, 'schema.invalid')
+        seen.add(tag)
+        if (!vocab.includes(tag)) {
+          const hint = catalogTags.find((t) => t.tag === tag.replace(/-/g, '_'))
+          add('fails_when', `标签 ${tag} 不在 catalog §3 词表里${hint ? `（§1/§2 表格里写的是 ${hint.tag}，两处已分家）` : ''}`, 'vocab.unknown')
+        }
+      }
+    }
+  }
+
+  // fail_kind：mechanism / model-flake / silent，可多值（catalog §9）
+  if (!('fail_kind' in data)) {
+    add('fail_kind', '缺 fail_kind（mechanism / model-flake / silent）', 'schema.missing')
+  } else {
+    const v = data.fail_kind
+    const list = Array.isArray(v) ? v : [v]
+    if (Array.isArray(v) && (v.length < 1 || v.length > 3)) add('fail_kind', `fail_kind 数组必须 1–3 个值，收到 ${v.length} 个`, 'schema.invalid')
+    for (const kind of list) {
+      if (!FAIL_KINDS.includes(kind)) add('fail_kind', `fail_kind ${JSON.stringify(kind)} 不在 ${FAIL_KINDS.join(' / ')} 之内`, 'value.invalid')
+    }
+  }
+
+  // injected_globals：必须写明（空数组也算写明）
+  if (!('injected_globals' in data)) {
+    add('injected_globals', '缺 injected_globals（不注入就显式写 []）', 'schema.missing')
+  } else {
+    const v = data.injected_globals
+    if (!Array.isArray(v)) add('injected_globals', 'injected_globals 必须是数组（不注入写 []）', 'schema.invalid')
+    else if (v.some((g) => !isStr(g))) add('injected_globals', 'injected_globals 每项必须是非空字符串', 'value.invalid')
+  }
+
+  // cost：见 acceptance-gates §6.1
+  if (!('cost' in data)) {
+    add('cost', '缺 cost 块（unit/measured/range|value/source）', 'schema.missing')
+  } else if (data.cost === null || typeof data.cost !== 'object' || Array.isArray(data.cost)) {
+    add('cost', 'cost 必须是映射（unit/measured/range|value/source）', 'schema.invalid')
+  } else {
+    const c = data.cost
+    if (!['char-ratio', 'token-ratio'].includes(c.unit)) add('cost.unit', `cost.unit 只能是 char-ratio / token-ratio，收到 ${JSON.stringify(c.unit)}`, 'value.invalid')
+    if (typeof c.measured !== 'boolean') add('cost.measured', 'cost.measured 必须是布尔值', 'schema.invalid')
+    if (!isStr(c.source)) add('cost.source', 'cost.source 必填（catalog-v1 / URL / author-estimate / mock-fixtures）', 'schema.missing')
+    if (c.measured === false) {
+      if (!Array.isArray(c.range) || c.range.length !== 2 || !c.range.every(isNum)) {
+        add('cost.range', 'measured: false 时只准写区间 range: [min, max]（两个数字）', 'schema.missing')
+      } else if (c.range[0] > c.range[1]) {
+        add('cost.range', `range 下界 ${c.range[0]} 大于上界 ${c.range[1]}`, 'value.invalid')
+      } else if (c.range[0] === c.range[1]) {
+        add('cost.range', 'measured: false 时区间上下界不得相等（单值等于宣称实测）', 'value.invalid')
+      }
+      if ('value' in c) add('cost.value', 'measured: false 时禁止写单值 value（§6.1）', 'value.invalid')
+    } else if (c.measured === true) {
+      if (!isNum(c.value)) add('cost.value', 'measured: true 时必须写实测单值 value', 'schema.missing')
+      if ('range' in c) add('cost.range', 'measured: true 时用 value，不写 range', 'value.invalid')
+    }
+    if (c.unit === 'token-ratio' && c.measured !== true) add('cost.unit', 'token-ratio 只在接真模型 usage（measured: true）后可用；mock 阶段只能 char-ratio', 'value.invalid')
+  }
+
+  // sources：至少一条可追来源
+  if (!('sources' in data)) {
+    add('sources', '缺 sources（至少一条官方/权威来源）', 'schema.missing')
+  } else if (!Array.isArray(data.sources) || data.sources.length === 0) {
+    add('sources', 'sources 必须是至少一项的数组', 'schema.invalid')
+  } else {
+    data.sources.forEach((s, i) => {
+      if (!s || typeof s !== 'object' || Array.isArray(s)) return add('sources', `sources[${i}] 必须是 {url, kind, assert}`, 'schema.invalid')
+      if (!isStr(s.url) || !/^https?:\/\/\S+$/.test(s.url)) add(`sources[${i}].url`, 'sources[].url 必须是 http(s) URL', 'value.invalid')
+      if (!isStr(s.kind)) add(`sources[${i}].kind`, 'sources[].kind 必填', 'schema.missing')
+      if (!Array.isArray(s.assert) || s.assert.length === 0 || s.assert.some((a) => !isStr(a))) add(`sources[${i}].assert`, 'sources[].assert 必须是非空的字符串数组（来源里断言了什么）', 'schema.invalid')
+    })
+  }
+
+  // tools：license 机器来源（§6 离线档）
+  if ('tools' in data && data.tools !== null) {
+    if (!Array.isArray(data.tools)) add('tools', 'tools 必须是数组（无工具写 []）', 'schema.invalid')
+    else
+      data.tools.forEach((t, i) => {
+        if (!t || typeof t !== 'object' || Array.isArray(t)) return add('tools', `tools[${i}] 必须是映射`, 'schema.invalid')
+        if (!isStr(t.name)) add(`tools[${i}].name`, 'tools[].name 必填', 'schema.missing')
+        if (!isStr(t.license)) add(`tools[${i}].license`, 'tools[].license 必填（未知写 unknown）', 'schema.missing')
+        else if (t.license === 'unknown') {
+          if (t.license_source !== 'none-found') add(`tools[${i}].license_source`, 'license: unknown 必须配 license_source: none-found', 'schema.invalid')
+          else notices.push({ file, field: `tools[${i}].license`, message: `⚠️ ${t.name} 许可未核实（license: unknown / none-found），页面须显示 ⚠️` })
+        } else if (!isStr(t.license_source)) {
+          add(`tools[${i}].license_source`, 'license 非 unknown 时必须写明来源（package.json / URL）', 'schema.missing')
+        }
+      })
+  }
+
+  if ('stale' in data && data.stale !== null && data.stale !== false) {
+    notices.push({ file, field: 'stale', message: `页面标了 stale（${String(data.stale)}），必须渲染横幅` })
+  }
+
+  return { violations, notices }
+}
+
+/** catalog 自身的反向门：§1/§2 表格标签必须都在 §3 词表里。 */
+export function verifyCatalog(catalogText) {
+  const violations = []
+  const { vocab, line, error } = parseVocab(catalogText)
+  if (error) violations.push({ file: 'docs/pattern-catalog.md', line, field: '§3', message: error, code: 'catalog.vocab' })
+  if (vocab.length > 0) {
+    for (const { tag, line: tagLine } of parseTableTags(catalogText)) {
+      if (!vocab.includes(tag)) {
+        violations.push({ file: 'docs/pattern-catalog.md', line: tagLine, field: '§2', message: `表格里的标签 ${tag} 不在 §3 词表里（两处真源已分家）`, code: 'catalog.drift' })
+      }
+    }
+  }
+  return { violations, vocab }
+}
+
+// ── CLI ──────────────────────────────────────────────────────────────────────
+
+const findDocs = (dir) =>
+  readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith('doc.md'))
+    .map((f) => join(dir, f))
+    .sort()
+
+/** 显示用路径：仓内用相对路径，仓外（测试临时文件）保留绝对路径。 */
+const display = (file) => {
+  const r = relative(REPO_ROOT, file)
+  return r.startsWith('..') ? file : r
+}
+
+const parseArgs = (argv) => {
+  const opts = { files: [], now: null }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--file') {
+      const v = argv[++i]
+      if (!v) throw new Error('--file 需要一个路径')
+      opts.files.push(resolve(REPO_ROOT, v))
+    } else if (a === '--now') {
+      const v = argv[++i]
+      if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) throw new Error('--now 需要 ISO 日期（YYYY-MM-DD）')
+      opts.now = v
+    } else if (a === '--help' || a === '-h') opts.help = true
+    else throw new Error(`未知参数：${a}`)
+  }
+  return opts
+}
+
+const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD>]`
+
+export function main(argv = process.argv.slice(2), { log = console.log, error = console.error } = {}) {
+  let opts
+  try {
+    opts = parseArgs(argv)
+  } catch (e) {
+    error(`${e.message}\n${USAGE}`)
+    return 2
+  }
+  if (opts.help) {
+    log(USAGE)
+    return 0
+  }
+
+  let catalogText
+  try {
+    catalogText = readFileSync(CATALOG, 'utf8')
+  } catch (e) {
+    error(`读不到词表真源 ${relative(REPO_ROOT, CATALOG)}: ${e.message}`)
+    return 2
+  }
+
+  const { violations: catalogViolations, vocab } = verifyCatalog(catalogText)
+  const violations = [...catalogViolations]
+
+  let files = opts.files
+  if (files.length === 0) {
+    try {
+      files = findDocs(join(REPO_ROOT, 'src/scenarios'))
+    } catch {
+      files = []
+    }
+    if (files.length === 0) {
+      violations.push({ file: 'src/scenarios', line: 1, field: 'glob', message: '没找到任何 src/scenarios/**/doc.md —— 门扫不到东西不算通过', code: 'gate.empty' })
+    }
+  }
+
+  const notices = []
+  const tags = parseTableTags(catalogText)
+  for (const file of files) {
+    let text
+    try {
+      text = readFileSync(file, 'utf8')
+    } catch (e) {
+      error(`${display(file)}:1:file —— 读不到：${e.message}`)
+      return 2
+    }
+    const r = verifyDoc({ text, file: display(file), vocab, catalogTags: tags, now: opts.now })
+    violations.push(...r.violations)
+    notices.push(...r.notices)
+  }
+
+  for (const n of notices) log(`note ${n.file}:${n.field} ${n.message}`)
+  for (const v of violations) log(`${v.file}:${v.line}:${v.field} ✗ ${v.message} [${v.code}]`)
+  log(
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，now=${opts.now ?? '未注入(跳过过期检查)'} → ${
+      violations.length === 0 ? '绿' : `${violations.length} 处违规`
+    }`,
+  )
+  return violations.length === 0 ? 0 : 1
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  process.exit(main())
+}

@@ -1,0 +1,53 @@
+// 手写类型声明：scripts/verify-docs.mjs 由 node 直接执行（不经 tsc），但 tests/ 需要类型。
+// 只声明对外导出的入口，内部实现细节保持自由；改导出签名时同步本文件。
+export interface Violation {
+  file: string
+  line: number
+  field: string
+  message: string
+  code: string
+}
+
+export interface Notice {
+  file: string
+  field: string
+  message: string
+}
+
+export interface ParseError {
+  line: number
+  field: string
+  message: string
+}
+
+export interface FrontMatter {
+  data: Record<string, unknown> | null
+  lines: Record<string, number>
+  error: ParseError | null
+}
+
+export interface CatalogTag {
+  tag: string
+  line: number
+}
+
+export function parseFrontMatter(text: string): FrontMatter
+
+export function parseVocab(catalogText: string): { vocab: string[]; line: number; error: string | null }
+
+export function parseTableTags(catalogText: string): CatalogTag[]
+
+export function verifyDoc(input: {
+  text: string
+  file?: string
+  vocab: string[]
+  catalogTags?: CatalogTag[]
+  now?: string | Date | null
+}): { violations: Violation[]; notices: Notice[] }
+
+export function verifyCatalog(catalogText: string): { violations: Violation[]; vocab: string[] }
+
+export function main(
+  argv?: string[],
+  io?: { log?: (message: string) => void; error?: (message: string) => void },
+): number
