@@ -1,8 +1,8 @@
 // 浏览器沙箱与 node 测试共用同一份执行核心：转译 + 注入 ctx + 收事件。
 import { transform } from 'sucrase'
-import { MAX_STEPS, type Declared, type Ev, type TerminatedBy, type Trace } from './schema'
+import { BUDGET_RULE, MAX_STEPS, type Declared, type Ev, type TerminatedBy, type Trace } from './schema'
 
-export { validate, MAX_STEPS, TERMINATORS } from './schema'
+export { validate, MAX_STEPS, BUDGET_RULE, TERMINATORS } from './schema'
 export type { Declared, Ev, TerminatedBy, Trace } from './schema'
 
 export const DEFAULT_NOW = 1700000000000
@@ -55,8 +55,20 @@ export async function execute(opts: {
   const fakeNow = opts.now ?? DEFAULT_NOW
   const seed = opts.seed ?? DEFAULT_SEED
   const events: Ev[] = []
+  // §1.1 schema:budget-exhaustion-typed：预算耗尽必须留类型化证据，且只留一条。
+  // 用标志位而不是「反正 throw 一次」——页面若把 emit 包在 try/catch 里继续跑，
+  // 每次再 emit 都会重新走到这里，没有标志位就会重复记账。
+  let budgetBlocked = false
   const emit = (e: Ev) => {
-    if (events.length >= limit) throw new Error(`steps-over-max:${limit}`)
+    if (events.length >= limit) {
+      // 这一行的 emit **本身就是限流器**：此刻 events.length == limit，经 emit 发证据会立刻再抛一次，
+      // 所以证据必须直接 push 进 events（与 catch 分支写 note 同一先例）。
+      if (!budgetBlocked) {
+        budgetBlocked = true
+        events.push({ type: 'guard.block', rule: BUDGET_RULE })
+      }
+      throw new Error(`${BUDGET_RULE}:${limit}`)
+    }
     events.push(e)
   }
   events.push({ type: 'run.start', runId })

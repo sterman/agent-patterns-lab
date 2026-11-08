@@ -23,6 +23,6 @@ export const failToolFlip: Fixture = {
 
 export const failLoop: Fixture = {
   // mechanism 档：模型永远给不出合法工具名 → 循环没有收敛判据 → 撞 steps-over-max。
-  // 证据按今天的事件流写：terminatedBy=error + note{contains:'steps-over-max'}（不是 guard.block，见 doc.md）。
+  // 证据形态（§1.1）：terminatedBy=error + guard.block{rule:'steps-over-max'}（预算耗尽留的类型化证据，见 doc.md）。
   llm: () => '再想想',
 }

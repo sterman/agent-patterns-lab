@@ -30,4 +30,6 @@ tools: [] # 本页工具是 scenario 里声明的 lookup / calculator，不引�
 
 第二档讲的是**机制**失效（不是模型抽风）：ReAct 循环没有「工具名不认识就收敛」的判据，
 模型一直给不出合法工具名时，循环只能撞运行时的步数上限（`steps-over-max:40`）。
+被预算拦住时事件流里会先落一条 `guard.block{rule:'steps-over-max'}`，再收尾 —— 那条证据读作"被预算拦住"，
+不是"代码抛异常"。
 终止由预算拦住、不是业务判据 —— 这就是为什么这页同时登记 `no_termination_condition`。

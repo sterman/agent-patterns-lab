@@ -32,4 +32,7 @@ tools:
 ## 何时失效
 
 supervisor 的失效不在模型，在**终止条件**：条件边的判定若依赖模型输出（"够了就去写"），模型永远不说够了，就会无限分派。
-本页 fail 态演示这一条：同一份代码、合法输入，只把模型换成"从不说够了"，运行就被步数上限拦下（`steps-over-max:40`，19 次 handoff 后终止）。
+本页 fail 态演示这一条：同一份代码、合法输入，只把模型换成"从不说够了"，运行就被**步数预算拦住**（`steps-over-max:40`，19 次 handoff 后终止）。
+事件流里这件事是有类型的：收尾前 runtime 先落一条 `guard.block{rule:'steps-over-max'}`，紧跟其后才是 `note{text:'error: steps-over-max:40'}` 与 `run.end`。
+看到那条 `guard.block` 就该读出"被预算拦住"，而不是"这个模式自己失败了"。`terminatedBy` 仍是 `error`（枚举没为预算单开一档），
+把"预算耗尽"和"用户代码真的失败"分开的是那条类型化证据，不是 `error` 这个词。

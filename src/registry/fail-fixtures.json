@@ -67,9 +67,9 @@
         "no_termination_condition": {
           "fixture": "fail",
           "fail_kind": "mechanism",
-          "why": "终止条件完全挂在裁判身上：裁判永远不给够分，改写就没有终点，直到被步数预算拦住",
+          "why": "终止条件完全挂在裁判身上：裁判永远不给够分，改写就没有终点，直到被步数预算拦住（§1.1：预算耗尽留 guard.block{rule:'steps-over-max'}，不把它当成一次崩溃）",
           "evidence": [
-            { "kind": "note", "contains": "steps-over-max" },
+            { "kind": "guard.block", "rule": "steps-over-max" },
             { "kind": "terminatedBy", "notEquals": "completed" }
           ]
         }
@@ -97,10 +97,10 @@
         "no_termination_condition": {
           "fixture": "failLoop",
           "fail_kind": "mechanism",
-          "why": "ReAct 循环没有「工具名不认识就收敛」的判据：模型一直给不出合法工具名，只能撞 steps-over-max — 终止由预算拦住、不是业务判据",
+          "why": "ReAct 循环没有「工具名不认识就收敛」的判据：模型一直给不出合法工具名，只能撞 steps-over-max — 终止由预算拦住、不是业务判据（§1.1：预算耗尽留 guard.block{rule:'steps-over-max'}）",
           "evidence": [
             { "kind": "terminatedBy", "notEquals": "completed" },
-            { "kind": "note", "contains": "steps-over-max" }
+            { "kind": "guard.block", "rule": "steps-over-max" }
           ]
         }
       }
@@ -130,9 +130,9 @@
       "tags": {
         "no_termination_condition": {
           "fixture": "fail",
-          "why": "终止条件取决于模型产出：模型永不说「足够」→ 无限分派，撞步数上限才停",
+          "why": "终止条件取决于模型产出：模型永不说「足够」→ 无限分派，被步数预算拦住才停（§1.1：预算耗尽留 guard.block{rule:'steps-over-max'}，不是一次崩溃）",
           "evidence": [
-            { "kind": "note", "contains": "steps-over-max" },
+            { "kind": "guard.block", "rule": "steps-over-max" },
             { "kind": "terminatedBy", "notEquals": "completed" }
           ]
         }

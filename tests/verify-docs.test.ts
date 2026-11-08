@@ -528,7 +528,16 @@ describe('门 6：A8 入口自检 —— --fail-map 只是测试注入面', () =
 describe('门 6：A9 变异测试 —— 真表改一字必红，改回必绿', () => {
   const mutations: [string, (m: any) => void][] = [
     ['guard.block 的 rule 改一字', (m) => (m.pages['prompt-chaining'].tags.no_schema_retry.evidence[0].rule += 'x')],
-    ['note 的 contains 改一字', (m) => (m.pages.supervisor.tags.no_termination_condition.evidence[0].contains += 'x')],
+    // 哪一页用 note 定位由真表说了算，不写死页名：写死会在证据形态升级（如 §1.1 把 note 换成
+    // guard.block）时静默变成「改了一个不存在的字段」，变异测试照样绿 —— 那是最糟的假绿。
+    ['note 的 contains 改一字', (m) => {
+      const entry = Object.values<any>(m.pages)
+        .flatMap((p: any) => Object.values<any>(p.tags))
+        .map((t: any) => t.evidence.find((e: any) => e.kind === 'note'))
+        .find(Boolean)
+      if (!entry) throw new Error('真表里没有 note 证据可变异：先确认还有页用 note 定位')
+      entry.contains += 'x'
+    }],
     ['terminatedBy 的 notEquals 换成 equals（mechanism 页不许）', (m) => {
       const ev = m.pages['prompt-chaining'].tags.no_schema_retry.evidence[1]
       delete ev.notEquals

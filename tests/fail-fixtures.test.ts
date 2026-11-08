@@ -18,7 +18,7 @@ const MAP_PATH = join(REPO, 'src/registry/fail-fixtures.json')
 const failMap = JSON.parse(readFileSync(MAP_PATH, 'utf8')) as {
   pages: Record<
     string,
-    { runtime: string; tags: Record<string, { fixture: string; fail_kind?: string; evidence: { kind: string }[] }> }
+    { runtime: string; tags: Record<string, { fixture: string; also?: string; fail_kind?: string; evidence: { kind: string }[] }> }
   >
 }
 
@@ -131,6 +131,31 @@ describe('门 6 · fail fixture：映射表 ↔ 场景目录 ↔ doc.md 同集',
       }
     }
   })
+})
+
+describe('§1.1 schema:budget-exhaustion-typed：撞预算的 trace 必须带类型化证据', () => {
+  // 档集合从真表推导（每页标签绑的档 ∪ 对照档 also）：新增页/新增档自动纳入，不写第二份清单。
+  // 判据是**数据驱动**的：不看页名，只看「这条 trace 是不是真的撞了预算」——
+  // 任何因步数上限终止的 trace 都必须有 guard.block{rule:'steps-over-max'}（§1.1 原文）。
+  const targets = Object.entries(failMap.pages).flatMap(([pageId, page]) => {
+    const tones = [...new Set(Object.values(page.tags).flatMap((t) => [t.fixture, t.also]).filter(Boolean) as string[])]
+    return tones.map((tone) => ({ pageId, tone, runtime: page.runtime }))
+  })
+
+  for (const { pageId, tone, runtime } of targets) {
+    it(`${pageId} · ${tone}：撞预算 ⇒ 恰好一条 guard.block{steps-over-max}`, async () => {
+      const trace = await runPageFixture({ scenarioDir: join(REPO, 'src/scenarios', scenarioDir(pageId)), tone, runtime })
+      const exhausted = trace.events.some((e) => e.type === 'note' && String(e.text).includes('steps-over-max'))
+      if (!exhausted) return // 这一档没撞预算：由它自己的证据形态负责（mechanism/silent 各有判据）
+      const blocks = trace.events.filter((e) => e.type === 'guard.block' && e.rule === 'steps-over-max')
+      expect(blocks, `${pageId}/${tone} 撞了预算却没有 guard.block{rule:'steps-over-max'}：终止原因在事件层又变回不可区分`).toHaveLength(1)
+      // 先记账再收尾：证据必须紧贴 runtime 的 error note 之前（重复 emit 也算记账错）
+      const at = trace.events.findIndex((e) => e.type === 'guard.block' && e.rule === 'steps-over-max')
+      expect(trace.events[at + 1]?.type).toBe('note')
+      // 门 1 契约不因这条证据而破：预算耗尽的 trace 仍是合法 trace（steps-under-max 不把它们算进用户步数）
+      expect(validate(trace, trace.declared)).toEqual([])
+    })
+  }
 })
 
 describe('门 6 · fail fixture：证据只认事件，不认断言字段', () => {

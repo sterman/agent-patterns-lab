@@ -49,7 +49,16 @@ describe('runtime spine', () => {
     const code = `export default async function run(ctx){ for(;;){ ctx.emit({type:'step',name:'x'}) } }`
     const trace = await execute({ code, createContext: createMockContext, maxSteps: 10 })
     expect(trace.terminatedBy).toBe('error')
-    // 上限语义：事件总数被 maxSteps 挡住，只允许多出 run.end / 错误 note 两条收尾
-    expect(trace.events.length).toBeLessThanOrEqual(12)
+    // 上限语义：用户事件被 maxSteps 挡住，只允许多出三条 runtime 收尾
+    // —— §1.1 的 guard.block{rule:'steps-over-max'} + error note + run.end。
+    expect(trace.events.filter((e) => e.type === 'step').length).toBeLessThanOrEqual(10)
+    expect(trace.events.length).toBeLessThanOrEqual(13)
+    // 预算耗尽的类型化证据恰好一条（重复记账也是缺陷）
+    expect(trace.events.filter((e) => e.type === 'guard.block' && e.rule === 'steps-over-max')).toHaveLength(1)
+    // 两条预算不变量：证据在（§1.1）、步数没超（runtime 收尾不记进用户步数）。
+    // 整份 validate 不判空：这里显式传了 maxSteps=10，`limit-override-rejected` 本来就会报（API 契约）。
+    const fails = validate(trace, trace.declared)
+    expect(fails).not.toContain('budget-exhaustion-typed')
+    expect(fails).not.toContain('steps-under-max')
   })
 })
