@@ -26,9 +26,9 @@
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
-| 门 6 文档 | **仅离线档**已落地（`5f05a3e` + `90bac1f`）：2 页 / 词表 15 条 / 99 条主树用例（含 A1–A11 验收判据）；入口 `--now-today`（全仓无 shell 替换）；D1 已修（PM 三例复现）；**未闭合 U1（路径触发档缩源 / 在线全量档为零）、U8（多档页，A11 卡 `t_d26af09e`）**，见 §6.0 差距登记 |
+| 门 6 文档 | **仅离线档**已落地（`5f05a3e`+`90bac1f`+`442bcee`）：2 页 / 词表 15 条 / A1–A11 全部实现并有用例；入口 `--now-today`（全仓无 shell 替换）；D1 已修；**未闭合仅 U1（路径触发档缩源 / 在线全量档为零）**，见 §6.0 差距登记 |
 | 门 7 范围 | **0** |
-| 测试基线 | `npx vitest run --exclude '.worktrees/**'` **6 文件 / 99 条**（主树真值；不带 exclude 时因 `.worktrees/` 被收进来虚报 11 文件 / 194 条，修复卡 `t_a1efd818`）；`pnpm gate:docs` 绿（2 页，`fixtures=2/2`，`now=2026-11-08`）；`pnpm build` 459 ms；首屏 **32.03** KB gz / worker 47.25 / 框架 chunk 311.4 gz（后两项沿用上轮基线，未重测） |
+| 测试基线 | **8 文件 / 117 条**（主树真值，`.worktrees/**` 已被 vitest 排除并有用例守卫，`adfae42`）；`pnpm gate:docs` 绿（2 页，`fixtures=2/2`，`now=2026-11-08`）；`pnpm build` 459 ms；首屏 **32.03** KB gz / worker 47.25 / 框架 chunk 311.4 gz（后两项沿用上轮基线，未重测） |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -215,15 +215,14 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | A10 | `guard.block` 的 `rule` 精确匹配，不接受前缀/子串 | `fixture.no-evidence` |
 | **A11** | **多档页**：同页不同标签可各绑一条 fail fixture。`fixture` 取值扩为 `/^fail[A-Za-z0-9]*$/`（`fail` = 通用档，`failSilent` 等 = 该页专项档），必须与 `fixtures.ts` 的导出同名；trace 按 `(pageId, fixture)` 建键，`checkEvidence` 按标签自己的 `fixture` 取 trace；**对称覆盖**：doc 的每个 `fail_kind` 值至少有一条标签归属该档 | `fixture.tone` / `fixture.no-evidence` / `fixture.evidence-kind` |
 
-**实现状态**：A1–A8、A10 已实现（`5f05a3e` + `90bac1f`，A6 正面判据用仓库副本 + 独立 silent 页验证，`fixtures=3/3` 绿）；A9 已实现（`tests/verify-docs.test.ts` 变异用例）；**A11 待做**（见 §6.0 登记表 U8）。
+**实现状态**：A1–A8、A10 已实现（`5f05a3e` + `90bac1f`，A6 正面判据用仓库副本 + 独立 silent 页验证，`fixtures=3/3` 绿）；A9 已实现（`tests/verify-docs.test.ts` 变异用例）；**A11 + A7.1 已实现并合并**（`442bcee`，PM 于 `9d164d0` 合并后重跑：8 文件 / 117 条、门 6 `fixtures=2/2` 绿）。
 
 **A7.1 的分子与守恒口径（PM 裁定，`5e2c9bd` 后续补，依据 QA/TM 双向实测）**：
 
 - **M = 该次检查的声明标签总数；N = 有 trace 的标签数**。分子**不是** fixture 数——`fixtures=` 这个数字唯一的存在理由是"每条标签都被演示过"，退化成"跑了几个 fixture"就失去意义。
-- **守恒写成"归因等式"，不是"N≠M 即红"，也不是"能被三条码解释"**：每条能造成差额的违规都带一个 `accounted`（它解释了几个标签：`tag-missing`=1；`page-missing`=该页声明标签数；`run-failed`=绑在该 fixture 上的标签数；`coverage-mismatch`=未绑/跳过页的声明标签数）。每次检查断言 **`ran + Σaccounted === expected`**，不成立 → `fixture.counts-drift`，报错必须打印 `ran / attributed / expected` 三个数，让读的人一眼看出是**漏归因**还是**重复归因**。
-- 为什么不写"N≠M 即红"：run-failed 的页会与 `fixture.run-failed` 双报，同一根因两条红。为什么不写"能被三条码解释"：那是描述现状而非断言——QA 追码确认今天 N<M 的成因**恰好**只有那三条，于是"无归因"分支在端到端上不可达，写进规格就是 `expect(true).toBe(true)` 级别的死断言（这条已被 QA 驳回并被本口径取代）。
-- **可红性**：归因等式两边每次运行都实算，不是"只在出错时才走"的分支；红用例两条（漏归因 / 重复归因）在纯函数层可构造，不依赖今天不存在的端到端路径。
-- 现实现里**根本没有 `ran !== expected` 的比较**（`grep` 为空），A7 今天只是"三条码碰巧解释"，不是守恒断言——A11 要把它补齐。
+- **守恒断言（v5.8 定为最终口径）**：出现 N<M 时，**归不上任何码就红**（`fixture.coverage-mismatch`），归得上就不另报。这就是 A7 的守恒断言本身，**已实现**（`442bcee`）。
+  - v5.7 曾把它改写成"归因等式 `ran + Σaccounted === expected`"，理由是 QA 追码后判定"无归因分支端到端不可达，等于死断言"。**该前提已被证伪**：`verifyFailFixtures` 的 `runPage` 是注入面，`runPage → undefined`（fixture 导出跑完不返回 trace）会产生 `ran=0 / expected=1` 且**不抛错、不报 run-failed** 的差额，正是"无归因"形态；`tests/multi-tone.test.ts:299` 就是这么构造红用例的。既已可红，归因等式降级为**可选加固**（它能额外抓"重复归因"，即 Σaccounted 超过差额），当前**不列为待办**，理由是无观测到的重复归因缺陷（YAGNI）。
+  - 教训写在这里，因为它会被再犯：**"分支不可达"必须用"能否构造一条真实路径"证伪，而不是用"现有代码里没有这条路径"证明**——注入面本身就是路径。
 
 **A11 落地细则（TM 卡 `t_d26af09e` 按此实现，六条都是硬约束）**：
 
@@ -252,7 +251,6 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁"贵 N 倍" | `可守·未实现`（连字段都没有） | `rg oneshot` 仅命中两份 docs；`cost` schema 无基线位 | 等 U2 全绿：fixture 进了门，`oneshot` 才有落点 |
 | **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | `可守·未实现`（并入 A6） | `rg quality-gate` 仅命中 catalog 自身；当前 0 个 silent 页 | **由 A6 一并兑现**，不再单独立项 |
 | **U5** §5/§6：`injected_globals` 必须与页面**实际用到的注入源**一致 | `可守·未实现`（今天碰巧一致） | 只验「字段存在 + 字符串数组」；两页写 `[]` 且恰好都没用 `Date`/`Math`；门 2 快照 **0 个**，没有门把两者对上 | 与 U2 同批（需要 fixture/registry 作为信号源） |
-| **U8** 多档页（catalog §9 的 `evaluator-optimizer`、`reflection` = `silent + mechanism`） | `可守·未实现` | 映射表虽按**标签**存 `fixture` 键，但 `FIXTURE_TONES = ['fail']` 且 `verifyFailFixtures` 里 `traces[pg.pageId] = …` 按页覆盖——同页多档的 trace 互相覆盖，页面所有标签只能对同一条 trace 取证，而 silent 要 `completed`、mechanism 要 `≠completed`，**物理互斥**。QA 用 `fail_kind: [silent, mechanism]` 自建页实测必红 | A11，见 §6.0.1 |
 | **D3** catalog §9.3：`task_id` 只在该页确有「同任务两栏」时才写 | `可守·未实现` | 在 `TOP_KEYS` 内放行，`task_id: chaining-v1` 实测绿 | 预登记，当前无页面写该字段，不扩范围 |
 | **U6** §6：`stale:` 必须渲染横幅 | `靠门 3` | 脚本只打 notice；`rg stale src/` 零命中；渲染侧无门 | 门 3 建起来再收，不归门 6 |
 | **U7** §6.1：`source: author-estimate` 页面须显示「作者估计，未经实测」横幅 | `靠门 3` | 脚本只打 ⚠️ notice、不改退出码（`e31dbdc` 起）；横幅本身无人守 | 门 3 建起来再收 |
@@ -356,4 +354,5 @@ cost:
 | v5.3 | D1 关闭：§0.1 门 6 改「**仅离线档**」并带 U1；§6 三档表加「实现状态」列（离线 ✅ / 路径触发 ⚠️ 缩源未实现 / 在线全量 ❌）；§6.1 第 7 条改「已实现（`e31dbdc`）」；差距登记表重构为带**可守性**四列，收 U1–U5 + D3 + U6/U7（`靠门 3`），并单列**不可守三条**；目标改为「`可守·未实现` 栏空」 | TM `e31dbdc`（56/56）；QA 扫出 U1–U6 并复核 D1；PM 独立复现 D1 三例（`EXIT=1`，违规行仅 `cost.source`）+ 用 `import` 清单确认脚本零网络、不读 registry/fixtures |
 | v5.4 | 新增 §6.0.1 U2 验收判据 A1–A10（PM 签）；**A6 修订 catalog §9.1 实现口径**：映射表条目带可选 `fail_kind`，`silent` 走 `completed` + `quality-gate:*` 分支，废除"每条标签一律 notEquals: completed"；§6.0 加 `--fail-map` 契约（仅测试注入面、入口禁用）与 JSON 定位口径（line 恒 1、以 field 为准、不加行号索引）；A7 要求"跳过"与"跑了 0 条"在输出里可区分 | TM `54bc833`（76/76，A1–A5/A10）；QA 复核 D1 签 + 提 U2-1/U2-2/U2-3；PM 独立复现：合规 silent 条目被 `fixture.evidence-weak` 拒（P0 属实）、仓外 `--file` 打 notice 后整层跳过且汇总与"跑了 0 条"同句（故把 QA 的"静默跳过"更正为"豁免有声明、但状态不可区分"） |
 | v5.5 | A1–A10 落地：§6.0.1 加**实现状态**行（A1–A8/A10 `5f05a3e`+`90bac1f`，A9 变异用例已有）；新增 **A11 多档页**（`fixture` 闭集扩为 `/^fail[A-Za-z0-9]*$/`、trace 按 `(pageId, fixture)` 建键、`checkEvidence` 按标签自己的 fixture 取 trace、doc 含 silent ⇒ 至少一条非 `fail` 专项档）；登记表加 **U8**（多档页不可表达，机制是 `FIXTURES_TONES` 单值 + `traces[pageId]` 按页覆盖） | TM 卡 `t_08b1cc9d` 交付（99 条主树基线）；QA 子卡 `t_583a9feb` 四条判据实质全过、指出卡文期望值写错一处、并实测出 U8（`fail_kind: [silent, mechanism]` 自建页必红）；PM 复核：`npx vitest run` 11 文件/194 ≠ `--exclude '.worktrees/**'` 6/99（TM 的虚报一倍属实）、门 6 `fixtures=2/2` 绿、源码确认 `traces[pg.pageId]` 按页覆盖是 U8 的机制 |
+| v5.8 | A11 + A7.1 **已实现并合并**（`442bcee`）：`fixture` 形态闭集、trace 按 `(pageId,fixture)`、`checkEvidence` 按标签取、对称覆盖、`run-failed` 按标签扣除且定位改指 `fixtures.ts` 的导出、无归因 N<M 开火 `coverage-mismatch`。**撤回 v5.7 的归因等式**（其前提"无归因分支不可达"被证伪：`runPage → undefined` 就是可达路径，红用例 `tests/multi-tone.test.ts:299`）；U8 从登记表删除（D1 同例）；测试基线改 **8 文件 / 117 条**；§0.1 门 6 行改为"A1–A11 全部实现，未闭合仅 U1" | PM 合并 `wt/t_a1efd818`（`c84bbb4`）+ `wt/t_d26af09e`（`9d164d0`）后重跑：8 文件 / 117 条全绿、`fixtures=2/2` 绿、`.worktrees/` 已进 `.gitignore` 且有用例守卫。**两张卡 done 时分支都未合并**——completion-contract=local-only 的语义是 worker 只提交到 worktree 分支，合并与合并后复跑是 PM 的活 |
 | v5.7 | **A7.1 守恒口径改写为"归因等式"** `ran + Σaccounted === expected`（每条归因违规带 `accounted`；不成立 → `fixture.counts-drift` 且打印三数），取代 v5.6 的"归因穷尽"——后者在端到端上不可达（QA 追码：N<M 成因恰好只有三条，故"无归因"分支是死断言）；A11 细则第 4 条注明**多值页必填 `fail_kind` 已在 `checkKinds` 实现**，只补"每档至少一条标签归属" | QA 认 (b) 标签级并给出唯一期望值（`2/3` + 一条 `run-failed` + 无 `coverage-mismatch` + `file=fixtures.ts`）；PM 复核 `checkKinds:206` 确认多值页必填已存在，撤回"成本 4 行"里重复的那一半 |
