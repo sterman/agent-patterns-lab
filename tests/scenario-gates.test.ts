@@ -20,14 +20,41 @@ interface Expected {
 }
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
+// 合并后 8 页：batch-1 页（1/2/3/5）的金值在 batch-1 卡里定型，A13 页（6/7/13）的金值随 A13 的
+// 三页一起进表（原来写在 registry 的 expect 字段上，U10 清理后就只剩这里一处真源）。
+// 只有 silent 档的页（routing）fail 位跑的是它的专项档：terminatedBy 仍是 completed，判据是质量门那条 guard.block。
 const EXPECTED: Record<string, Expected> = {
   'prompt-chaining': {
     ok: { terminatedBy: 'completed', marker: '大纲：3 条' },
     fail: { terminatedBy: 'error', marker: 'checkpoint-failed' },
   },
+  routing: {
+    ok: { terminatedBy: 'completed', marker: 'marker:路由完成' },
+    fail: { terminatedBy: 'completed', marker: 'quality-gate:misrouted' },
+  },
+  parallelization: {
+    ok: { terminatedBy: 'completed', marker: 'marker:归并完成' },
+    fail: { terminatedBy: 'error', marker: 'hidden-branch-dependency' },
+  },
+  'evaluator-optimizer': {
+    ok: { terminatedBy: 'completed', marker: 'marker:终稿 score=10' },
+    fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
+  },
+  react: {
+    ok: { terminatedBy: 'completed', marker: 'marker:react 收尾 tool=lookup' },
+    fail: { terminatedBy: 'error', marker: 'unverifiable-tool-result' },
+  },
+  'structured-output': {
+    ok: { terminatedBy: 'completed', marker: 'marker:structured 一轮通过' },
+    fail: { terminatedBy: 'error', marker: 'json-parse-failed' },
+  },
   supervisor: {
     ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
     fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
+  },
+  'self-consistency': {
+    ok: { terminatedBy: 'completed', marker: 'marker:self-consistency 票=16×2' },
+    fail: { terminatedBy: 'error', marker: 'vote-disagreement' },
   },
 }
 

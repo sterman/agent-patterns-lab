@@ -1,5 +1,5 @@
 {
-  "$comment": "页 → 标签 → fail fixture 映射（catalog §3 硬约束的数据底座，门 6 读它）。纯数据：Node 用 fs+JSON.parse 读，页面侧用 resolveJsonModule 读；不许 import 任何 .vue/.ts，否则门脚本会被拖进浏览器依赖。证据只认事件：terminatedBy≠completed / guard.block / 该页专属 note；fixture 自己写的 expect 字段不算证据。A12：mechanism 条目除 terminatedBy≠completed 外必须带一条定位证据（guard.block{rule} 或 note{contains}）；silent 条目走 terminatedBy=completed + guard.block{rule:'quality-gate:*'}。A11：一页多档时每个标签各自绑档，trace 按 (pageId, fixture) 建键。",
+  "$comment": "页 → 标签 → fail fixture 映射（catalog §3 硬约束的数据底座，门 6 读它）。纯数据：Node 用 fs+JSON.parse 读，页面侧用 resolveJsonModule 读；不许 import 任何 .vue/.ts，否则门脚本会被拖进浏览器依赖。证据只认事件：terminatedBy≠completed / guard.block / 该页专属 note；fixture 自己写的 expect 字段不算证据。A12：mechanism 条目除 terminatedBy≠completed 外必须带一条定位证据（guard.block{rule} 或 note{contains}）；silent 条目走 terminatedBy=completed + guard.block{rule:'quality-gate:*}。A11：一页多档时每个标签各自绑档，trace 按 (pageId, fixture) 建键。A13：model-flake 条目另带 also/diverges（对照证据，diverges 必须与实跑的实际差异集合 D 逐项相等）。",
   "pages": {
     "prompt-chaining": {
       "runtime": "hand-written",
@@ -75,6 +75,56 @@
         }
       }
     },
+    "react": {
+      "runtime": "hand-written",
+      "tags": {
+        "unverifiable_tool_result": {
+          "fixture": "fail",
+          "also": "failToolFlip",
+          "fail_kind": "model-flake",
+          "why": "同一个「选工具」prompt：主档模型选了 calculator（结果不带来源字段，不可核验）→ 判据拦下并中止；对照档选了 lookup（结果可核验）→ 循环收尾",
+          "diverges": [
+            "event-count:guard.block",
+            "guard.block.rule",
+            "outputChars",
+            "terminatedBy"
+          ],
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "guard.block", "rule": "unverifiable-tool-result" }
+          ]
+        },
+        "no_termination_condition": {
+          "fixture": "failLoop",
+          "fail_kind": "mechanism",
+          "why": "ReAct 循环没有「工具名不认识就收敛」的判据：模型一直给不出合法工具名，只能撞 steps-over-max — 终止由预算拦住、不是业务判据",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "steps-over-max" }
+          ]
+        }
+      }
+    },
+    "structured-output": {
+      "runtime": "hand-written",
+      "tags": {
+        "no_schema_retry": {
+          "fixture": "fail",
+          "also": "failDrift",
+          "fail_kind": "model-flake",
+          "why": "同一次调用、两种漂法：主档输出带 ```json 围栏，JSON.parse 直接抛错（没有 guard 接住）；对照档能 parse 但键名漂移，被字段校验拦下。两档 terminatedBy 相同，差异只在坏在哪一层",
+          "diverges": [
+            "event-count:guard.block",
+            "guard.block.rule",
+            "outputChars"
+          ],
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "json-parse-failed" }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {
@@ -84,6 +134,30 @@
           "evidence": [
             { "kind": "note", "contains": "steps-over-max" },
             { "kind": "terminatedBy", "notEquals": "completed" }
+          ]
+        }
+      }
+    },
+    "self-consistency": {
+      "runtime": "hand-written",
+      "tags": {
+        "correlated_samples": {
+          "fixture": "fail",
+          "also": "failUnanimous",
+          "fail_kind": "model-flake",
+          "why": "主档第 2 票换了答案 → 三票 2:1 分裂 → 投票不收敛；对照档每次同答案 → 前两票一致早停（2 次采样）。差异里最该被看见的是采样次数（event-count:llm.call 3 vs 2）",
+          "diverges": [
+            "event-count:guard.block",
+            "event-count:llm.call",
+            "event-count:llm.result",
+            "event-count:step",
+            "guard.block.rule",
+            "outputChars",
+            "terminatedBy"
+          ],
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "guard.block", "rule": "vote-disagreement" }
           ]
         }
       }

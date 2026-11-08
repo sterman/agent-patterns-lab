@@ -1,0 +1,10 @@
+[project]
+name = "agent-patterns-lab"
+version = "0.0.0"
+description = "Tooling environment for the agent-patterns-lab tutorial repo (site runtime is Node/Vite only; Python is used by analysis tooling and scripts)."
+requires-python = ">=3.11,<3.12"
+dependencies = []
+
+[tool.uv]
+# 项目级隔离 venv：uv sync 在仓库根生成 .venv（已在 .gitignore）
+package = false

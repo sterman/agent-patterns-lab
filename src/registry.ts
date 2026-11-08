@@ -1,10 +1,30 @@
 // 加一个目录 = 多一个场景。构建时静态收集，不做运行时请求。
+// 列表顺序 = docs/pattern-catalog.md 的页号：1 prompt-chaining / 2 routing / 3 parallelization /
+// 5 evaluator-optimizer / 6 react / 7 structured-output / 11 supervisor / 13 self-consistency。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
+import routingCode from './scenarios/base/routing/scenario.ts?raw'
+import routingDoc from './scenarios/base/routing/doc.md?raw'
+import { failSilent as routingFailSilent, ok as routingOk } from './scenarios/base/routing/fixtures'
+import parCode from './scenarios/base/parallelization/scenario.ts?raw'
+import parDoc from './scenarios/base/parallelization/doc.md?raw'
+import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
+import eoCode from './scenarios/base/evaluator-optimizer/scenario.ts?raw'
+import eoDoc from './scenarios/base/evaluator-optimizer/doc.md?raw'
+import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer/fixtures'
+import reactCode from './scenarios/base/react/scenario.ts?raw'
+import reactDoc from './scenarios/base/react/doc.md?raw'
+import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
+import soCode from './scenarios/quality/structured-output/scenario.ts?raw'
+import soDoc from './scenarios/quality/structured-output/doc.md?raw'
+import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
+import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
+import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
+import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export interface Scenario {
@@ -18,6 +38,7 @@ export interface Scenario {
   // 每页自带 fixture 表：ok 证明这一页会跑通，fail 证明它知道怎么坏。
   // 期望值不在这里声明：fixtures 只是模型桩，声明自己该产出什么无人执行（U10），
   // 期望值跟着断言走，放在 tests/scenario-gates.test.ts。
+  // 只有 silent 档的页（routing）把 fail 指向它的专项档：UI 的「跑失效态」必须能触发本页唯一的失效形态。
   fixtures: { ok: Fixture; fail: Fixture }
 }
 
@@ -32,6 +53,51 @@ export const scenarios: Scenario[] = [
     fixtures: { ok: chainingOk, fail: chainingFail },
   },
   {
+    id: 'routing',
+    title: '路由',
+    section: '基础构建块',
+    code: routingCode,
+    doc: routingDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: routingOk, fail: routingFailSilent },
+  },
+  {
+    id: 'parallelization',
+    title: '并行化',
+    section: '基础构建块',
+    code: parCode,
+    doc: parDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: parOk, fail: parFail },
+  },
+  {
+    id: 'evaluator-optimizer',
+    title: '评测-优化',
+    section: '基础构建块',
+    code: eoCode,
+    doc: eoDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: eoOk, fail: eoFail },
+  },
+  {
+    id: 'react',
+    title: 'ReAct（工具循环）',
+    section: '基础构建块',
+    code: reactCode,
+    doc: reactDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: reactOk, fail: reactFail },
+  },
+  {
+    id: 'structured-output',
+    title: '结构化输出',
+    section: '基础构建块',
+    code: soCode,
+    doc: soDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: soOk, fail: soFail },
+  },
+  {
     id: 'supervisor',
     title: '监督者（框架栏）',
     section: '编排与协作',
@@ -39,5 +105,14 @@ export const scenarios: Scenario[] = [
     doc: supDoc,
     runtime: 'framework',
     fixtures: { ok: supOk, fail: supFail },
+  },
+  {
+    id: 'self-consistency',
+    title: '自一致性',
+    section: '组合与进阶',
+    code: scCode,
+    doc: scDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: scOk, fail: scFail },
   },
 ]

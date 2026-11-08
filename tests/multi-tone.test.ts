@@ -140,10 +140,10 @@ const runGate = (dir: string, args: string[] = []) =>
 const multiDoc = (dir: string) => join(dir, 'src/scenarios/quality/multi-demo/doc.md')
 
 describe('门 6 · A11 正面：同页两档各绑一条 fixture，证据各取各的 trace', () => {
-  it('副本全量跑 → EXIT=0，九条标签全跑过（fixtures=9/9），多档页不再互相覆盖', () => {
+  it('副本全量跑 → EXIT=0，十三条标签全跑过（fixtures=13/13），多档页不再互相覆盖', () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=9/9')
+    expect(r.stdout).toContain('fixtures=13/13')
     expect(r.stdout).not.toContain('✗')
   })
 

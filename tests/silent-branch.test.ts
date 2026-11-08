@@ -122,10 +122,10 @@ afterAll(() => {
 })
 
 describe('门 6 · A6 正面判据：合规 silent 条目端到端必须绿', () => {
-  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=8/8（P0：这些页以前写不出合规证据）', () => {
+  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=12/12（P0：这些页以前写不出合规证据）', () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=8/8')
+    expect(r.stdout).toContain('fixtures=12/12')
     expect(r.stdout).not.toContain('✗')
   })
 

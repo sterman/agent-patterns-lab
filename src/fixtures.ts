@@ -1,9 +1,24 @@
 // worker 侧要按 key 取 fixture：函数不能跨 postMessage 传，所以只传字符串 key。
+// 表里的每一页都必须在这里有一条：缺一条 = worker 取不到档、退到关键词兜底桩，页面「跑失效态」就不再是
+// 本页自己的失效（FALLBACK_MARKER 会出现在事件流里）。键 = registry 的 id，档与 registry 逐页对齐。
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
+import { failSilent as routingFailSilent, ok as routingOk } from './scenarios/base/routing/fixtures'
+import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
+import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer/fixtures'
+import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
+import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
+import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   'prompt-chaining': { ok: chainingOk, fail: chainingFail },
+  // 本页只有 silent 一档失效（catalog §1 行 2 只有一个标签），fail 位绑专项档。
+  routing: { ok: routingOk, fail: routingFailSilent },
+  parallelization: { ok: parOk, fail: parFail },
+  'evaluator-optimizer': { ok: eoOk, fail: eoFail },
+  react: { ok: reactOk, fail: reactFail },
+  'structured-output': { ok: soOk, fail: soFail },
   supervisor: { ok: supOk, fail: supFail },
+  'self-consistency': { ok: scOk, fail: scFail },
 }

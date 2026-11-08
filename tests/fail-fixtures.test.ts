@@ -3,8 +3,7 @@
 //      否则门跑的是「另一个执行核心」，它证明的不是页面会坏，而是副本会坏。
 //   2) 映射表 ↔ 场景目录 ↔ doc.md 的页与标签必须同集 —— 任一处漂移都要在测试里红，
 //      而不是等读者发现「表里写了 fixture、页面上根本没有」。
-//      注：UI registry 现在只是**子集**（新页先进 src/scenarios + 映射表，接线到 registry.ts 是另一步），
-//      所以对它用 ⊇ 而不是相等 —— 相等断言会把「表先长出来」误判成漂移。
+//      UI registry 的页集合也必须与表同集：接线（D3）之后再允许子集，等于允许「表长出来了但页面上看不见」。
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -54,12 +53,23 @@ const scenarioDir = (pageId: string) => {
   return p.dir
 }
 
+/**
+ * 页面在 UI「跑失效态」按钮上对应的**档名**：普通页是 `fail`；
+ * 只演示 silent 失效的页（routing）没有 `fail` 导出，它绑的是专项档（failSilent）。
+ * 档名从真表里读，不在这里写第二份 —— 写死 `fail` 会让这类页在两侧相等比对里被跳过。
+ */
+const uiFailTone = (pageId: string) => {
+  const tones = new Set(Object.values(failMap.pages[pageId].tags).map((t) => t.fixture))
+  return tones.has('fail') ? 'fail' : ([...tones][0] as string)
+}
+
 describe('门 6 · fail fixture：门跑的是真核心（不是副本）', () => {
   for (const s of scenarios) {
-    for (const tone of ['ok', 'fail'] as const) {
+    for (const tone of ['ok', uiFailTone(s.id)] as string[]) {
       it(`${s.id} · ${tone}：门侧 trace 与 vitest 侧 trace 完全相等`, async () => {
         const viaGate = await runPageFixture({ scenarioDir: join(REPO, 'src/scenarios', scenarioDir(s.id)), tone, runtime: s.runtime })
-        const viaTest = await runScenario(s, tone)
+        // vitest 侧只有两个槽位（ok / fail）；registry 的 fail 槽就是 UI 失效按钮跑的那条档。
+        const viaTest = await runScenario(s, tone === 'ok' ? 'ok' : 'fail')
         // runId 由调用方序号决定，两侧都是 1；其余逐字段比
         expect(viaGate.events).toEqual(viaTest.events)
         expect(viaGate.terminatedBy).toBe(viaTest.terminatedBy)
@@ -76,11 +86,11 @@ describe('门 6 · fail fixture：映射表 ↔ 场景目录 ↔ doc.md 同集',
     expect(Object.keys(failMap.pages).sort()).toEqual(PAGES.map((p) => p.pageId).sort())
   })
 
-  it('registry 的页是表页集合的子集（新页先进场景目录与表，接线到 registry.ts 是另一张卡）', () => {
-    // 为什么不是相等：routing / parallelization / evaluator-optimizer 的页面与 fail fixture 已落地，
-    // 但还没进 src/registry.ts 的 UI 列表 —— 那一步不属于「门 6 的页集合」这条不变量。
-    // 相等断言会让「表先长出来」被判成漂移，进而在接线卡里逼人删掉已验过的条目。
+  it('registry 的页与表页集合相等（接线后不再允许「表里有、页面看不见的页」）', () => {
+    // 三处同集：场景目录 / 映射表 / UI registry。routing / parallelization / evaluator-optimizer
+    // 已接进 registry.ts（D3），所以这里从 ⊇ 收紧成相等 —— 子集会让新增页静默消失在 UI 里。
     const mapIds = new Set(Object.keys(failMap.pages))
+    expect(scenarios.map((s) => s.id).sort()).toEqual([...mapIds].sort())
     for (const s of scenarios) expect(mapIds.has(s.id), `${s.id} 不在表里`).toBe(true)
   })
 

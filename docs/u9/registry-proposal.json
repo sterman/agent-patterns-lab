@@ -1,0 +1,94 @@
+{
+  "$comment": "U9 设计卡的登记表**增量样例**，只供 PM 审 A13（A13.1–A13.6）用。不进 src/registry/ —— 真源 src/registry/fail-fixtures.json 由 dt-tm 的实现卡按 A13 签定后的条文写入。页 id 取场景目录名（src/scenarios/<section>/<pageId>），这里是占位名，落地时按实际目录改。diverges 的取值是**设计预期**，落地时以 `node docs/u9/probe.mjs`（或门脚本报错里打印的实际 D）为准——A13.5 要求集合相等，照抄即修。",
+  "proposal": "A13 / U9",
+  "schemaNotes": [
+    "also: 对照档名，/^fail[A-Za-z0-9]*$/ 且 != fixture，必须是该页 fixtures.ts 的导出（A13.1）",
+    "diverges: 非空数组，取值 ⊆ {terminatedBy, event-count:<结构类型>, guard.block.rule, outputChars}，至少一个结构判别器（A13.6）",
+    "event-count 只数结构事件：note / run.start / run.end 不计（notes）",
+    "pair 字段只允许出现在含 model-flake 的条目上；mechanism / silent 条目不得带（A13.1 的反向半边）",
+    "trace 键仍是 (pageId, fixture)；also 只扩『要跑的档集合』，不扩键维度"
+  ],
+  "pages": {
+    "react": {
+      "$note": "页 6 ReAct：tool.call / tool.result / step / guard.block；fail_kind = model-flake + mechanism（catalog §9.1）。两个标签是 A11 对称覆盖 + 互斥条款推出来的硬要求（见 README §5.3 / U12）。",
+      "runtime": "hand-written",
+      "tags": {
+        "unverifiable_tool_result": {
+          "fail_kind": "model-flake",
+          "$note": "同一个『选工具』prompt，模型这次选了 calculator（结果不带 source，无法核验）—— 工具选择抖动。旋钮是 Fixture.llm 的返回，不是 scenario 代码。",
+          "fixture": "fail",
+          "also": "failToolFlip",
+          "diverges": [
+            "terminatedBy",
+            "guard.block.rule",
+            "event-count:guard.block",
+            "event-count:step",
+            "outputChars"
+          ],
+          "why": "主档：选 calculator → 结果无来源字段 → 判据拦下并中止；对照档：选 lookup → 结果可核验 → 循环收尾",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "guard.block", "rule": "unverifiable-tool-result" }
+          ]
+        },
+        "no_termination_condition": {
+          "fail_kind": "mechanism",
+          "$note": "机制侧：模型每次都选不可核验的工具 → 场景没有收敛判据 → 撞预算。不带 also/diverges（A13.1：非 model-flake 条目不得有 pair 字段）。标签复用 catalog §3 词表，不新增词条（U12）。证据形态按**今天**的事件流写：`core.ts:58-60` 到上限即抛 `steps-over-max:<limit>`，`:96-98` 收成 `note{text:'error: steps-over-max:40'}`，全程不 emit `guard.block`——与既有 supervisor 条目（`fail-fixtures.json:24`）同款；A12 的 `hasLocator` 接受 `note{contains}`（`fail-fixtures.mjs:74-79`）。**不要写成 `guard.block{rule:'steps-over-max'}`**：§1.1 `schema:budget-exhaustion-typed` 仍未实现（`acceptance-gates.md:46` ❌），且到上限后 emit 会再抛。§1.1 落地后可升级为 `guard.block{rule:'steps-over-max'}`；届时 note 证据仍成立（抛错路径不变）。",
+          "fixture": "failLoop",
+          "why": "ReAct 本身没有『工具结果不可核验时如何收敛』的判据，只能撞 steps-over-max：终止由预算拦住、不是业务判据，运行时把它报成 error + note{contains:'steps-over-max'}",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "steps-over-max" }
+          ]
+        }
+      }
+    },
+    "structured-output": {
+      "$note": "页 7 结构化输出：llm.call / llm.result / guard.block；fail_kind = model-flake。第三种形态：两档 terminatedBy 相同（都是 error），差异在『坏在哪一层』—— 所以 A13 不能只看 terminatedBy。",
+      "runtime": "hand-written",
+      "tags": {
+        "no_schema_retry": {
+          "fail_kind": "model-flake",
+          "$note": "同一次调用，格式漂移的落点不同：语法层（```json 围栏）vs 语义层（键名首字母大写）。没有校验/重试是这页要教的失效。",
+          "fixture": "fail",
+          "also": "failDrift",
+          "diverges": [
+            "guard.block.rule",
+            "event-count:guard.block",
+            "outputChars"
+          ],
+          "why": "主档：围栏让 JSON.parse 抛错，直接崩，没有任何 guard；对照档：可解析但键名漂移，被字段校验拦下（两种漂法都不该只靠 retry 解决）",
+          "$evidenceRequirement": "scenario.ts 必须把 parse 错误**具名包装**：`try { JSON.parse(raw) } catch (e) { throw new Error('json-parse-failed: ' + e.message) }`（或先 emit note{text:'json-parse-failed: …'} 再抛）。运行时 catch 只发 `note{text:'error: ' + 原 message}`（`core.ts:96-98`），`JSON.parse` 的 SyntaxError 原文（`Unexpected token …`）不含该串；不包装即为 `fixture.no-evidence`。",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "json-parse-failed" }
+          ]
+        }
+      }
+    },
+    "self-consistency": {
+      "$note": "页 13 self-consistency：step / llm.call / guard.block；fail_kind = model-flake（按 catalog §9.1 现状；silent 形态的缺口见 README §6.3 / U13）。采样多样性只能按 prompt 内容决定，禁止用 fixture 闭包里的计数器（跨 run 泄漏状态会直接红门 5）。",
+      "runtime": "hand-written",
+      "tags": {
+        "correlated_samples": {
+          "fail_kind": "model-flake",
+          "$note": "同一问题采样多次：主档三票 2:1 分裂 → 报错；对照档前两票一致 → 早停。差异落在『采样次数』上（event-count:llm.call），这是这页最该被看见的数字。",
+          "fixture": "fail",
+          "also": "failUnanimous",
+          "diverges": [
+            "terminatedBy",
+            "event-count:llm.call",
+            "guard.block.rule",
+            "event-count:guard.block",
+            "outputChars"
+          ],
+          "why": "主档：投票分裂 → 提示采样不独立（结论由哪一票先出现决定，而不是由证据决定）；对照档：两票一致早停 → 跑通",
+          "evidence": [
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "guard.block", "rule": "vote-disagreement" }
+          ]
+        }
+      }
+    }
+  }
+}
