@@ -226,6 +226,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 **多写、少写都红**（`injected.orphan` / `injected.missing`）。判据来自 sucrase 词法器扫页面源码的 token：
 字符串、注释、模板串、对象键、类型位置、他人属性上的同名标识**不算**引用（例如 `obj.Date` 不算用到全局 `Date`）。
 词法层解析不出来即 `injected.parse` fail-closed。
+**已知边界（保守方向，`t_a258adf1` 申报）**：判据是「源码引用」而非「运行时执行到」——`if (false) Date.now()` 也算使用，宁可要求多声明。这是刻意的 fail-closed 方向，不是缺陷。
 
 **报告口径**：`gate:docs` 在 `--now-today` 下按真实日期判过期，所以**绿只对输出里那行 `now=` 有效**。
 引用门 6 结论必须连 `now=` 一起引用；同一提交 90 天后无声变红是日历触发，不是 flake。
