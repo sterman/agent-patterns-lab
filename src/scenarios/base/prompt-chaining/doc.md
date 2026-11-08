@@ -1,6 +1,7 @@
 ---
 title: 提示链 prompt chaining
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
+fails_when: [no-checkpoint] # 受控词表见 docs/pattern-catalog.md §7/§8（门 6 待实现）
 sources:
   - url: https://www.anthropic.com/engineering/building-effective-agents
     kind: official
@@ -24,3 +25,9 @@ tools:
 | DSPy | 用数据编译提示词，换模型不必重写 | ⚠️ 待机器核对 | 学习曲线陡 |
 
 > ⚠️ 本页 `license` 字段尚未经 `scripts/verify-docs.mjs` 机器核对，按契约不得手填。
+
+## 何时失效
+
+步与步之间没有校验点时，第一段的偏差会被后面的段放大，最后交付一份「格式正确、内容已跑偏」的结果。
+本页 fail 态演示的就是这个：模型没读懂上一段输出 → 后面每段都跟着跑偏 → 只有校验点能拦住。
+删掉 `scenario.ts` 里那段 `if (!body.includes(p))`，同一份 fail fixture 会变成 `completed` 且输出是错的 —— 那才是这个模式在真实项目里的样子。

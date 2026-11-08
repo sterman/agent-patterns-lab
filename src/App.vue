@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
+import { costRatio, type CostSnapshot } from './runtime/cost'
 
 const scenario = scenarios[0]
 const initialCode = scenario.code
@@ -13,6 +14,7 @@ const terminatedBy = ref<string | null>(null)
 const runId = ref(0)
 const violations = ref<string[]>([])
 const errorText = ref<string | null>(null)
+const cost = ref<CostSnapshot | null>(null)
 const runner = createRunner(5000)
 
 const statusText = computed(() => {
@@ -21,18 +23,20 @@ const statusText = computed(() => {
   return status.value
 })
 
-async function run() {
+async function run(tone: 'ok' | 'fail' = 'ok') {
   status.value = 'running'
   events.value = []
   violations.value = []
   errorText.value = null
   terminatedBy.value = null
-  const trace = await runner.run(code.value, scenario.id)
+  cost.value = null
+  const trace = await runner.run(code.value, scenario.id, tone)
   runId.value = trace.runId
   events.value = trace.events
   terminatedBy.value = trace.terminatedBy
   status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
   violations.value = validate(trace, trace.declared)
+  cost.value = costRatio(trace.events)
   // 用户的语法/运行时错误也要看得见：错误文案来自 runtime 写的 note 事件
   const note = trace.events.find((e) => e.type === 'note' && String(e.text).startsWith('error:'))
   errorText.value =
@@ -49,6 +53,7 @@ function reset() {
   violations.value = []
   errorText.value = null
   terminatedBy.value = null
+  cost.value = null
   status.value = 'idle'
 }
 
@@ -66,7 +71,8 @@ onBeforeUnmount(() => runner.dispose())
       <div>
         <textarea data-testid="code-editor" v-model="code" spellcheck="false" />
         <div class="bar">
-          <button data-testid="run" @click="run" :disabled="status === 'running'">运行</button>
+          <button data-testid="run" @click="run('ok')" :disabled="status === 'running'">运行</button>
+          <button data-testid="run-fail" @click="run('fail')" :disabled="status === 'running'">跑失效态</button>
           <button data-testid="reset" @click="reset">重置</button>
         </div>
       </div>
@@ -77,6 +83,9 @@ onBeforeUnmount(() => runner.dispose())
             <span>{{ Object.entries(e).filter(([k]) => k !== 'type').map(([k, v]) => `${k}=${v}`).join(' ') }}</span>
           </li>
         </ol>
+        <p v-if="cost" data-testid="cost-ratio">
+          字符比 ≈{{ cost.charRatio }}×（相对单次调用；mock 阶段未实测，不是 token 倍数）
+        </p>
         <p v-if="violations.length || errorText" data-testid="error-banner">
           {{ violations.length ? '契约违规：' + violations.join(' / ') : errorText }}
         </p>

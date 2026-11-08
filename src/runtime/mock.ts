@@ -6,9 +6,13 @@ import type { Ev } from './schema'
 export interface Fixture {
   // 该页专属的模型桩：prompt → 输出。缺省才落到全局兜底。
   llm?: (prompt: string) => string
-  // 教学用的显式延迟标注（ms），只进事件流，不真的 sleep —— 保证确定性。
-  latencyMs?: number
+  // 教学用的「模拟延迟」标注（ms）：只进事件流，不真的 sleep —— 保持确定性。
+  // 字段名就叫 simulated，别让页面把它读成实测值。
+  simulatedLatencyMs?: number
 }
+
+// 兜底被用到 = 该页 fixture 没命中。以事件形式暴露，测试断言事件而不是猜文案。
+export const FALLBACK_MARKER = 'fallback:used'
 
 export function mockLlm(prompt: string): string {
   if (prompt.includes('列出')) return '导入\n方法\n结论'
@@ -25,15 +29,20 @@ export function createMockContext(
   emit: (e: Ev) => void,
   fixture: Fixture = {},
 ): Record<string, unknown> {
-  const call = fixture.llm ?? mockLlm
+  const call = fixture.llm
+  const answer = (prompt: string) => {
+    if (call) return call(prompt)
+    emit({ type: 'note', text: FALLBACK_MARKER })
+    return mockLlm(prompt)
+  }
   return {
     emit,
     llm: async (prompt: string) => {
       emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length })
-      const out = call(prompt)
+      const out = answer(prompt)
       // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
       emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
-      if (fixture.latencyMs) emit({ type: 'note', text: `latency=${fixture.latencyMs}ms` })
+      if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
       return out
     },
     tool: async (name: string, args: Record<string, unknown>) => {

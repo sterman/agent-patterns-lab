@@ -2,7 +2,7 @@
 import type { Trace } from './schema'
 
 export interface Runner {
-  run(code: string, fixtureKey?: string): Promise<Trace>
+  run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail'): Promise<Trace>
   dispose(): void
 }
 
@@ -27,7 +27,7 @@ export function createRunner(timeoutMs = 5000): Runner {
   }
 
   return {
-    run(code: string, fixtureKey?: string): Promise<Trace> {
+    run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail'): Promise<Trace> {
       seq += 1
       const runId = seq
       const w = (worker ??= boot())
@@ -47,7 +47,7 @@ export function createRunner(timeoutMs = 5000): Runner {
           worker = null
           resolve(stub(runId, 'error'))
         }
-        w.postMessage({ code, runId, fixtureKey })
+        w.postMessage({ code, runId, fixtureKey, tone })
       })
     },
     dispose() {

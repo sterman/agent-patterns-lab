@@ -44,8 +44,9 @@ export function validate(trace: Trace, declared: Declared = {}): string[] {
   if (!TERMINATORS.includes(last)) fails.push('terminated-by-enum')
   const limit = trace.limit ?? MAX_STEPS
   if (events.length > limit) fails.push('steps-under-max')
-  // 页面不许偷偷把上限调大来换绿
-  if (trace.limit !== undefined && trace.limit !== MAX_STEPS) fails.push(`limit-not-overridden:${trace.limit}`)
+  // 这条测的是 API 契约：execute 拒绝调用方传非默认上限。
+  // 「页面偷偷调大」由 scenario:no-maxsteps-in-source 静态门负责（见 tests/scenario-gates.test.ts）。
+  if (trace.limit !== undefined && trace.limit !== MAX_STEPS) fails.push(`limit-override-rejected:${trace.limit}`)
   for (const e of events) {
     if (e.type === 'handoff' && !agents.includes(e.to as string)) {
       fails.push(`handoff-target-exists:${String(e.to)}`)
