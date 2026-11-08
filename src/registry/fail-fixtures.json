@@ -36,6 +36,26 @@
         }
       }
     },
+    "routing": {
+      "runtime": "hand-written",
+      "tags": {
+        "ambiguous_class_boundary": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "边界模糊的账单请求被判成客服类：分类器没有任何报错，交付一份答非所问的回复，只有结果形状质量门看得见",
+          "evidence": [
+            {
+              "kind": "terminatedBy",
+              "equals": "completed"
+            },
+            {
+              "kind": "guard.block",
+              "rule": "quality-gate:misrouted"
+            }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {
