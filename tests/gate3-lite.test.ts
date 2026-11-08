@@ -1,0 +1,238 @@
+// 门 3 轻量版（用户 2026-11-08 裁定：自用项目不做严格 Playwright E2E，见 docs/acceptance-gates.md §3）。
+//
+// 原 §3 三条断言的去向（交付里要如实写，PM 在 §0.1/§6.0 登记「不适用（自用项目）」）：
+//   1. `e2e:run-fail-button`（点 [data-testid=run-fail] → fail 证据 + 回 ok 态）——**放弃**：
+//      要有真浏览器点按钮，纯 Node 读产物验不了；其「证据正确」部分已由门 2b（事件类型 + 精确字段）覆盖。
+//   2. `e2e:cost-render-matches-events`（逐元素重算 data-ratio）——**放弃**：要读 DOM 并逐元素重算，
+//      同样只有真浏览器能做；「事件里的数字对不对」已由门 2b / 门 6 断言，剩下的是渲染层，本版不验。
+//   3. `e2e:no-framework-chunk-on-handwritten`（手写页网络日志不得出现 worker-framework）——**保留意图，
+//      形态改为静态**：不需要浏览器，读构建产物就能判「手写路径带没带框架 runtime」。本文件即是这一条。
+//
+// 为什么不能照抄「打开手写页看网络日志」：本仓库**不是一页一个 entry**。
+//   · 单 entry SPA（index.html）+ 两个 worker 宿主（runtime/worker.ts / runtime/worker-framework.ts）；
+//   · 16 个场景是 registry 里的 `?raw` 数据，不是构建入口，manifest 里没有「页级 entry」。
+// 所以「手写页的 entry + 静态 import 闭包」在产物上的对应物是三层，全部纯 Node 可验：
+//   ① 分页层（分母来自 registry）：每个手写页的**源码**不得 import 框架 runtime；框架页必须 import。
+//      这是页级判据，也是卡里变异实测的红点（往里加一行 import 就红）。
+//   ② manifest 层：单 entry；entry 的 imports/dynamicImports **递归**闭包里不得出现 worker-framework chunk；
+//      框架 chunk 只能以 new Worker(new URL(...)) 的 assets（URL 引用）挂上来。
+//   ③ 字节层：手写执行路径（entry chunk + 手写宿主 chunk）里不得有框架 runtime 的字节；
+//      框架宿主 chunk 里必须有（两侧 fail-closed，bundler 换标记后门要红，不许静默变绿）。
+//      这一层抓的是 `bd581a7` 那类回归：把 langgraph 内联进所有宿主（47 → 320 KB gz，两个体积门全绿）。
+//
+// 门 7 §7 的 `bundle:handwritten-pages-exclude-framework` 由本文件的 ①②③ 兑现，不再依赖 E2E。
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { scenarios } from '../src/registry'
+
+const REPO = resolve(import.meta.dirname, '..')
+const DIST = join(REPO, 'dist')
+const MANIFEST_PATH = join(DIST, '.vite/manifest.json')
+const VITE_BIN = join(REPO, 'node_modules/vite/bin/vite.js')
+
+// 框架 runtime 的**字节**标记：langgraph 自己产出的字符串 `expected PregelNode`。
+// 选它的理由：① 压缩不会改名或删掉字符串字面量；② 本仓库自己的页面源码/文档里不出现
+// （下面有一条断言守这个前提，前提被破坏时门要红，而不是悄悄放过）。
+const FRAMEWORK_MARKER = 'PregelNode'
+
+// 产物命名：vite 按源文件名出 chunk，`worker-framework-<hash>.js` 与 `worker-<hash>.js` 不混淆。
+const FRAMEWORK_CHUNK = /^assets\/worker-framework-[\w-]+\.js$/
+const HAND_CHUNK = /^assets\/worker-[\w-]+\.js$/
+
+interface ManifestChunk {
+  file: string
+  name?: string
+  src?: string
+  isEntry?: boolean
+  isDynamicEntry?: boolean
+  imports?: string[]
+  dynamicImports?: string[]
+  assets?: string[]
+  css?: string[]
+}
+type Manifest = Record<string, ManifestChunk>
+
+// 子进程里必须去掉 VITEST*，否则它把自己当成某个 worker 而不是独立 CLI（同 tests/test-baseline.test.ts）。
+function childEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const k of Object.keys(env)) if (k.startsWith('VITEST')) delete env[k]
+  return env
+}
+
+// manifest 的 imports/dynamicImports 递归闭包。**只走一层不算数**（合成 manifest 用例守这条）。
+function closure(m: Manifest, entryKey: string): { keys: string[]; files: string[] } {
+  const keys: string[] = []
+  const seen = new Set<string>()
+  const stack = [entryKey]
+  while (stack.length > 0) {
+    const key = stack.pop() as string
+    if (seen.has(key)) continue
+    seen.add(key)
+    keys.push(key)
+    const chunk = m[key]
+    if (!chunk) continue
+    for (const next of [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])]) stack.push(next)
+  }
+  return { keys, files: keys.map((k) => m[k]?.file).filter((f): f is string => Boolean(f)) }
+}
+
+// 磁盘上的场景目录（每个目录自带 scenario.ts）。只用来和 registry 交叉核对，**不当分母**。
+function pageDirs(): string[] {
+  const out: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name)
+      if (entry.isDirectory()) walk(p)
+      else if (entry.name === 'scenario.ts') out.push(dir)
+    }
+  }
+  walk(join(REPO, 'src/scenarios'))
+  return out.sort()
+}
+
+let manifest: Manifest
+let buildLog = ''
+
+beforeAll(() => {
+  // 用**不带任何 CLI flag** 的真构建：manifest 必须来自 vite.config.ts 的 build.manifest。
+  buildLog = execFileSync(process.execPath, [VITE_BIN, 'build'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: childEnv(),
+    timeout: 300_000,
+  })
+  manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as Manifest
+}, 300_000)
+
+describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自扫描器', () => {
+  it('page-count —— 16 页 = 13 手写 + 3 框架，id 唯一，每页磁盘上有 scenario.ts/doc.md/fixtures.ts', () => {
+    expect(scenarios.length).toBe(16)
+    expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length)
+    expect(scenarios.filter((s) => s.runtime === 'hand-written').length).toBe(13)
+    expect(scenarios.filter((s) => s.runtime === 'framework').length).toBe(3)
+
+    const dirs = pageDirs()
+    for (const s of scenarios) {
+      const dir = dirs.find((d) => d.endsWith(`/${s.id}`))
+      expect(dir, `registry 页 ${s.id} 在 src/scenarios 下找不到目录`).toBeTruthy()
+      for (const f of ['scenario.ts', 'doc.md', 'fixtures.ts']) {
+        expect(existsSync(join(dir as string, f)), `${s.id} 缺 ${f}`).toBe(true)
+      }
+    }
+    // 扫描只做交叉核对：磁盘上的场景目录数必须等于 registry 页数（多一个 = 有页没进 registry）
+    expect(dirs.length, `磁盘上有 ${dirs.length} 个场景目录：\n${dirs.join('\n')}`).toBe(scenarios.length)
+  })
+
+  it('handwritten:no-framework-import —— 每个手写页的源码都不得 import 框架 runtime', () => {
+    const handWritten = scenarios.filter((s) => s.runtime === 'hand-written')
+    expect(handWritten.length).toBe(13) // 分母来自 registry
+    const FORBIDDEN = /@langchain\/langgraph|runtime\/framework|worker-framework/
+    for (const s of handWritten) {
+      const hit = s.code.match(FORBIDDEN)
+      expect(hit?.[0], `手写页 ${s.id} 的源码 import 了框架 runtime（命中 «${hit?.[0]}»）`).toBeUndefined()
+    }
+  })
+
+  it('framework:must-import —— 每个框架页的源码都必须 import @langchain/langgraph（否则是假框架页）', () => {
+    const frameworkPages = scenarios.filter((s) => s.runtime === 'framework')
+    expect(frameworkPages.length).toBe(3) // 分母来自 registry
+    for (const s of frameworkPages) {
+      expect(s.code, `框架页 ${s.id} 没 import @langchain/langgraph`).toMatch(/@langchain\/langgraph/)
+    }
+  })
+
+  it('marker-premise —— 页面源码/文档里不出现框架字节标记（否则 ③ 字节层会假红）', () => {
+    for (const s of scenarios) {
+      expect(s.code.includes(FRAMEWORK_MARKER), `${s.id} 的 scenario.ts 文本含 ${FRAMEWORK_MARKER}`).toBe(false)
+      expect(s.doc.includes(FRAMEWORK_MARKER), `${s.id} 的 doc.md 文本含 ${FRAMEWORK_MARKER}`).toBe(false)
+    }
+  })
+})
+
+describe('门 3 轻量版 · ② manifest 层：构建产物里的 import 图', () => {
+  it('build:manifest —— 无 CLI flag 的构建默认产出 dist/.vite/manifest.json（配置真生效）', () => {
+    expect(
+      existsSync(MANIFEST_PATH),
+      `构建没有产出 ${MANIFEST_PATH}\n构建输出尾部：\n${buildLog.slice(-1500)}`,
+    ).toBe(true)
+    expect(existsSync(join(DIST, '.vite/manifest.json'))).toBe(true)
+  })
+
+  it('single-entry —— 只有一个 isEntry（index.html），与「单 entry SPA + 两个 worker 宿主」架构一致', () => {
+    const entries = Object.entries(manifest).filter(([, c]) => c.isEntry)
+    expect(entries.map(([k]) => k)).toEqual(['index.html'])
+  })
+
+  it('entry-closure:no-framework —— entry 的 imports/dynamicImports 递归闭包里没有 worker-framework chunk', () => {
+    const { keys, files } = closure(manifest, 'index.html')
+    const hit = [...keys, ...files].filter((x) => /worker-framework/.test(x))
+    expect(hit, `entry 的静态 import 闭包 [${keys.join(' → ')}] 里出现了框架 chunk：${hit.join(', ')}`).toEqual([])
+  })
+
+  it('framework-chunk:url-only —— 框架 chunk 只以 assets（new Worker(new URL)）挂载，不进静态 import 图', () => {
+    const entry = manifest['index.html'] as ManifestChunk
+    const assets = entry.assets ?? []
+    const frameworkChunks = assets.filter((f) => FRAMEWORK_CHUNK.test(f))
+    const handChunks = assets.filter((f) => HAND_CHUNK.test(f) && !FRAMEWORK_CHUNK.test(f))
+
+    // 两个宿主 chunk 各恰好一个：手写宿主 + 框架宿主
+    expect(frameworkChunks.length, `assets 里的框架 chunk：${frameworkChunks.join(', ') || '（无）'}`).toBe(1)
+    expect(handChunks.length, `assets 里的手写宿主 chunk：${handChunks.join(', ') || '（无）'}`).toBe(1)
+
+    for (const f of [...frameworkChunks, ...handChunks]) {
+      expect(existsSync(join(DIST, f)), `manifest 声明了 ${f}，磁盘上没有`).toBe(true)
+    }
+    // 框架 chunk 不得出现在任何静态 import / dynamicImport 边上
+    const edges = [...(entry.imports ?? []), ...(entry.dynamicImports ?? [])]
+    expect(edges.filter((e) => /worker-framework/.test(e))).toEqual([])
+  })
+})
+
+describe('门 3 轻量版 · ③ 字节层：手写执行路径不含框架 runtime（两侧 fail-closed）', () => {
+  it('handwritten-path:no-framework-bytes —— entry chunk 与手写宿主都不含框架 runtime，框架宿主必须含', () => {
+    const entry = manifest['index.html'] as ManifestChunk
+    const assets = entry.assets ?? []
+    const frameworkChunk = assets.find((f) => FRAMEWORK_CHUNK.test(f))
+    const handChunk = assets.find((f) => HAND_CHUNK.test(f) && !FRAMEWORK_CHUNK.test(f))
+    expect(frameworkChunk, 'assets 里没有框架宿主 chunk').toBeTruthy()
+    expect(handChunk, 'assets 里没有手写宿主 chunk').toBeTruthy()
+
+    const read = (f: string) => readFileSync(join(DIST, f), 'utf8')
+    const frameworkBytes = read(frameworkChunk as string)
+    const handBytes = read(handChunk as string)
+    const entryBytes = read(entry.file)
+
+    // 正面：框架宿主里必须真有框架 runtime —— 标记失效时这一条先红，门不会静默变绿
+    expect(
+      frameworkBytes.includes(FRAMEWORK_MARKER),
+      `框架宿主 ${frameworkChunk} 里读不到 ${FRAMEWORK_MARKER}，字节标记需要更新`,
+    ).toBe(true)
+
+    // 反面：手写宿主（sandbox）与 entry chunk 都不得含框架 runtime
+    expect(
+      handBytes.includes(FRAMEWORK_MARKER),
+      `手写宿主 ${handChunk} 里出现框架 runtime 字节（${FRAMEWORK_MARKER}）—— langgraph 被内联进手写宿主了`,
+    ).toBe(false)
+    expect(
+      entryBytes.includes(FRAMEWORK_MARKER),
+      `entry chunk ${entry.file} 里出现框架 runtime 字节（${FRAMEWORK_MARKER}）`,
+    ).toBe(false)
+  })
+
+  it('closure-walk:recursive —— 合成 manifest 里第 3 层的 worker-framework 必须被找到（只一层不算数）', () => {
+    const fake: Manifest = {
+      'index.html': { file: 'assets/index.js', isEntry: true, imports: ['_shared'], assets: [] },
+      _shared: { file: 'assets/shared.js', imports: ['_deep'] },
+      _deep: { file: 'assets/deep.js', dynamicImports: ['worker-framework.ts'] },
+      'worker-framework.ts': { file: 'assets/worker-framework-abc123.js' },
+    }
+    // 只走一层（entry.imports 的直接 import）看不到它 —— 这正是「只一层不算数」的实证
+    const oneLevel = (fake['index.html'].imports ?? []).flatMap((k) => fake[k]?.imports ?? [])
+    expect(oneLevel).not.toContain('worker-framework.ts')
+
+    const { files } = closure(fake, 'index.html')
+    expect(files).toContain('assets/worker-framework-abc123.js')
+  })
+})
