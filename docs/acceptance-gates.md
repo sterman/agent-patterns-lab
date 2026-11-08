@@ -26,9 +26,9 @@
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
-| 门 6 文档 | **0**（校验脚本仍未建） |
+| 门 6 文档 | 已落地（`260f62e`）：2 页 / 词表 15 条 / `file:line:field` / 四类红用例；**待改**：入口 `--now $(date -I)` 未按 §6.0 换成脚本内 `--now-today`（Windows 会硬失败） |
 | 门 7 范围 | **0** |
-| 测试基线 | `pnpm test` 25/25，3 文件，654 ms；首屏 31.4 / worker 47.25 / 框架 chunk **311.4** KB gz |
+| 测试基线 | `pnpm test` 46/46，4 文件，607 ms；`pnpm gate:docs` 绿（2 页，now=2026-11-08）；`pnpm build` 1.18 s；首屏 **32.03** KB gz（本轮实测）/ worker 47.25 / 框架 chunk 311.4 gz（沿用上轮基线，本轮未重测） |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -173,11 +173,22 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | 单文件 | 支持 `--file <doc.md>` | 路径触发档要求只校验改动页 |
 | 报错格式 | `file:line:field` | 可定位 |
 | 词表 | 从本 catalog §3 **解析**，禁止硬编码副本 | 硬编码等于把词表漂移从文档搬进代码 |
-| 时钟 | `--now <ISO>` 注入，禁读真实时钟 | `verified ≤90 天` 若读真实时钟，门 6 自己不确定，与门 5 的注入原则冲突 |
+| 时钟 | `--now <ISO>` 注入，且**禁止 shell 拼接**（`$(date -I)` 在 Windows 直接失败）；入口改用脚本内 `--now-today`，由脚本解析当天日期并**固定打印** `now=YYYY-MM-DD` | `verified ≤90 天` 若读真实时钟，门 6 自己不确定，与门 5 的注入原则冲突；跨平台由脚本承担，不由 `package.json` 的 shell 方言承担 |
+| 缺省语义 | 不传 `--now` 也不传 `--now-today` → **跳过**过期检查并打 notice，脚本永不隐式读时钟 | 同一份 doc 在任意日期结论一致，`verified: null` 不产生假红 |
 
 **反向门**：catalog §3 与脚本解析结果不一致时也必须红（一条测试即可），否则"词表真源"随时会分家。
+**反向门第二层**（TM 加，PM 认）：catalog **§1/§2 表格里的标签必须 ⊆ §3 词表**。这两处曾各自漂移一次（§2 写 `unclear_agent_boundary`、页上写 `no-termination-condition`），现在由机器守；`verifyCatalog` 不依赖被校验的 `doc.md` 是否存在。
 
 **用例下限**：字段缺失 × 值非法 × 词表外标签 × 过期 `verified` 四类都必须各有一条红用例；只测"值非法"不算实现。
+
+**已生效的收紧项**（确定性检查，PM 认，实现与本节同步）：
+
+| 规则 | 判据 |
+|---|---|
+| `measured:false` 时 `range[0] == range[1]` | 红（单值等于宣称实测） |
+| `unit: token-ratio` | 必须 `measured: true`（mock 阶段只准 `char-ratio`） |
+| 未知 front-matter 字段 | 红（新增字段先改本节） |
+| `license: unknown` | 必须配 `license_source: none-found`，且打 ⚠️ notice |
 
 ### 6.1 成本：三个数分开命名（v5，采纳 AIM §7.6/§7.7）
 
@@ -197,6 +208,11 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 4. **取整陷阱**：`charRatio` 保留一位小数，故"相等"类不变式必须比 `promptChars`/`outputChars` 的**原始和**，不比取整后的比值（2.24 vs 2.26 → 2.2 vs 2.3 会假红）。
 5. **成本 ≠ 工作量**：`workRatio` 存在的唯一理由就是这条——supervisor 的 fail 态是 18 次分派 / 1 次模型调用，界面若只显示一个成本数，读者会以为"模型被调了 18 次"。
 6. **可追性**：页面上每个数字必须能追到是哪个 ratio（§3 的 `data-ratio` 契约），否则三种缺口混进一个数字，门照样绿。
+7. **`source` 取值枚举（PM 定，闭集）**：`catalog-v1` / `<URL>` / `author-estimate` / `mock-fixtures`。
+   `mock-fixtures` = 数字来自本页 fixture 在 mock 下的**实跑**（确定性、可复现），不是作者估计；
+   它必须与 `measured: false` + 区间同时出现（mock 数字不许冒充实测），且页面措辞不得出现"实测"。
+   依据：两页现有 `cost.source` 已是 `mock-fixtures`（prompt-chaining 3.4/5.9、supervisor ok 2.2 / fail 1.0），
+   枚举不收它，就等于门上放行了一条规格里没有的值。
 
 ```
 cost:
@@ -231,6 +247,19 @@ cost:
 | `sandbox:resource-cap` | 8 GB 分配 / 死循环 | 被 kill，`terminatedBy` 确定 |
 | `sandbox:run-isolated` | 第一轮写，第二轮读 | 读不到 |
 
+### 7.2 类型门（预登记，未生效）
+
+`tsc -p tsconfig.json --noEmit` 当前 **8 个既有错误**（实测，退出码 1）：
+`src/main.ts` ×1、`src/runtime/core.ts` ×1、`src/scenarios/orchestration/supervisor/scenario.ts` ×4、`tests/spine.test.ts` ×2。
+门 6 那一切片**不碰**这些文件（TM 只加了 `@types/node` + `scripts/verify-docs.d.mts`，零新增错误），所以不把 typecheck 塞进门 3，也不顺手扩到既有债务上。
+
+预登记形态（基线清零后才生效）：`pnpm typecheck` 独立入口 + 一张**错误数不增加**的基线门；清零前任何"接入即红"的门都只是把红当常态。
+
+| 断言 | 触发 | 期望 |
+|---|---|---|
+| `type:no-new-errors` | 改任一 `.ts` | 错误数 ≤ 基线（当前 8，清零后 0） |
+| `type:gate-scripts-clean` | 改 `scripts/**` | 该路径错误数必须为 0（不等基线） |
+
 ## 8. 授权边界（/yolo）
 
 自主执行：切片推进、测试补齐、依赖白名单内加包、路由与页面骨架、文档源采集、`docs/` 设计文档、
@@ -244,3 +273,4 @@ cost:
 | v1–v3 | 见历史提交 | — |
 | v4 | 门 4/5 改宿主契约；§7.1 预登记五条隔离门；`limit` 拆两条；门 2b 加 `fail_kind`；成本改元组 | QA 宿主耦合批评、TM 实现、AIM §7/§8 |
 | v5 | 新增 `schema:budget-exhaustion-typed`（预算耗尽必须类型化，不改 enum）；门 2b 禁子串匹配；门 3 增 `no-framework-chunk-on-handwritten` 与 `data-ratio` 契约；成本拆 `step/premium/work` 三数 + `task_id` 可比性 + 取整规则；体积门补 `framework-chunk ≤380`；白名单加 `@langchain/langgraph` | TM `bd581a7`（3′ 落地、双 worker 入口）、AIM 的分母/空转/取整实测、PM 复核 `core.ts:59` 把预算耗尽混进 `error` |
+| v5.1 | 门 6 落地（`260f62e`）：§6.0 入口契约 + 反向门第二层（§1/§2 ⊆ §3）+ 四类红用例下限 + 四项收紧；§6.1 第 7 条 `source` 闭集加 `mock-fixtures`；§7.2 类型门预登记（基线 8 错，未生效）；`--now` 禁 shell 拼接，改脚本内 `--now-today` | TM 门 6 交付与 21 条用例；PM 实测 `tsc --noEmit` = 8 错 / 退出码 1，四文件均非门 6 范围 |
