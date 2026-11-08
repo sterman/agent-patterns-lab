@@ -189,6 +189,81 @@ describe('门 6：反向门（词表真源不许分家）', () => {
   })
 })
 
+describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
+  const REAL_MAP = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8'))
+  const mapWith = (name: string, mutate: (m: any) => void) => {
+    const m = structuredClone(REAL_MAP)
+    mutate(m)
+    return writeTmp(name, JSON.stringify(m, null, 2))
+  }
+  const runMap = (map: string) => cli('--now', '2026-11-08', '--fail-map', map)
+
+  it('真表：两页两标签都实跑过，退出码 0', () => {
+    const r = cli('--now', '2026-11-08')
+    expect(r.status, r.stdout).toBe(0)
+    expect(r.stdout).toContain('fail fixture 2 页 / 2 标签实跑')
+  })
+
+  it('① 标签在表里没有条目 → 红，指到 doc.md 的 fails_when 行', () => {
+    const map = mapWith('u2-tag-missing.json', (m) => {
+      m.pages['prompt-chaining'].tags = { some_other_tag: m.pages['prompt-chaining'].tags.no_checkpoint_between_steps }
+    })
+    const r = runMap(map)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.tag-missing]')
+    expect(r.stdout).toMatch(/prompt-chaining\/doc\.md:4:fails_when ✗ 标签 no_checkpoint_between_steps/)
+  })
+
+  it('② fixture 在、但事件流里没有对应证据 → 红，并报出实际事件', () => {
+    const map = mapWith('u2-no-evidence.json', (m) => {
+      m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.evidence[0].rule = 'no-such-rule'
+    })
+    const r = runMap(map)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.no-evidence]')
+    expect(r.stdout).toContain('guard.block{rule=no-such-rule}')
+    expect(r.stdout).toContain('实际 terminatedBy=error')
+  })
+
+  it('③ 页声明了标签、但表里没有这一页 → 红（registry 里没有该页）', () => {
+    const map = mapWith('u2-page-missing.json', (m) => {
+      delete m.pages.supervisor
+    })
+    const r = runMap(map)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.page-missing]')
+    expect(r.stdout).toMatch(/supervisor\/doc\.md:1:pageId ✗ 页 supervisor/)
+  })
+
+  it('④ 用 expect 当证据（kind: expect）→ 红：证据只认事件', () => {
+    const map = mapWith('u2-expect-kind.json', (m) => {
+      m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.evidence = [{ kind: 'expect' }]
+    })
+    const r = runMap(map)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.evidence-kind]')
+  })
+
+  it('⑤ 用 ok 档 fixtures 冒充 fail → 红（ok 跑通证明不了会坏）', () => {
+    const map = mapWith('u2-tone.json', (m) => {
+      m.pages['prompt-chaining'].tags.no_checkpoint_between_steps.fixture = 'ok'
+    })
+    expect(runMap(map).stdout).toContain('[fixture.tone]')
+  })
+
+  it('⑥ 表里有仓里不存在的页 → 红（孤儿页）', () => {
+    const map = mapWith('u2-orphan.json', (m) => {
+      m.pages.ghost = { runtime: 'hand-written', tags: { no_schema_retry: { fixture: 'fail', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] } } }
+    })
+    expect(runMap(map).stdout).toContain('[fixture.page-orphan]')
+  })
+
+  it('⑦ 映射表不是合法 JSON → 用法错误码 2，不静默当绿', () => {
+    const bad = writeTmp('u2-bad.json', '{ not json')
+    expect(cli('--now', '2026-11-08', '--fail-map', bad).status).toBe(2)
+  })
+})
+
 describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
   it('真仓库两页必须绿，且退出码 0', () => {
     const r = cli('--now', '2026-11-08')
@@ -218,7 +293,8 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('门 6：2 页')
     expect(r.stdout).toContain('b2-doc.md')
-    expect(r.stdout).not.toContain('g2-doc.md:')
+    // 绿页可以在 notice 里出现（仓外文件不参与 fixture 档），但不许出现任何违规行
+    expect(r.stdout.split('\n').filter((l) => l.includes('✗')).join('\n')).not.toContain('g2-doc.md')
   })
 
   it('报错格式 file:line:field —— 每一行违规都能被解析', () => {

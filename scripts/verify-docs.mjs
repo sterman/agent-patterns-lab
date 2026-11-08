@@ -1,11 +1,17 @@
 #!/usr/bin/env node
-// 门 6（离线档）：doc.md front-matter 校验。契约见 docs/acceptance-gates.md §6 / §6.0。
+// 门 6（离线档）：两件事都在这一个入口里。
+//   A. doc.md front-matter 校验（字段 / 词表 / cost / 时钟）
+//   B. fail fixture 档：catalog §3 硬约束 —— 每个标签在该页有可触发的 fail fixture，
+//      且**真的把它跑起来**，在事件流里找证据（terminatedBy≠completed / guard.block / 该页 note）。
+//      B 会执行页面的真实代码（scripts/lib/ts-runtime.mjs 加载真 core），不复制执行核心。
+// 契约见 docs/acceptance-gates.md §6 / §6.0；映射表在 src/registry/fail-fixtures.json。
 //
 // 用法：
 //   node scripts/verify-docs.mjs                       # 扫 src/scenarios/**/doc.md
 //   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档）
 //   node scripts/verify-docs.mjs --now 2026-11-08      # 注入时钟，用于 verified ≤90 天判定
 //   node scripts/verify-docs.mjs --now-today           # 脚本自己解析本地当天日期，并把它打进输出
+//   node scripts/verify-docs.mjs --fail-map <json>     # 换映射表（只给测试注入坏表用，默认读真表）
 //
 // 时钟口径：脚本从不隐式读真实时钟。
 //   --now <ISO>  完全由调用方注入，可复现。
@@ -14,15 +20,22 @@
 //   两者都不给   跳过过期检查并打印 notice —— 结果不随墙上时钟漂移。
 //   两个同时给   用法错误（谁说了算不明确就不猜）。
 //
+// 页 id = 场景目录名（src/scenarios/<section>/<pageId>/doc.md）。仓外文件（测试临时 doc）只跑 front-matter，
+// 不参与 fail fixture 档，并在输出里打 notice —— 跳过要说出来，不静默放行。
+//
 // 词表口径：fails_when 的受控词表从 docs/pattern-catalog.md §3 解析，不在本文件留副本。
 // 反向门：catalog §1/§2 表格里出现的标签若不在 §3 词表里，本脚本也红 —— 文档两处真源分家同样是漂移。
 //
 // 退出码：0 = 全绿；1 = 有违规；2 = 用法错误（参数缺失/文件读不到）。
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, resolve, relative } from 'node:path'
+import { basename, dirname, join, resolve, relative } from 'node:path'
+import { verifyFailFixtures } from './lib/fail-fixtures.mjs'
+import { createTsLoader, loadRuntime } from './lib/ts-runtime.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
 const CATALOG = join(REPO_ROOT, 'docs/pattern-catalog.md')
+const FAIL_MAP = join(REPO_ROOT, 'src/registry/fail-fixtures.json')
+const SCENARIOS_ROOT = join(REPO_ROOT, 'src/scenarios')
 const FAIL_KINDS = ['mechanism', 'model-flake', 'silent']
 const TOP_KEYS = [
   'title',
@@ -433,7 +446,7 @@ const display = (file) => {
 }
 
 const parseArgs = (argv) => {
-  const opts = { files: [], now: null, nowToday: false }
+  const opts = { files: [], now: null, nowToday: false, failMap: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--file') {
@@ -446,6 +459,10 @@ const parseArgs = (argv) => {
       opts.now = v
     } else if (a === '--now-today') {
       opts.nowToday = true
+    } else if (a === '--fail-map') {
+      const v = argv[++i]
+      if (!v) throw new Error('--fail-map 需要一个 JSON 路径')
+      opts.failMap = resolve(REPO_ROOT, v)
     } else if (a === '--help' || a === '-h') opts.help = true
     else throw new Error(`未知参数：${a}`)
   }
@@ -459,9 +476,26 @@ export function localToday(clock = new Date()) {
   return `${clock.getFullYear()}-${p(clock.getMonth() + 1)}-${p(clock.getDate())}`
 }
 
-const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD> | --now-today]`
+const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD> | --now-today] [--fail-map <json>]`
 
-export function main(argv = process.argv.slice(2), { log = console.log, error = console.error } = {}) {
+/**
+ * 跑一页的某个 fixture 档，返回真实事件流。
+ * code 从 scenario.ts 读盘 —— 与 registry.ts 里的 `?raw` 是同一份文本；
+ * fixtures 走 TS 加载器，跑的是页面自己的 fixture 函数，不是复制品。
+ */
+export async function runPageFixture({ scenarioDir, tone, runtime }) {
+  const loader = createTsLoader()
+  const rt = loadRuntime(loader, REPO_ROOT)
+  const fixtures = loader(join(scenarioDir, 'fixtures.ts'))
+  const fixture = fixtures[tone]
+  if (!fixture) throw new Error(`fixtures.ts 里没有导出 ${JSON.stringify(tone)} —— 页面上不存在这一档 fixture`)
+  const code = readFileSync(join(scenarioDir, 'scenario.ts'), 'utf8')
+  const modules = runtime === 'framework' ? { '@langchain/langgraph': await import('@langchain/langgraph') } : {}
+  const create = runtime === 'framework' ? rt.createFrameworkContext : rt.createMockContext
+  return rt.execute({ code, createContext: (emit) => create(emit, fixture), modules })
+}
+
+export async function main(argv = process.argv.slice(2), { log = console.log, error = console.error } = {}) {
   let opts
   try {
     opts = parseArgs(argv)
@@ -493,7 +527,7 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
   let files = opts.files
   if (files.length === 0) {
     try {
-      files = findDocs(join(REPO_ROOT, 'src/scenarios'))
+      files = findDocs(SCENARIOS_ROOT)
     } catch {
       files = []
     }
@@ -504,6 +538,7 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
 
   const notices = []
   const tags = parseTableTags(catalogText)
+  const pages = []
   for (const file of files) {
     let text
     try {
@@ -515,18 +550,60 @@ export function main(argv = process.argv.slice(2), { log = console.log, error = 
     const r = verifyDoc({ text, file: display(file), vocab, catalogTags: tags, now: opts.now })
     violations.push(...r.violations)
     notices.push(...r.notices)
+
+    // 收集这一页的标签（连行号），供 fail fixture 档比对。
+    // 页 id = 场景目录名；仓外文件（测试临时 doc）不是页，明说跳过，不静默放行。
+    const dirAbs = dirname(file)
+    const insideScenarios = !relative(SCENARIOS_ROOT, dirAbs).startsWith('..')
+    if (!insideScenarios) {
+      notices.push({ file: display(file), field: 'fixture', message: '仓外文件不参与 fail fixture 校验（它不是 src/scenarios 下的页）' })
+      continue
+    }
+    const { data, lines } = parseFrontMatter(text)
+    const pageTags = Array.isArray(data?.fails_when)
+      ? data.fails_when.filter((t) => typeof t === 'string' && t.trim() !== '').map((t) => ({ tag: t, line: lines.fails_when ?? 1 }))
+      : []
+    pages.push({ pageId: basename(dirAbs), file: display(file), tags: pageTags, scenarioDir: dirAbs })
   }
+
+  // ── fail fixture 档（catalog §3 硬约束）：表形状 → 覆盖 → 真的跑一遍看事件 ──
+  const mapPath = opts.failMap ? display(opts.failMap) : display(FAIL_MAP)
+  let map
+  try {
+    map = JSON.parse(readFileSync(opts.failMap ?? FAIL_MAP, 'utf8'))
+  } catch (e) {
+    error(`${mapPath}:1 读不到或不是合法 JSON：${e.message}`)
+    return 2
+  }
+  const byPage = new Map(pages.map((p) => [p.pageId, p]))
+  // 孤儿页/重名按全量判：--file 只给一页时，别的页不是孤儿，只是这次没检。
+  let repoPages = pages
+  try {
+    repoPages = findDocs(SCENARIOS_ROOT).map((f) => ({ pageId: basename(dirname(f)), file: display(f) }))
+  } catch {
+    /* 扫不到就退化成只按本次页判 */
+  }
+  const fx = await verifyFailFixtures({
+    map,
+    pages,
+    repoPages,
+    mapPath,
+    runPage: (pageId, tone, runtime) => runPageFixture({ scenarioDir: byPage.get(pageId).scenarioDir, tone, runtime }),
+  })
+  violations.push(...fx.violations)
+  notices.push(...fx.notices)
+  const ranTags = Object.keys(fx.traces).reduce((n, id) => n + Object.keys(map.pages?.[id]?.tags ?? {}).length, 0)
 
   for (const n of notices) log(`note ${n.file}:${n.field} ${n.message}`)
   for (const v of violations) log(`${v.file}:${v.line}:${v.field} ✗ ${v.message} [${v.code}]`)
   log(
-    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，now=${opts.now ?? '未注入(跳过过期检查)'} → ${
-      violations.length === 0 ? '绿' : `${violations.length} 处违规`
-    }`,
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fail fixture ${Object.keys(fx.traces).length} 页 / ${ranTags} 标签实跑，now=${
+      opts.now ?? '未注入(跳过过期检查)'
+    } → ${violations.length === 0 ? '绿' : `${violations.length} 处违规`}`,
   )
   return violations.length === 0 ? 0 : 1
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
-  process.exit(main())
+  process.exitCode = await main()
 }

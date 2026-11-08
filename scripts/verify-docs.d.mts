@@ -49,6 +49,16 @@ export function verifyCatalog(catalogText: string): { violations: Violation[]; v
 
 export function localToday(clock?: Date): string
 
+type TerminatedBy = 'completed' | 'timeout' | 'error' | 'aborted'
+
+export function runPageFixture(input: { scenarioDir: string; tone: string; runtime: string }): Promise<{
+  runId: number
+  limit?: number
+  events: { type: string; [k: string]: unknown }[]
+  terminatedBy: TerminatedBy
+  declared?: { agents?: string[]; tools?: string[] }
+}>
+
 export function main(
   argv?: string[],
   io?: { log?: (message: string) => void; error?: (message: string) => void },
