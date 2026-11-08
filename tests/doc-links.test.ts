@@ -99,16 +99,88 @@ describe('门 6 · 分母护栏取 registry，不取扫描器', () => {
     expect(missing[0].message).toContain('b')
   })
 
-  it('扫描结果里多出来的页只打 notice，不进 registry 分母（副本/未接线页不许造成假红）', () => {
+  // 这条断言在 G4 前是「多出来的页只打 notice、不进分母」——那是**单边**闭合：
+  // registry 里少一页会被上面那条抓（found ⊉ registry），但盘上多出一个目录却只换来一行 note，
+  // 于是「页在盘上、没注册、也就没人在验」这件事在门里是绿的。
+  // 现在把 extra 升级为 violation（page.unregistered）：**不是放宽，是加严** ——
+  // 原本断言「violations 为空」的这条，改成断言「violations 里必须出现这条红」，
+  // registry 一侧的 links.page-missing 原样保留，两个方向同时闭合。
+  it('扫描结果里多出来的页 → 红（page.unregistered 指名该页），汇总行显式写出 scanned/未注册数', () => {
     const dir = tmpDir()
     const docs = [
       { abs: join(dir, 'a/doc.md'), file: 'a/doc.md', text: 'x\n' },
       { abs: join(dir, 'copy-demo/doc.md'), file: 'copy-demo/doc.md', text: 'x\n' },
     ]
     const r = checkDocLinks({ docs, registryIds: ['a'], fullScan: true })
+    const unregistered = r.violations.filter((v) => v.code === 'page.unregistered')
+    expect(unregistered, `violations=${JSON.stringify(r.violations)}`).toHaveLength(1)
+    expect(unregistered[0].message).toContain('copy-demo')
+    expect(unregistered[0].message).toContain('src/registry.ts')
+    expect(unregistered[0].file).toBe('src/scenarios')
+    expect(unregistered[0].field).toBe('registry')
+    // 旧行为（只打 notice）必须消失：同一件事不许既红又黄，否则读日志的人会以为它只是提示。
+    expect(r.notices.some((n) => n.message.includes('copy-demo')), r.notices.map((n) => n.message).join(' | ')).toBe(false)
+    // 分母缩水要在汇总行肉眼可见：docs=1/1 单看是「全绿」，带上 scanned=2 / 未注册 1 才看得出少了谁。
+    expect(r.coverage).toContain('docs=1/1')
+    expect(r.coverage).toContain('未注册')
+    expect(r.coverage).toContain('scanned=2')
+  })
+
+  it('未注册页按 id 字典序报，同一份输入每次同一批行（确定性，可 diff）', () => {
+    const dir = tmpDir()
+    const docs = [
+      { abs: join(dir, 'a/doc.md'), file: 'a/doc.md', text: 'x\n' },
+      { abs: join(dir, 'zz-copy/doc.md'), file: 'zz-copy/doc.md', text: 'x\n' },
+      { abs: join(dir, 'bb-copy/doc.md'), file: 'bb-copy/doc.md', text: 'x\n' },
+    ]
+    const ids = (r: ReturnType<typeof checkDocLinks>) =>
+      r.violations.filter((v) => v.code === 'page.unregistered').map((v) => v.message.match(/页 ([^\s]+) 的 doc\.md/)?.[1])
+    const first = checkDocLinks({ docs, registryIds: ['a'], fullScan: true })
+    const second = checkDocLinks({ docs: [...docs].reverse(), registryIds: ['a'], fullScan: true })
+    expect(ids(first)).toEqual(['bb-copy', 'zz-copy'])
+    // 输入顺序反过来，输出顺序不变 —— 否则两台机器上的日志 diff 会全是噪音。
+    expect(ids(second)).toEqual(['bb-copy', 'zz-copy'])
+    expect(second.coverage).toContain('未注册 2')
+  })
+
+  it('双向闭合的负向对照：覆盖完整且无 extra → violations 为空，coverage 严格等于 docs=2/2（格式回归）', () => {
+    const dir = tmpDir()
+    const docs = [
+      { abs: join(dir, 'a/doc.md'), file: 'a/doc.md', text: 'x\n' },
+      { abs: join(dir, 'b/doc.md'), file: 'b/doc.md', text: 'y\n' },
+    ]
+    const r = checkDocLinks({ docs, registryIds: ['a', 'b'], fullScan: true })
+    // 加严之后「没有 extra」这条路径也不许被顺手改坏：既不许留着 note，也不许后缀乱加。
     expect(r.violations).toEqual([])
-    expect(r.coverage).toBe('docs=1/1')
-    expect(r.notices.some((n) => n.message.includes('copy-demo'))).toBe(true)
+    expect(r.coverage).toBe('docs=2/2')
+  })
+
+  it('同时缺一页 + 多一页 → 两种 code 都在，且各自 message 指名对应的页 id', () => {
+    const dir = tmpDir()
+    const docs = [
+      { abs: join(dir, 'a/doc.md'), file: 'a/doc.md', text: 'x\n' },
+      { abs: join(dir, 'stray/doc.md'), file: 'stray/doc.md', text: 'y\n' },
+    ]
+    // registry 有 a、b；盘上有 a、stray → b 缺失（分母少扫）+ stray 未注册（盘上多出）
+    const r = checkDocLinks({ docs, registryIds: ['a', 'b'], fullScan: true })
+    const missing = r.violations.filter((v) => v.code === 'links.page-missing')
+    const unregistered = r.violations.filter((v) => v.code === 'page.unregistered')
+    expect(missing).toHaveLength(1)
+    expect(unregistered).toHaveLength(1)
+    expect(missing[0].message).toContain('b')
+    expect(missing[0].message).not.toContain('stray')
+    expect(unregistered[0].message).toContain('stray')
+    expect(unregistered[0].message).not.toContain(' b ')
+    expect(r.coverage).toContain('docs=1/2')
+    expect(r.coverage).toContain('scanned=2')
+  })
+
+  it('--file 路径触发档（fullScan:false）行为不变：extra 不判红、coverage 仍是「N 页」形态', () => {
+    const dir = tmpDir()
+    const docs = [{ abs: join(dir, 'not-in-registry/doc.md'), file: 'not-in-registry/doc.md', text: 'x\n' }]
+    const r = checkDocLinks({ docs, registryIds: ['a'], fullScan: false })
+    expect(r.violations.filter((v) => v.code === 'page.unregistered')).toEqual([])
+    expect(r.coverage).toBe('docs=1 页（路径触发·不提 registry 分母）')
   })
 
   it('解析不出分母（registry 页集合为空）→ 红，不许判绿', () => {

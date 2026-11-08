@@ -123,3 +123,78 @@ describe('门 1 · schema:prompt-hash ③ schema 真源：promptHash 是 llm.cal
     expect(calls).toBeGreaterThan(10)
   })
 })
+
+// 门 1 · ④ 调用点钉死（G5）。
+//
+// 病：上面 ①②③ 测的都是**哈希函数**与两条短 prompt（差异在前 10 个字符内）。
+// 把 src/runtime/mock.ts:50 的调用点从 `promptHash(prompt)` 改成 `promptHash(prompt.slice(0, 10))`，
+// 既有用例全绿：短 prompt 不足 10 字符时两者等价，长 prompt 又没人拿「调用点实参」去比。
+// 门于是守的是「函数没错」，不是「函数被正确调用」。
+//
+// 本档把 emit 时收到的 prompt **从 ctx.llm 的实参那一侧**抓下来（helpers.createCapturingContext），
+// 再要求 event.promptHash === promptHash(整条 prompt) —— 调用点做了 slice/trim/拼接都会当场变红。
+describe('门 1 · ④ 调用点钉死：event.promptHash 必须是整条 prompt 的哈希', () => {
+  it('单条调用：调用点收到的 prompt == 原文，event.promptHash == promptHash(整条)', async () => {
+    const { createCapturingContext } = await import('./helpers')
+    const prompt = '列出 3 个要点：把这段教程拆成三步，并给出每步的验收标准'
+    const prompts: string[] = []
+    const code = `export default async function run(ctx){ await ctx.llm(${JSON.stringify(prompt)}) }`
+    const trace = await execute({
+      code,
+      createContext: createCapturingContext((emit) => createMockContext(emit), prompts),
+    })
+
+    const calls = trace.events.filter((e) => e.type === 'llm.call')
+    expect(calls).toHaveLength(1)
+    // 调用点实参：没被截断、没被 trim（这条是「抓得到」的证据，否则下面的对比无从谈起）
+    expect(prompts).toEqual([prompt])
+    expect(calls[0].promptHash).toBe(promptHash(prompt))
+    // 前提：这条 prompt 足够长，slice(0,10) 的变异会给出**不同**的哈希 ——
+    // 否则「整条 vs 前缀」在这条用例上本来就分辨不出来（测试自身的有效性护栏）。
+    expect(prompt.length).toBeGreaterThan(10)
+    expect(promptHash(prompt)).not.toBe(promptHash(prompt.slice(0, 10)))
+  })
+
+  it('长 prompt 且差异落在第 10 字符之后 → 两个指纹必须不同（专治 promptHash(prompt.slice(0,10))）', async () => {
+    const head = 'AAAAAAAAAA' // 前 10 个字符完全相同
+    const a = `${head}${'甲'.repeat(20)}`
+    const b = `${head}${'乙'.repeat(20)}`
+    expect(a.length).toBeGreaterThanOrEqual(30)
+    expect(b.length).toBeGreaterThanOrEqual(30)
+    expect(a.slice(0, 10)).toBe(b.slice(0, 10)) // 前缀相同
+    expect(a).not.toBe(b) // 整条不同
+    // slice(0,10) 那种实现会把两条压成同一个指纹 —— 这一行是「变异真的会被这条抓住」的实证。
+    expect(promptHash(a.slice(0, 10))).toBe(promptHash(b.slice(0, 10)))
+
+    const ea = (await callOnce(a)).events.find((e) => e.type === 'llm.call')
+    const eb = (await callOnce(b)).events.find((e) => e.type === 'llm.call')
+    expect(ea?.promptHash).not.toBe(eb?.promptHash)
+    // 且各自都等于整条的哈希（不是前缀的哈希）
+    expect(ea?.promptHash).toBe(promptHash(a))
+    expect(eb?.promptHash).toBe(promptHash(b))
+    expect(ea?.promptHash).not.toBe(promptHash(a.slice(0, 10)))
+    expect(eb?.promptHash).not.toBe(promptHash(b.slice(0, 10)))
+  })
+
+  it('真 16 页 × ok/fail：每条 llm.call 的 promptHash 都等于该次调用实参的哈希（按索引对齐）', async () => {
+    const { scenarios } = await import('../src/registry')
+    const { runScenarioCapturing } = await import('./helpers')
+    let totalCalls = 0
+    for (const s of scenarios) {
+      for (const tone of ['ok', 'fail'] as const) {
+        const { trace, prompts } = await runScenarioCapturing(s, tone)
+        const calls = trace.events.filter((e) => e.type === 'llm.call')
+        // 调用点数与捕获数必须一一对应，否则「按索引对齐」是假对齐
+        expect(prompts.length, `${s.id}/${tone}：捕获 ${prompts.length} 条 prompt，事件里 ${calls.length} 条 llm.call`).toBe(
+          calls.length,
+        )
+        calls.forEach((e, i) => {
+          totalCalls += 1
+          expect(e.promptChars, `${s.id}/${tone} 第 ${i} 次调用：promptChars 与调用点实参长度不符`).toBe(prompts[i].length)
+          expect(e.promptHash, `${s.id}/${tone} 第 ${i} 次调用：promptHash 不是整条 prompt 的哈希`).toBe(promptHash(prompts[i]))
+        })
+      }
+    }
+    expect(totalCalls).toBeGreaterThan(10)
+  })
+})

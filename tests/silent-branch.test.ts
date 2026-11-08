@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
 // 副本 = 真仓 + 1 个 silent 页（1 条标签）。总数从真表现算、不写死：这条用例要断言的是
@@ -116,6 +117,14 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   }
   mutateMap?.(map)
   writeFileSync(mapPath, JSON.stringify(map, null, 2))
+  // G4 分母双向闭合：盘上有 doc.md 就必须在 registry.ts 里（未注册 = page.unregistered = 红），
+  // 所以副本页也要真的注册 —— 只往 fail 映射表加条目已经不够了。
+  registerCopyPage(dir, {
+    id: 'silent-demo',
+    dirRel: 'scenarios/quality/silent-demo',
+    title: '质量门 silent 示范页',
+    failExport: 'failSilent',
+  })
   return dir
 }
 

@@ -21,9 +21,10 @@
 //      这一层抓的是 `bd581a7` 那类回归：把 langgraph 内联进所有宿主（47 → 320 KB gz，两个体积门全绿）。
 //
 // 门 7 §7 的 `bundle:handwritten-pages-exclude-framework` 由本文件的 ①②③ 兑现，不再依赖 E2E。
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { scenarios } from '../src/registry'
 
@@ -54,10 +55,17 @@ interface ManifestChunk {
 }
 type Manifest = Record<string, ManifestChunk>
 
-// 子进程里必须去掉 VITEST*，否则它把自己当成某个 worker 而不是独立 CLI（同 tests/test-baseline.test.ts）。
+// 子进程的环境变量必须清干净，否则「测试内构建」验的不是生产产物：
+//   · VITEST* —— 否则它把自己当成某个 worker 而不是独立 CLI（同 tests/test-baseline.test.ts）
+//   · NODE_ENV / MODE —— vite 按它们切产物形态（development vs production 的分支、minify、
+//     define 注入）。实测 `NODE_ENV=test vite build` 与生产构建的 index chunk 文件名/hash 不同
+//     （index-CE4pWd_z.js vs index-DDos5mNi.js），字节也不同 —— 留着它，门验的就是另一份产物。
+//   · VITE_* —— 会被 vite 注入 import.meta.env，直接改变产物字节。
 function childEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const k of Object.keys(env)) if (k.startsWith('VITEST')) delete env[k]
+  for (const k of Object.keys(env)) {
+    if (k.startsWith('VITEST') || k.startsWith('VITE_') || k === 'NODE_ENV' || k === 'MODE') delete env[k]
+  }
   return env
 }
 
@@ -235,4 +243,79 @@ describe('门 3 轻量版 · ③ 字节层：手写执行路径不含框架 runt
     const { files } = closure(fake, 'index.html')
     expect(files).toContain('assets/worker-framework-abc123.js')
   })
+})
+
+// ── ④ 构建环境（G2：门验的必须是生产产物）─────────────────────────────────────────
+// 病：childEnv() 只删 VITEST*，vitest 跑测试时 NODE_ENV=test 会被子进程继承，
+// `vite build` 据此走非生产分支 —— 门里那套「手写路径不带框架 runtime」的断言，验的是一份
+// 生产环境根本不会产出的产物。本档把「测试内构建」与「显式生产构建」逐字节对齐。
+//
+// 主构建（beforeAll 那条）**仍然不带任何 CLI flag** —— 这是门的设计：manifest 必须来自
+// vite.config.ts，而不是「测试会加参」。下面的对比构建允许带 --outDir/--emptyOutDir，
+// 只为隔离出一个可清理的目录；flag 改变不了产物内容（outDir 是路径，不是编译选项）。
+const PROD_DIST = join(REPO, '.gate3-prod-dist')
+
+/** 一棵产物树里的全部文件（相对路径，已排序；含 dist/.vite/manifest.json）。 */
+function walkRel(root: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name)
+      if (entry.isDirectory()) walk(p)
+      else out.push(relative(root, p).split('\\').join('/'))
+    }
+  }
+  walk(root)
+  return out.sort()
+}
+
+const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+
+describe('门 3 轻量版 · ④ 构建环境：测试内构建 == 显式生产构建', () => {
+  it('childEnv() 去掉了 NODE_ENV / MODE 与全部 VITEST* / VITE_*（留着就验的不是生产产物）', () => {
+    const env = childEnv()
+    expect(env.NODE_ENV, `childEnv() 还带着 NODE_ENV=${String(env.NODE_ENV)}，vite 会按它切非生产分支`).toBeUndefined()
+    expect(env.MODE, `childEnv() 还带着 MODE=${String(env.MODE)}`).toBeUndefined()
+    const vitestKeys = Object.keys(env).filter((k) => k.startsWith('VITEST'))
+    expect(vitestKeys, `childEnv() 里残留 VITEST*：${vitestKeys.join(', ')}`).toEqual([])
+    const viteKeys = Object.keys(env).filter((k) => k.startsWith('VITE_'))
+    expect(viteKeys, `childEnv() 里残留 VITE_*：${viteKeys.join(', ')}`).toEqual([])
+  })
+
+  it('显式生产构建（NODE_ENV=production）的产物与测试内构建逐字节相同，且对比目录用完即清', () => {
+    let prodFiles: string[] = []
+    try {
+      execFileSync(process.execPath, [VITE_BIN, 'build', '--outDir', '.gate3-prod-dist', '--emptyOutDir'], {
+        cwd: REPO,
+        encoding: 'utf8',
+        env: { ...childEnv(), NODE_ENV: 'production' },
+        timeout: 300_000,
+      })
+      prodFiles = walkRel(PROD_DIST)
+      // ⑤ 扫不到东西不算通过：两棵树都空时下面的相等断言是空转。
+      expect(prodFiles.length, `生产构建没有产出任何文件（${PROD_DIST}）`).toBeGreaterThan(0)
+
+      const distFiles = walkRel(DIST)
+      const distSet = new Set(distFiles)
+      const prodSet = new Set(prodFiles)
+      const onlyInDist = distFiles.filter((f) => !prodSet.has(f))
+      const onlyInProd = prodFiles.filter((f) => !distSet.has(f))
+      // 文件相对路径集合相等（失败时把差异文件逐个列出来，不是一句 not.toBe）
+      expect(
+        { onlyInDist, onlyInProd },
+        `两棵产物树的文件集不同：\n  只在 dist/：${onlyInDist.join(', ') || '（无）'}\n  只在 .gate3-prod-dist/：${onlyInProd.join(', ') || '（无）'}`,
+      ).toEqual({ onlyInDist: [], onlyInProd: [] })
+
+      // 每个文件 sha256 相等 = 测试内构建真的产出了生产字节（chunk hash 也在这里被钉住）
+      const changed = distFiles
+        .map((f) => ({ f, a: sha256(join(DIST, f)), b: sha256(join(PROD_DIST, f)) }))
+        .filter(({ a, b }) => a !== b)
+        .map(({ f, a, b }) => `${f}（dist=${a.slice(0, 12)} prod=${b.slice(0, 12)}）`)
+      expect(changed, `以下文件字节不同，测试内构建不是生产产物：\n${changed.join('\n')}`).toEqual([])
+    } finally {
+      rmSync(PROD_DIST, { recursive: true, force: true })
+    }
+    // 对比完即清理：残留目录会让下一次比较悄悄带上上一次的文件。
+    expect(existsSync(PROD_DIST), `${PROD_DIST} 没被清掉`).toBe(false)
+  }, 300_000)
 })

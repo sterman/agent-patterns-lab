@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkEvidence, checkKinds, checkMapShape, verifyFailFixtures } from '../scripts/lib/fail-fixtures.mjs'
+import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
 // 副本 = 真仓 + 1 个双档页（2 条标签）。总数从真表现算、不写死（与 A6 用例同一口径）：
@@ -136,6 +137,13 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   map.pages['multi-demo'] = { runtime: 'hand-written', tags: MULTI_TAGS() }
   mutateMap?.(map)
   writeFileSync(mapPath, JSON.stringify(map, null, 2))
+  // G4 分母双向闭合：盘上有 doc.md 就必须在 registry.ts 里（未注册 = page.unregistered = 红）。
+  registerCopyPage(dir, {
+    id: 'multi-demo',
+    dirRel: 'scenarios/quality/multi-demo',
+    title: '多档页示范（silent + mechanism）',
+    failExport: 'failSilent',
+  })
   return dir
 }
 

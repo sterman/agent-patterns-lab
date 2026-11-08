@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkFlakePairs, checkMapShape, diffSet, sameInput } from '../scripts/lib/fail-fixtures.mjs'
+import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
 const GATE = join(REPO, 'scripts/verify-docs.mjs')
@@ -323,6 +324,13 @@ export const failSame: Fixture = { llm: () => '同一句回答' }
       },
     }
     writeFileSync(mapPath, JSON.stringify(map, null, 2))
+    // G4 分母双向闭合：盘上有 doc.md 就必须在 registry.ts 里（未注册 = page.unregistered = 红）。
+    registerCopyPage(dir, {
+      id: 'same-pair',
+      dirRel: 'scenarios/quality/same-pair',
+      title: '假抖动示范页（两档一致）',
+      failExport: 'fail',
+    })
     return dir
   }
 

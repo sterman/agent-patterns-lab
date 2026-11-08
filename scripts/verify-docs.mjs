@@ -566,15 +566,26 @@ export function checkDocLinks({ docs, registryIds = [], fullScan = true }) {
         code: 'links.page-missing',
       })
     }
-    const extra = [...scanned].filter((id) => !registryIds.includes(id))
-    if (extra.length > 0) {
-      notices.push({
+    // 分母双向闭合：found ⊆ registry（盘上多出来的页 = 未注册 = 不在分母里 = 没人验 → 红）
+    //                found ⊇ registry（registry 有页但没扫到 → 上面的 links.page-missing）
+    // 两个方向都守住，分母才不会单边缩水还把汇总行照得绿油油。
+    // extra 按 id 字典序输出，保证同一份输入每次报同一批行（可 diff）。
+    const extra = [...scanned].filter((id) => !registryIds.includes(id)).sort()
+    for (const id of extra) {
+      violations.push({
         file: 'src/scenarios',
+        line: 1,
         field: 'registry',
-        message: `另有 ${extra.length} 页不在 src/registry.ts 里（${extra.join(', ')}）—— 副本/未接线页只按目录名扫，不进 registry 分母`,
+        message: `src/scenarios 下有页 ${id} 的 doc.md，但 src/registry.ts 里没有这一页（未注册 = 不在分母里 = 没人验；补注册或删页）`,
+        code: 'page.unregistered',
       })
     }
-    coverage = `docs=${found.length}/${registryIds.length}`
+    // 没有 extra 时格式保持原样（既有集成用例断言 docs=16/16 逐字节相等）；
+    // 有 extra 时把扫描数与未注册数追加在分母段后面 —— 分母缩水要在汇总行肉眼可见。
+    coverage =
+      extra.length === 0
+        ? `docs=${found.length}/${registryIds.length}`
+        : `docs=${found.length}/${registryIds.length}（scanned=${scanned.size}，未注册 ${extra.length}）`
   }
 
   // 0 条也要说出来：静默绿会让「扫描器少扫一页 / 正则写坏了」看起来和「全都对」一模一样。
