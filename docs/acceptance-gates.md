@@ -424,7 +424,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 - **处置**：`vitest.config.ts` 增 `testTimeout: 120_000`（≈ 满载最差观测的 11 倍）+ `tests/gate6-u15-u16.test.ts` 的 `gate()` 增 30s `spawnSync` 上限与 `[gate-diag] status/signal/error.code/elapsedMs`。**断言、违规码、退出码判据一条未改**；子进程真挂住会在 30s 被杀并打出 `status=null signal=SIGTERM`（原来「无 timeout 一直挂着」反而更松）。
 - **反证（判据没变钝）**：临时在 `src/scenarios/base/routing/doc.md` 正文追加一行「实测」→ 该文件 **5 failed**、门报 `routing/doc.md:64:prose ✗ … [prose.measured-claim]`、诊断行 `[gate-diag] status=1 signal=null elapsedMs=713`；`git checkout` 恢复 → 25/25 绿。
 - **修复后实跑**：全量 **10/10 绿（含 3 次冷缓存）**；`npx vitest run tests/gate6-u15-u16.test.ts` × 3 → 每次 25/25 绿。用例条数不变（21 文件 / 416 条）。
-- **残留（已开卡 `t_b9e695c3`）**：`tests/` 另外 8 个文件里的 11 处 `spawnSync` 还没有各自的 30s 上限与诊断行 —— 全局预算已兜住假红，但真挂住时要等 120s 才报，且看不到 `status/signal`。
+- **残留已收口（`t_b9e695c3`）**：`tests/` 另外 8 个文件里的 11 处 `spawnSync` 原来没有各自的 30s 上限与诊断行（真挂住要等 120s 才报，且看不到 `status/signal`）。现在**全部改走 `tests/helpers/gate-spawn.ts`**（30s 上限 + `err` 末尾一行 `[gate-diag] status/signal/error.code/elapsedMs`），`tests/gate6-u15-u16.test.ts` 的 `gate()` 也改为委托同一 helper —— `rg -n "spawnSync\(" tests --glob '*.ts'` → **仅 helper 内 1 处**。**断言零改动**（`git diff -U0 -- tests | rg '^[+-].*expect\('` 零命中）；**反证**：把某处上限临时改成 1ms → 该文件 `3 failed`，失败消息里出现 `[gate-diag] status=null signal=SIGTERM error.code=ETIMEDOUT elapsedMs=3`，恢复即 4/4 绿；`npx vitest run` × 3 → 21 文件 / 418 条绿，`pnpm verify` EXIT=0。
 
 **登记为不可守的三条**（写在此处是为了让上表能被清空，而不是被它们长期占据）：
 
