@@ -213,6 +213,21 @@
         }
       }
     },
+    "rag": {
+      "runtime": "hand-written",
+      "tags": {
+        "unsupported_by_retrieval": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "检索词过窄 → 检索结果里一个数字都没有，答案却照写「30 天」：结论不是检索支持的，流程 completed（catalog §9.1 的无据作答）",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:unsupported-by-retrieval" },
+            { "kind": "note", "contains": "marker:RAG 无据作答 数字=30" }
+          ]
+        }
+      }
+    },
     "self-consistency": {
       "runtime": "hand-written",
       "tags": {

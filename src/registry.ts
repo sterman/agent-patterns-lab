@@ -39,6 +39,9 @@ import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervis
 import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
 import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
 import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
+import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
+import ragCode from './scenarios/advanced/rag/scenario.ts?raw'
+import ragDoc from './scenarios/advanced/rag/doc.md?raw'
 import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
 import refDoc from './scenarios/advanced/reflection/doc.md?raw'
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
@@ -177,5 +180,15 @@ export const scenarios: Scenario[] = [
     doc: scDoc,
     runtime: 'hand-written',
     fixtures: { ok: scOk, fail: scFail },
+  },
+  {
+    id: 'rag',
+    title: '检索增强生成（RAG）',
+    section: '组合与进阶',
+    code: ragCode,
+    doc: ragDoc,
+    runtime: 'hand-written',
+    // 本页只有 silent 一档失效（catalog §2 行 14 只有一个标签），fail 位绑专项档。
+    fixtures: { ok: ragOk, fail: ragFailSilent },
   },
 ]

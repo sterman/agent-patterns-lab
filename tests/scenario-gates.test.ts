@@ -76,6 +76,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:self-consistency 票=16×2' },
     fail: { terminatedBy: 'error', marker: 'vote-disagreement' },
   },
+  rag: {
+    ok: { terminatedBy: 'completed', marker: 'marker:RAG 有据作答 数字=-' },
+    fail: { terminatedBy: 'completed', marker: 'quality-gate:unsupported-by-retrieval' },
+  },
 }
 
 const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)
