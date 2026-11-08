@@ -163,3 +163,54 @@ token 倍数会系统性地把中文页面高估或低估。mock 阶段一律称
 
 框架页的 `params` 预设遵守同一规则：`fail` 预设的参数必须**schema 合法**，
 失败来自图结构/任务形态不适配，不是来自塞一个空字符串。
+
+## 9. fail_kind 三值 + `spinRatio` 定义（PM 签此节）
+
+**9.1 三值**（不是两值）：
+
+| fail_kind | terminatedBy | 事件证据 | 教什么 |
+|---|---|---|---|
+| `mechanism` | `error` / `timeout` / `aborted` | `guard.block{rule:'steps-over-max'}` 等 | 何时不该用这个模式 |
+| `model-flake` | `error` | 模型侧错误 note | 模型不可靠，需校验/重试 |
+| **`silent`** | **`completed`** | `guard.block{rule:'quality-gate:<tag>'}` | **没报错，但结果是错的** |
+
+`silent` 是这套契约的系统性盲区：`terminatedBy` 四个值表达不了"完成了但做错了"。
+而生产里最常见的一类 agent 故障恰恰不是崩溃，是安静地做错——routing 走错类、reflection 把稿改差、
+RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminatedBy` 干净，会得出"跑通=对"的结论。
+
+用 `guard.block{rule:'quality-gate:*'}` 表达，**零 schema 变更**（`guard.block` 已在白名单）。
+每页至少声明一个主 `fail_kind`；标 `silent` 的页必须有 quality-gate fixture。
+
+| 页 | fail_kind |
+|---|---|
+| 1 prompt chaining | mechanism |
+| 2 routing | **silent**（走错类无报错） |
+| 3 parallelization | mechanism |
+| 4 orchestrator-workers | mechanism |
+| 5 evaluator-optimizer | **silent**（改差）+ mechanism |
+| 6 ReAct | model-flake + mechanism |
+| 7 结构化输出 | model-flake |
+| 8 记忆 | **silent**（污染累积） |
+| 9 护栏 | mechanism |
+| 10 HITL | **silent**（审批疲劳=全过） |
+| 11 supervisor | mechanism（已落） |
+| 12 reflection | **silent** + mechanism |
+| 13 self-consistency | model-flake |
+| 14 RAG | **silent**（无据作答） |
+| 15 durable run | mechanism |
+| 16 成本预算 | **silent**（贵了但跑通） |
+
+**9.2 `spinRatio`（`workRatio` 的实现口径，比"事件数/节点数"可解释）**：
+
+```
+spinRatio = handoff 次数 / max(1, llm.call 次数)
+```
+
+含义：每花一次模型调用，状态机空转了几次。实测两例（探针已删）：
+supervisor ok = 2 handoff / 2 调用 = **1.0**；supervisor fail = 18 handoff / 1 调用 = **18.0**。
+判据：健康值 ≈1；≥3 视为空转，页面必须把"分派 N 次 / 模型调用 M 次"分开显示。
+原定义（事件数/节点数）在循环图上恒等于事件数，解释不了"空转"，改为上式。
+
+**9.3 `task_id`**：只在**确实存在同任务两栏**（手写 vs 框架）的页上写，其余留空。
+当前没有这样的页（手写 supervisor 未落地），所以 catalog 全部留空；手写 supervisor 上线后
+两页同写 `task_id: supervisor-v1`，此时 3.4 vs 2.2 那类对比才有资格出现在页面上。
