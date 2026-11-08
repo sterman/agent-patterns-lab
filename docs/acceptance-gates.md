@@ -21,9 +21,9 @@
 | 组 | 状态 |
 |---|---|
 | 门 1 | **8 条断言全 ✅**（7 条契约不变量 + `scenario:no-maxsteps-in-source`）：`schema:budget-exhaustion-typed` 已实现（`19d01ad`），静态门已绑 registry（`e46c93a`，见 §1.2）；`schema:steps-under-max` 仍只作一致性检查，不计入门数。**v5.15 在 16 页基线重跑两条变异复核 ✅ 仍可守**：删预算 `guard.block` push → `Test Files 9 failed / 2 passed`、`Tests 22 failed / 233 passed`（共 255）+ 门 6 EXIT=1（3 条 `fixture.no-evidence` 精确指到 evaluator-optimizer / react / supervisor）；撤一页 registry → `expected 16 to be 15`（见 §1.1 / §1.2） |
-| 门 2 快照 | **0**（无 `.snap`、无 `vitest.config.ts`；`vite.config.ts` 里只有 `test.exclude`）。由后续卡 `t_eba01e68` 收口，本版不预支 ✅ |
+| 门 2 快照 | **0**（无 `.snap`、无 `vitest.config.ts`；`vite.config.ts` 里只有 `test.exclude`）。由后续卡 `t_eba01e68` 收口；本版**不记 ✅** |
 | 门 2b | 已落地，**16/20 页**（registry 全 16 页的 ok/fail 两态金值钉在 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表；手写 **13** 页 + 框架 **3** 页——页 4 orchestrator-workers / 页 11 supervisor / 页 15 durable-run；v5.15 本卡实跑该文件 **36/36** 绿）。**残留 U14**：两态断言仍是 `expect(json(trace)).toContain(marker)`（`:103` / `:114`），类型化证据由门 6 承担；同样由 `t_eba01e68` 收口 |
-| 门 3 E2E | **0**（无 `e2e/`，也没有轻量版的用例文件）。用户已裁定**不做**严格 Playwright E2E，改为轻量版：`tests/gate3-lite.test.ts` 读 manifest 做静态断言（手写页不得带 framework chunk）——该文件当前**不存在**，由卡 `t_d5c26028` 落地，本版不预支 ✅ |
+| 门 3 E2E | **0**（无 `e2e/`，也没有轻量版的用例文件）。用户已裁定**不做**严格 Playwright E2E，改为轻量版：`tests/gate3-lite.test.ts` 读 manifest 做静态断言（手写页不得带 framework chunk）——该文件当前**不存在**，由卡 `t_d5c26028` 落地；本版**不记 ✅** |
 | 门 4 沙箱 | **0/5**（`for(;;){}` 在 node 侧直接挂死进程；**已归档推迟**，不排期） |
 | 门 5 差分门 | 已落地（含 `no-error-exit`；`tests/gates.test.ts` 5 条 `determinism:*` 用例） |
 | 门 6 文档 | **仅离线档**已落地（`5f05a3e`+`90bac1f`+`442bcee`+`20e1fe6`）：**16 页全量**（1–16）/ 词表 15 条 / A1–A13 全部实现并有用例（A13 落地 `f453e1c` / 合并 `6495a97`；batch-1 合并 `90a66cb`；batch-2 合并 `e5f2704`；**batch-3 四页在 master 上线性落地**：页 12 `c0d6be8` / 页 14 `d237047` / 页 15 `7da7c5c` / 页 16 `8148303`）；`fixtures=` 分子 = **声明标签总数**（16 页共 **19** 条标签），**不是 fixture 数**；入口 `--now-today`（全仓无 shell 替换）；D1 已修；**未闭合：U1（路径触发档缩源 / 在线全量档为零）、U11（`llm.call` 无内容标识，接 proxy 前必做）、U13（页 13 保持 `model-flake`，`silent` 侧在卡 `t_a258adf1`）、U14（§2b 子串断言在单测层残留）、U15（§6.1 规则 7 措辞无机器判据）**；已关闭：U10（`9ec51a6` 删 `expect`）、U12（页 1/5 第二标签 v5.13；页 12 落地为单档 `silent`，无需第二标签，v5.15）、U2/U4（v5.14 关闭，v5.15 复核仍成立），见 §6.0 差距登记 |
