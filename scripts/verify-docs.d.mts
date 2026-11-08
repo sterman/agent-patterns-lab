@@ -59,6 +59,39 @@ export function runPageFixture(input: { scenarioDir: string; tone: string; runti
   declared?: { agents?: string[]; tools?: string[] }
 }>
 
+/** doc.md 正文里的一条 markdown 链接（pathPart = 去掉 #fragment / ?query 后的路径部分）。 */
+export interface DocLink {
+  line: number
+  target: string
+  pathPart: string
+}
+
+export interface DocLinkDoc {
+  /** 绝对路径：resolve 的基准是它所在目录 */
+  abs: string
+  /** 报错时显示的名字（仓内用相对路径） */
+  file: string
+  text: string
+}
+
+export interface DocLinkReport {
+  violations: Violation[]
+  notices: Notice[]
+  /** 扫到的相对链接条数 */
+  total: number
+  /** 解析不到（盘上无该文件）的条数 */
+  broken: number
+  /** 汇总行里的分母段（全量档 docs=k/n，路径触发档 docs=N 页） */
+  coverage: string
+  scanned: string[]
+}
+
+export function extractDocLinks(text: string): DocLink[]
+
+export function readRegistryPageIds(root?: string): string[]
+
+export function checkDocLinks(input: { docs: DocLinkDoc[]; registryIds?: string[]; fullScan?: boolean }): DocLinkReport
+
 export function main(
   argv?: string[],
   io?: {

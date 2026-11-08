@@ -16,6 +16,10 @@
 //   node scripts/verify-docs.mjs --online              # 在线全量档（nightly）：逐条 HTTP 取源、记状态
 //   node scripts/verify-docs.mjs --online --dry-run    # 在线档的判定路径，但一次网络都不打（可离线复跑）
 //
+// 另有一条**全量都做**的静态检查（不看 front-matter，只看正文）：
+//   `doc.md` 正文里的 markdown 相对链接 `](target)` 必须能按该文件所在目录 resolve 到真实文件 ——
+//   页 12 ↔ 页 5 两条互链各少一级 `../`、双向 404，连续三张卡都没发现，就是因为这条从来没人解析。
+//
 // 另两条 page-context 对账（只有绑得到页才做；跳过会打 notice，不静默放行）：
 //   U5 `injected_globals` 必须等于页面源码实际引用的注入源（Date / Math / performance）—— scripts/lib/injected-globals.mjs
 //   U3 `cost.oneshot` 必须等于 fixtures.ts 声明的同任务单次直调基线（有基线才准报倍数）—— scripts/lib/cost-baseline.mjs
@@ -41,7 +45,7 @@
 // 反向门：catalog §1/§2 表格里出现的标签若不在 §3 词表里，本脚本也红 —— 文档两处真源分家同样是漂移。
 //
 // 退出码：0 = 全绿；1 = 有违规；2 = 用法错误（参数缺失/文件读不到）。
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, resolve, relative } from 'node:path'
 import { checkEntrypoints, normalizeKinds, verifyFailFixtures } from './lib/fail-fixtures.mjs'
 import { checkSources, SOURCES_PER_PAGE_MAX } from './lib/doc-sources.mjs'
@@ -458,6 +462,132 @@ export function verifyCatalog(catalogText) {
   return { violations, vocab }
 }
 
+// ── doc.md 正文相对链接（门 6 离线档静态检查）────────────────────────────────
+// 治的病：页 12 `advanced/reflection/doc.md` ↔ 页 5 `base/evaluator-optimizer/doc.md` 两条互链
+// 各少一级 `../`，双向 404，连续三张卡（写 / QA / 文档）都没发现 —— 页面、标签、fixtures 都有人管，
+// 唯独正文里的 `](...)` 从没被解析过。这条检查只回答一个问题：按本文件目录 resolve，目标文件在不在。
+//
+// 跳过的四类都不是「相对路径解析失败」语义：http(s):// 等带 scheme 的、协议相对的 `//`、页内锚点 `#`、
+// 以及剥掉 `#fragment` / `?query` 后为空的目标。front-matter 不是正文，整段跳过（YAML 里的 URL 不是链接）。
+//
+// 分母护栏：全量档下，**扫到的页必须覆盖 src/registry.ts 的每一页**（分母取 registry，不取扫描器）——
+// 扫描器少扫一页就是假绿，所以少一页必红。扫描结果里多出来的页（测试副本、未接线草稿）只打 notice
+// 不进分母：把它算成违约会让「副本里加一页」变成假红，而副本正是现有测试的主场景。
+const LINK_TOKEN = /\]\(([^)]*)\)/g
+const LINK_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+/** 抽出一份 doc.md 正文里的 markdown 链接目标（带行号；正文从 front-matter 之后算起）。 */
+export function extractDocLinks(text) {
+  const rows = text.split(/\r?\n/)
+  let bodyStart = 0
+  if (rows[0]?.trim() === '---') {
+    const close = rows.findIndex((l, i) => i > 0 && l.trim() === '---')
+    if (close > 0) bodyStart = close + 1
+  }
+  const out = []
+  for (let i = bodyStart; i < rows.length; i++) {
+    for (const m of rows[i].matchAll(LINK_TOKEN)) {
+      const raw = m[1].trim()
+      if (raw === '') continue
+      // `[x](a.md "title")`：只取路径那一截（路径本身带空格的情况不支持 —— 需要时改用 <> 包裹形式）
+      const target = raw.split(/\s+/)[0]
+      if (LINK_SCHEME.test(target) || target.startsWith('//')) continue // http(s):// · mailto: · 其它 scheme
+      if (target.startsWith('#')) continue // 页内锚点
+      const pathPart = target.split('#')[0].split('?')[0]
+      if (pathPart === '') continue // 纯锚点 / 纯查询
+      out.push({ line: i + 1, target, pathPart })
+    }
+  }
+  return out
+}
+
+/** registry 的页集合（分母真源：src/registry.ts 的 scenarios 数组，id = 场景目录名）。 */
+export function readRegistryPageIds(root = REPO_ROOT) {
+  const text = readFileSync(join(root, 'src/registry.ts'), 'utf8')
+  const start = text.indexOf('export const scenarios')
+  if (start < 0) return []
+  const body = text.slice(start)
+  const ids = [...body.matchAll(/^\s+id: '([^']+)',\s*$/gm)].map((m) => m[1])
+  return [...new Set(ids)]
+}
+
+/**
+ * 相对链接检查 + registry 分母护栏。
+ * @param docs [{ abs, file, text }] —— abs 用于 resolve，file 用于报错显示
+ * @param registryIds readRegistryPageIds() 的结果
+ * @param fullScan 是否全量档（--file 路径触发档下不提分母）
+ */
+export function checkDocLinks({ docs, registryIds = [], fullScan = true }) {
+  const violations = []
+  const notices = []
+  const scanned = new Set()
+  let total = 0
+  let broken = 0
+  for (const doc of docs) {
+    scanned.add(basename(dirname(doc.abs)))
+    for (const { line, target, pathPart } of extractDocLinks(doc.text)) {
+      total += 1
+      const resolvedPath = resolve(dirname(doc.abs), pathPart)
+      if (!existsSync(resolvedPath)) {
+        broken += 1
+        violations.push({
+          file: doc.file,
+          line,
+          field: 'link',
+          message: `相对链接 ${target} 解析不到 → ${display(resolvedPath)}（按本文件所在目录 resolve，这个路径不存在）`,
+          code: 'link.unresolved',
+        })
+      }
+    }
+  }
+
+  let coverage
+  if (!fullScan) {
+    coverage = `docs=${scanned.size} 页（路径触发·不提 registry 分母）`
+  } else if (registryIds.length === 0) {
+    // 解析不出分母就不许判绿：分母为 0 时任何扫描结果都能「通过」。
+    violations.push({
+      file: 'src/registry.ts',
+      line: 1,
+      field: 'registry',
+      message: '解析不到 registry 的页集合（分母为空 → 扫描结果再漂亮也不算通过）',
+      code: 'links.registry',
+    })
+    coverage = 'docs=0/0'
+  } else {
+    const found = registryIds.filter((id) => scanned.has(id))
+    for (const id of registryIds) {
+      if (scanned.has(id)) continue
+      violations.push({
+        file: 'src/scenarios',
+        line: 1,
+        field: 'glob',
+        message: `registry 里有页 ${id}，本次扫描没扫到它的 doc.md（分母取 registry：少扫一页不算通过）`,
+        code: 'links.page-missing',
+      })
+    }
+    const extra = [...scanned].filter((id) => !registryIds.includes(id))
+    if (extra.length > 0) {
+      notices.push({
+        file: 'src/scenarios',
+        field: 'registry',
+        message: `另有 ${extra.length} 页不在 src/registry.ts 里（${extra.join(', ')}）—— 副本/未接线页只按目录名扫，不进 registry 分母`,
+      })
+    }
+    coverage = `docs=${found.length}/${registryIds.length}`
+  }
+
+  // 0 条也要说出来：静默绿会让「扫描器少扫一页 / 正则写坏了」看起来和「全都对」一模一样。
+  if (total === 0) {
+    notices.push({
+      file: 'src/scenarios',
+      field: 'link',
+      message: `相对链接 0 条：扫了 ${scanned.size} 个 doc.md，正文里一条 ](...) 都没有（分母 ${fullScan ? `${registryIds.length} 页` : '路径触发'}仍在）—— 不是跳过，是这次真没链接可查`,
+    })
+  }
+  return { violations, notices, total, broken, coverage, scanned: [...scanned] }
+}
+
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
 const findDocs = (dir) =>
@@ -596,6 +726,8 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
 
   const pages = []
   const unbound = []
+  // 正文相对链接检查的输入（文件已在下面逐个读盘，同一份 text 复用，不二次读）
+  const linkDocs = []
   // 读 fixtures.ts 的加载器（U3 要拿 fixtures 声明的 oneshot 基线）。一次建好、全页复用。
   const fixtureLoader = createTsLoader()
   // 源级校验的范围（§6 路径触发档）：**按文件**收集，不要求绑到页 ——
@@ -612,6 +744,7 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     const r = verifyDoc({ text, file: display(file), vocab, catalogTags: tags, now: opts.now })
     violations.push(...r.violations)
     notices.push(...r.notices)
+    linkDocs.push({ abs: file, file: display(file), text })
 
     // 页 id：--page 显式绑定 > 场景目录名（路径判定，不按推导失败降级）。
     const dirAbs = dirname(file)
@@ -690,6 +823,43 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     }
   }
 
+  // ── 正文相对链接（静态，与该页是否绑到 fixture 无关）：按本文件目录 resolve，目标必须在盘上 ──
+  // 全量档的分母取 src/registry.ts（不取扫描器）：扫到的页必须覆盖 registry 的每一页。
+  let linkReport
+  if (opts.files.length > 0) {
+    linkReport = checkDocLinks({ docs: linkDocs, fullScan: false })
+  } else {
+    let registryIds = []
+    let registryError = null
+    try {
+      registryIds = readRegistryPageIds()
+    } catch (e) {
+      registryError = e.message
+    }
+    if (registryError) {
+      linkReport = {
+        violations: [
+          {
+            file: 'src/registry.ts',
+            line: 1,
+            field: 'registry',
+            message: `读不到 registry 的页集合（${registryError}）：分母不明按红处理（fail-closed）`,
+            code: 'links.registry',
+          },
+        ],
+        notices: [],
+        total: 0,
+        broken: 0,
+        coverage: 'docs=—',
+        scanned: [],
+      }
+    } else {
+      linkReport = checkDocLinks({ docs: linkDocs, registryIds, fullScan: true })
+    }
+  }
+  violations.push(...linkReport.violations)
+  notices.push(...linkReport.notices)
+
   // ── 失败证据档（catalog §3 / §9.1）：表形状 → 覆盖 → 分档 → 真的跑一遍看事件 ──
   const mapPath = opts.failMap ? display(opts.failMap) : display(FAIL_MAP)
   let map
@@ -743,10 +913,12 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   for (const v of violations) log(`${v.file}:${v.line}:${v.field} ✗ ${v.message} [${v.code}]`)
   // 汇总的 fixture 段是机器可判读 token：跑了几条 / 该跑几条 / 一条都没得跑，三种状态逐字节不同。
   // `sources=k/m` 同理，是「路径触发档真的缩到该页源」的判读点（全量 16/16 vs 单文件 1/1）。
+  // `rels=N/M` 同理：N = 正文相对链接条数，M = 解析不到的条数（0/0 也照样打出来，不许无声绿）。
   const { ran, expected } = fx.counts
   const fixtures = expected === 0 ? 'skipped' : `${ran}/${expected}`
+  const rels = `相对链接 ${linkReport.total} 条 / 违规 ${linkReport.broken} 条`
   log(
-    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，now=${
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，${rels}，${linkReport.coverage}，now=${
       opts.now ?? '未注入(跳过过期检查)'
     } → ${violations.length === 0 ? '绿' : `${violations.length} 处违规`}`,
   )
