@@ -201,9 +201,10 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 - **页 5**：`silent` 侧 = `same_source_judge_no_signal`（改差），`mechanism` 侧 = **`no_termination_condition`**
   （终止条件全挂在裁判身上 → 撞 `steps-over-max`，由预算拦住）。
 - 页 6 已于 v5.12 补齐（`no_termination_condition`）。
+- **v5.14（batch-2）四页均为单档，不需要第二标签**：页 4 orchestrator-workers（`mechanism`，`unplannable_subtasks`）、页 8 memory（`silent`，`no_eviction_policy`）、页 9 guardrails（`mechanism`，`stale_rule_definition`）、页 10 hitl（`silent`，`approval_fatigue`）——每页 `doc.md` 的 `fail_kind` 只有一个值，A11 对称覆盖自然满足；catalog §1 行 4/8/9/10 的标签数保持 1，**词表零新增**。
 - **页 12（reflection）尚未建页：建页时适用同一规则**——第二标签同样只能从 §3 取、语义对应第二个 `fail_kind`，不许自造新词。
 
-词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（8 页共 11 条），不按 fixture 数计。
+词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（v5.14 现值：**12 页共 15 条**；页 13 补 `silent` 侧后为 16 条），不按 fixture 数计。
 
 | 页 | fail_kind |
 |---|---|
