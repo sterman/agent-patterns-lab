@@ -11,7 +11,7 @@
 // 重建不是靠口头说明，而是同一条用例里再跑一次正常任务并断言 ok。
 
 import { describe, expect, it } from 'vitest'
-import { liveSandboxWorkers, runInSandbox, type SandboxResult } from '../scripts/lib/sandbox/host'
+import { liveSandboxWorkers, runInSandbox, settleWorker, type SandboxResult } from '../scripts/lib/sandbox/host'
 
 // 超时预算取 1000ms：worker 冷启动在满载并行下也只是几十毫秒，
 // 不会和「flood 必须先在 1000ms 内触发」这条判断打架。
@@ -156,5 +156,42 @@ describe('门 4 · 沙箱五类故障判别器（worker_threads 最小实现）'
     expect(seen.filter((r) => r.status === 'timeout')).toHaveLength(9)
     expect(seen.filter((r) => r.status === 'error')).toHaveLength(3)
     expect(seen.filter((r) => r.status === 'flood')).toHaveLength(3)
+  })
+})
+
+// ── settleWorker()：终结路径的 fail-safe ──────────────────────────────────────
+//
+// 三条用例全部喂 **fake 对象**（不起真线程）：这里判的不是 Worker 的行为，而是
+// 「等 terminate + 等 exit」这段判决逻辑本身的收敛性。
+//
+// 被钉死的旧缺陷：`finish()` 里 `Promise.all([worker.terminate(), exited])` 一旦
+// `terminate()` 被拒，`Promise.all` 短路成拒绝 → 判决 Promise 永不 resolve（调用方永久挂起），
+// 且旧版零用例覆盖。要求：**无论 terminate 成功 / 被拒 / 线程迟迟不退，都必须 resolve**。
+describe('门 4 · settleWorker()：terminate 被拒或线程不退也不许挂死', () => {
+  const resolveWith = (code: number) => Promise.resolve(code)
+  const neverSettles = <T,>() => new Promise<T>(() => {})
+  const rejectTerminate = () => Promise.reject(new Error('terminate rejected'))
+
+  it('a. terminate 兑现 + exited 兑现 → {terminated:true, exitCode:0}（成功路径语义不变）', async () => {
+    const r = await settleWorker({ terminate: () => resolveWith(1) }, resolveWith(0), 100)
+    expect(r).toStrictEqual({ terminated: true, exitCode: 0 })
+  })
+
+  it('b. terminate 被拒 + exited 永不 settle → 在宽限内 resolve 出 {terminated:false, exitCode:undefined}', async () => {
+    const GRACE_MS = 100
+    const startedAt = performance.now()
+    const r = await settleWorker({ terminate: rejectTerminate }, neverSettles<number>(), GRACE_MS)
+    const elapsed = performance.now() - startedAt
+
+    expect(r).toStrictEqual({ terminated: false, exitCode: undefined })
+    // 关键判据：是「宽限到点就返回」，不是「等一个永不 settle 的 Promise」——
+    // 少了兜底这条用例要么红（reject 逃逸）要么超时（永不 resolve）。
+    expect(elapsed).toBeGreaterThanOrEqual(GRACE_MS - 20)
+    expect(elapsed).toBeLessThan(2000)
+  })
+
+  it('c. terminate 被拒但 exited 仍兑现 → {terminated:false, exitCode:3}（线程真退了就不谎报）', async () => {
+    const r = await settleWorker({ terminate: rejectTerminate }, resolveWith(3), 100)
+    expect(r).toStrictEqual({ terminated: false, exitCode: 3 })
   })
 })

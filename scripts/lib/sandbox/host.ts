@@ -51,7 +51,10 @@ export interface SandboxResult {
   ms: number
   /** 这次 run 用掉的线程 id（每次调用都是新线程）。 */
   threadId: number
-  /** 返回前已 await 过 terminate() 的 Promise。 */
+  /**
+   * terminate() 兑现**且**线程确已退出。false = terminate 被拒或超宽限（异常路径），
+   * 由 `settleWorker()` 兜底，保证判决照常 resolve 而不是挂死。
+   */
   terminated: boolean
   /** terminate() 解出来的退出码（undefined = 没等到，属异常路径）。 */
   exitCode: number | undefined
@@ -59,6 +62,8 @@ export interface SandboxResult {
 
 const DEFAULT_TIMEOUT_MS = 500
 const DEFAULT_MAX_EVENTS = 5
+/** `settleWorker()` 的默认宽限：terminate 被拒 / 线程迟迟不退时最多再等这么久。 */
+const DEFAULT_TERMINATE_GRACE_MS = 250
 
 /** 进程内还活着的沙箱 worker。测试据此核验「不泄漏」。 */
 const live = new Set<Worker>()
@@ -71,6 +76,44 @@ export function liveSandboxWorkers(): number {
 /** worker 实现文件的绝对路径（按路径加载，不经过 vite 转译，故实现是 `.mjs`）。 */
 export function sandboxWorkerPath(): string {
   return fileURLToPath(new URL('./worker.mjs', import.meta.url))
+}
+
+/**
+ * 等「terminate 的 Promise + exit 事件」，但**有界**：本函数一定会 resolve。
+ *
+ * 为什么不能直接 `Promise.all([w.terminate(), exited])`：`Promise.all` 是「要么全兑现、
+ * 要么第一个拒绝」的短路语义 —— `terminate()` 一旦被拒，它就把整条链变成拒绝；而调用方
+ * 拿到的是「永不 resolve 的判决 Promise」（若 reject 被吞）或者一个意外异常。两种情况都
+ * 不该出现：判决函数必须无条件是「返回值」而不是「异常 / 挂起」。
+ *
+ * 语义：
+ *   - terminate 兑现 **且** exit 到了 → `{ terminated: true, exitCode: <真退出码> }`（成功路径）
+ *   - terminate 被拒 / exit 到了但 terminate 没兑现 / 超过 `graceMs` → `terminated: false`；
+ *     `exitCode` 只在 exit **真的** resolve 过时给出（线程真退了就别谎报）
+ *   - 超过 `graceMs`：不再等（宽限是有界的，不允许拿一个可能永不 settle 的 Promise 抵押阻塞）
+ */
+export async function settleWorker(
+  w: { terminate(): Promise<number> },
+  exited: Promise<number>,
+  graceMs: number = DEFAULT_TERMINATE_GRACE_MS,
+): Promise<{ terminated: boolean; exitCode: number | undefined }> {
+  // allSettled：把「拒绝」降级成数据，不会漏成 unhandled rejection。
+  const both = Promise.allSettled([w.terminate(), exited]).then(([terminated, exit]) => ({
+    terminated: terminated.status === 'fulfilled' && exit.status === 'fulfilled',
+    exitCode: exit.status === 'fulfilled' ? exit.value : undefined,
+  }))
+
+  // allSettled 只解决「拒绝」，不解决「永不 settle」：还得再加一个有界等待。
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<null>((res) => {
+    timer = setTimeout(() => res(null), graceMs)
+  })
+  try {
+    const outcome = await Promise.race([both, deadline])
+    return outcome ?? { terminated: false, exitCode: undefined }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 /**
@@ -113,8 +156,9 @@ export async function runInSandbox(taskName: SandboxTask | string, opts: Sandbox
       // 判决之后不再听任何消息：terminate 期间可能有在途消息（尤其是 flood）。
       // （监听器里都有 settled 判据，故不在这里摘除监听 —— 摘掉会连台账的 exit 监听一起摘。）
       //
-      // 返回前 await terminate() 且 await 到 exit 事件：exitCode 是「线程真的没了」的可核验证据。
-      void Promise.all([worker.terminate(), exited]).then(([exitCode]) => {
+      // 返回前等 terminate() 且等到 exit 事件：exitCode 是「线程真的没了」的可核验证据。
+      // 交给 settleWorker()：terminate 被拒 / 线程迟迟不退也必须收敛成返回值，不许挂死。
+      void settleWorker(worker, exited).then(({ terminated, exitCode }) => {
         resolve({
           task: taskName,
           status,
@@ -123,7 +167,7 @@ export async function runInSandbox(taskName: SandboxTask | string, opts: Sandbox
           pending,
           ms: Math.round(performance.now() - startedAt),
           threadId,
-          terminated: true,
+          terminated,
           exitCode,
           ...extra,
         })
