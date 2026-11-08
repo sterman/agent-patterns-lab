@@ -193,6 +193,33 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | `unit: token-ratio` | 必须 `measured: true`（mock 阶段只准 `char-ratio`） |
 | 未知 front-matter 字段 | 红（新增字段先改本节） |
 | `license: unknown` | 必须配 `license_source: none-found`，且打 ⚠️ notice |
+| `--fail-map <json>` | **仅测试注入面**：默认必须读 `src/registry/fail-fixtures.json`；`gate:docs` / `verify` 里**不得出现**该 flag；不满足即红（防"交一份手写好表骗绿"） |
+| JSON 类违规定位 | `line` 恒为 `1`，定位以 `field` 的 JSON 路径为准；同一文件多条按 `field` 字典序输出。**不加行号索引**：JSON 重排一次行号全变，行号只是"精确"的错觉 |
+
+### 6.0.1 U2 验收判据（fail fixture 层，PM 定）
+
+**"演示过"的判据化定义**：一条标签算**演示过它会坏**，当且仅当存在一次**门侧独立执行**产生的 trace，
+在剔除 fixture 自带 `expect` 字段之后，仍满足该标签的规范证据。只有 doc.md / JSON 里的文字、没有 trace 的，一律算**声明**。
+
+| # | 断言 | 违规码 |
+|---|---|---|
+| A1 | `∀` 页 `∀` 标签 ∈ `fails_when`：映射表里有条目 | `fixture.tag-missing` |
+| A2 | `∀` 表条目：该标签确实在该页 `fails_when` 里（无死条目） | `fixture.tag-orphan` |
+| A3 | 证据 `kind ∈ {terminatedBy, guard.block, note}`；`expect` 一律不采信 | `fixture.evidence-kind` |
+| A4 | `∀` 证据在**门侧实跑**的 trace 上成立 | `fixture.no-evidence` |
+| A5 | `mechanism` / `model-flake` ⇒ 必须有 `terminatedBy ≠ completed` | `fixture.evidence-weak` |
+| **A6** | **`silent` ⇒ 必须有 `guard.block{rule:'quality-gate:*'}` 且 `terminatedBy == completed`**；doc 的 `fail_kind` 含 `silent` ⇒ 该页至少 1 条 silent 形态条目 | `fixture.evidence-kind` |
+| **A7** | 跑了 fixture 层的仓库内页：`实跑标签数 == Σ 这些页 fails_when 条目数`；跳过时必须显式标 `skipped`，**不得与"跑了但 0 条"共用同一句话** | `fixture.coverage-mismatch` |
+| **A8** | 不带 flag 时读的是 `src/registry/fail-fixtures.json`；入口（`package.json`）禁 `--fail-map` | `fixture.map-override` |
+| A9 | 变异测试：真表任一 `rule`/`contains` 改一字 → 必红，改回必绿 | 用例 |
+| A10 | `guard.block` 的 `rule` 精确匹配，不接受前缀/子串 | `fixture.no-evidence` |
+
+**A6 的规格依据**（PM 签，同时修订 catalog §9.1 的实现口径）：
+`silent` 的规范证据是 `terminatedBy: completed` + `guard.block{rule:'quality-gate:*'}`。
+因此映射表条目必须带**可选 `fail_kind`**（取值 ⊆ 该页 doc 的 `fail_kind`），证据规则按 kind 分支：
+`mechanism`/`model-flake` 强制 `terminatedBy ≠ completed`；`silent` 强制上述 quality-gate 形态。
+不许"每条标签一律要求 notEquals: completed"——16 页里 7 页是 silent，那条规则会让合规页**无路可走**：
+要么删标签（违反 catalog §3 硬约束），要么伪造 mechanism 证据（教错失效模式，正是 §9.1 要治的盲区）。
 
 **已知差距登记（门 6 到位 = `可守·未实现` 这一栏为空）**
 
@@ -201,9 +228,9 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | 条目 | 可守性 | 现状与证据（PM/QA 实测） | 处置 |
 |---|---|---|---|
 | **U1** §6 三档表：路径触发档「只跑改动文件里的源（≤4 URL）」、在线全量档（nightly 全量源） | `可守·未实现` | 脚本 import 只有 `node:fs` / `node:path`，**零网络请求**；`--file` 只缩**页面**范围，不缩**源** | 未排期；§0.1 已标「仅离线档」，不拿一档冒充三档 |
-| **U2** catalog §3 硬约束：每个标签必须有该页可触发的 `fail` fixture 及其事件证据 | `可守·未实现` | 脚本不读 `registry`/fixtures（`rg` 命中的 5 处只是 `mock-fixtures` 字面量）；现有 56 条用例无一碰 fixtures | **下一刀**（U3/U4/U5 的数据底座） |
-| **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁"贵 N 倍" | `可守·未实现`（连字段都没有） | `rg oneshot` 仅命中两份 docs；`cost` schema 无基线位 | 等 U2：fixture 进了门，`oneshot` 才有落点 |
-| **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | `可守·未实现`（潜伏） | `rg quality-gate` 仅命中 catalog 自身；当前 0 个 silent 页 | 与 U2 同批；下一批 14 页里 silent 约占 5 页，届时会变成现役缺口 |
+| **U2** catalog §3 硬约束：每个标签必须有该页可触发的 `fail` fixture 及其事件证据 | `可守·部分实现` | `54bc833` 落地 A1–A5、A10（门侧独立 trace、不采信 `expect`、`guard.block` 精确匹配）；**缺 A6/A7/A8**，其中 A6 是 P0：`fail-fixtures.mjs` 强制每条标签含 `terminatedBy ≠ completed`，而 §9.1 的 `silent` 是 `completed` + `quality-gate`——PM 实测合规 silent 条目被拒，7 个 silent 页写不出合规证据 | 修 A6/A7/A8，见 §6.0.1 |
+| **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁"贵 N 倍" | `可守·未实现`（连字段都没有） | `rg oneshot` 仅命中两份 docs；`cost` schema 无基线位 | 等 U2 全绿：fixture 进了门，`oneshot` 才有落点 |
+| **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | `可守·未实现`（并入 A6） | `rg quality-gate` 仅命中 catalog 自身；当前 0 个 silent 页 | **由 A6 一并兑现**，不再单独立项 |
 | **U5** §5/§6：`injected_globals` 必须与页面**实际用到的注入源**一致 | `可守·未实现`（今天碰巧一致） | 只验「字段存在 + 字符串数组」；两页写 `[]` 且恰好都没用 `Date`/`Math`；门 2 快照 **0 个**，没有门把两者对上 | 与 U2 同批（需要 fixture/registry 作为信号源） |
 | **D3** catalog §9.3：`task_id` 只在该页确有「同任务两栏」时才写 | `可守·未实现` | 在 `TOP_KEYS` 内放行，`task_id: chaining-v1` 实测绿 | 预登记，当前无页面写该字段，不扩范围 |
 | **U6** §6：`stale:` 必须渲染横幅 | `靠门 3` | 脚本只打 notice；`rg stale src/` 零命中；渲染侧无门 | 门 3 建起来再收，不归门 6 |
@@ -306,3 +333,4 @@ cost:
 | v5.1 | 门 6 落地（`260f62e`）：§6.0 入口契约 + 反向门第二层（§1/§2 ⊆ §3）+ 四类红用例下限 + 四项收紧；§6.1 第 7 条 `source` 闭集加 `mock-fixtures`；§7.2 类型门预登记（基线 8 错，未生效）；`--now` 禁 shell 拼接，改脚本内 `--now-today` | TM 门 6 交付与 21 条用例；PM 实测 `tsc --noEmit` = 8 错 / 退出码 1，四文件均非门 6 范围 |
 | v5.2 | §0.1 门 6 与测试基线按 `271c764` 重写；§6.0 加 flag 冲突条款（两 flag 同给 → 退出码 2）与**已知未守规则表**（D1 source 闭集/配对未实现、D3 `task_id` 无守卫）+ 文案纪律；§6.1 第 7 条标「实现状态：未实现」；把"总结论随 `now=` 一起引用"写进门 6 报告口径 | TM `271c764`（51/51）；QA 复验 D1/D3 与 8 个红用例；PM 独立复现：`source: my-guess` 绿、`measured:true`+`value`+`mock-fixtures` 绿、两 flag → `EXIT=2` |
 | v5.3 | D1 关闭：§0.1 门 6 改「**仅离线档**」并带 U1；§6 三档表加「实现状态」列（离线 ✅ / 路径触发 ⚠️ 缩源未实现 / 在线全量 ❌）；§6.1 第 7 条改「已实现（`e31dbdc`）」；差距登记表重构为带**可守性**四列，收 U1–U5 + D3 + U6/U7（`靠门 3`），并单列**不可守三条**；目标改为「`可守·未实现` 栏空」 | TM `e31dbdc`（56/56）；QA 扫出 U1–U6 并复核 D1；PM 独立复现 D1 三例（`EXIT=1`，违规行仅 `cost.source`）+ 用 `import` 清单确认脚本零网络、不读 registry/fixtures |
+| v5.4 | 新增 §6.0.1 U2 验收判据 A1–A10（PM 签）；**A6 修订 catalog §9.1 实现口径**：映射表条目带可选 `fail_kind`，`silent` 走 `completed` + `quality-gate:*` 分支，废除"每条标签一律 notEquals: completed"；§6.0 加 `--fail-map` 契约（仅测试注入面、入口禁用）与 JSON 定位口径（line 恒 1、以 field 为准、不加行号索引）；A7 要求"跳过"与"跑了 0 条"在输出里可区分 | TM `54bc833`（76/76，A1–A5/A10）；QA 复核 D1 签 + 提 U2-1/U2-2/U2-3；PM 独立复现：合规 silent 条目被 `fixture.evidence-weak` 拒（P0 属实）、仓外 `--file` 打 notice 后整层跳过且汇总与"跑了 0 条"同句（故把 QA 的"静默跳过"更正为"豁免有声明、但状态不可区分"） |
