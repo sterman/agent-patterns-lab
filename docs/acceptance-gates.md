@@ -162,6 +162,23 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 **必填字段**：`fails_when:`（1–3 标签）、`fail_kind:`、`injected_globals:`、`cost:`（见 §6.1）。
 
+### 6.0 入口契约（PM 定，实现只能对齐）
+
+| 项 | 值 | 约束来源 |
+|---|---|---|
+| 脚本 | `scripts/verify-docs.mjs` | 两页 `doc.md` front-matter 注释已写死此路径（工件先承诺，实现对齐） |
+| 命令 | `pnpm gate:docs`（独立二进制） | 文档红不得表现成单测红；红因要看 `file:line:field`，不是 vitest 堆栈 |
+| 唯一阻塞入口 | `pnpm verify = test && gate:docs && build` | 现无 `.github/workflows`，不存在 CI 口径，故先定本地单入口 |
+| 退出码 | 违规 **非零**退出，禁止只打日志 | 没有退出码的门 = 没有门 |
+| 单文件 | 支持 `--file <doc.md>` | 路径触发档要求只校验改动页 |
+| 报错格式 | `file:line:field` | 可定位 |
+| 词表 | 从本 catalog §3 **解析**，禁止硬编码副本 | 硬编码等于把词表漂移从文档搬进代码 |
+| 时钟 | `--now <ISO>` 注入，禁读真实时钟 | `verified ≤90 天` 若读真实时钟，门 6 自己不确定，与门 5 的注入原则冲突 |
+
+**反向门**：catalog §3 与脚本解析结果不一致时也必须红（一条测试即可），否则"词表真源"随时会分家。
+
+**用例下限**：字段缺失 × 值非法 × 词表外标签 × 过期 `verified` 四类都必须各有一条红用例；只测"值非法"不算实现。
+
 ### 6.1 成本：三个数分开命名（v5，采纳 AIM §7.6/§7.7）
 
 **一个 ratio 装不下三件事**，必须分开命名、分开显示：
@@ -170,7 +187,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 |---|---|---|
 | `stepRatio` | 这个模式**内部**越走越贵吗 | 本页第一次调用 |
 | `premiumRatio` | **用它比不用它**贵几倍 | `fixture.oneshot`（同任务单次直调基线） |
-| `workRatio` | 它有没有在空转（事件/handoff 数 vs 节点数） | 节点数 |
+| `workRatio` | 它有没有在空转（`spinRatio`：`handoff 次数 / max(1, llm.call 次数)`，见 catalog §9.2） | 模型调用次数 |
 
 规则：
 

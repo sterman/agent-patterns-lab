@@ -31,7 +31,7 @@
 
 | # | 模式 | 事件类型 | 关键前提 | fails_when 标签 |
 |---|---|---|---|---|
-| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `unclear_agent_boundary` |
+| 11 | supervisor | `handoff` `step` | 子 agent 边界清晰 | `no_termination_condition` |
 | 12 | reflection | `step` `note` | **必须与 #5 同页对照**：有外部信号 vs 无 | `same_source_judge_no_signal` |
 | 13 | self-consistency | `step` `llm.call` | 采样真独立 | `correlated_samples` |
 | 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | `unsupported_by_retrieval` |
@@ -43,8 +43,16 @@
 `no_checkpoint_between_steps` `ambiguous_class_boundary` `hidden_branch_dependency`
 `unplannable_subtasks` `same_source_judge_no_signal` `unverifiable_tool_result`
 `no_schema_retry` `no_eviction_policy` `stale_rule_definition` `approval_fatigue`
-`unclear_agent_boundary` `correlated_samples` `unsupported_by_retrieval`
+`no_termination_condition` `correlated_samples` `unsupported_by_retrieval`
 `non_resumable_state` `unmeasured_cost`
+
+**变更记录**
+
+- 2026-11-08（PM 签）：新增 `no_termination_condition`，同时移除 `unclear_agent_boundary`。
+  理由：supervisor 页唯一可触发的 fail 是**永不终止 → `steps-over-max:40`**（`src/scenarios/orchestration/supervisor/fixtures.ts` 的
+  `expect.marker` 即此值），`unclear_agent_boundary` 描述的是设计期属性，页面上无法被 fixture 触发，
+  与本节的硬约束自相矛盾。若将来确有页面能演示"边界不清"，必须**带 fail fixture 一起**重新加回。
+  词表总数保持 15。
 
 **硬约束**：每个标签必须在**该页 fixture 表**里有至少一个可触发的 `fail` fixture，
 其事件流出现与标签对应的证据（`terminatedBy != completed`，或 `guard.block`，或该页专属 `note`）。
