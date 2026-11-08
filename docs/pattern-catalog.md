@@ -21,7 +21,7 @@
 | 3 | parallelization | `step` `llm.call` | — | ≈K×（K=分支） | `hidden_branch_dependency` |
 | 4 | orchestrator-workers | `handoff` `step` `llm.call` | 规划能力 | ≈5–15× | `unplannable_subtasks` |
 | 5 | evaluator-optimizer | `step` `llm.call` `note` | **可验证裁判信号** | ≈3–10× | `same_source_judge_no_signal` |
-| 6 | ReAct（工具循环） | `tool.call` `tool.result` `step` | function calling | ≈3–10× | `unverifiable_tool_result` |
+| 6 | ReAct（工具循环） | `tool.call` `tool.result` `step` | function calling | ≈3–10× | `unverifiable_tool_result` `no_termination_condition` |
 | 7 | 结构化输出 | `llm.call` `guard.block` | 格式约束 | ≈1.2× | `no_schema_retry` |
 | 8 | 记忆（写/读） | `memory.write` `memory.read` | 检索质量 | ≈+1× 写 / +1× 读 | `no_eviction_policy` |
 | 9 | 护栏 / 守卫 | `guard.block` `note` | — | ≈0 | `stale_rule_definition` |

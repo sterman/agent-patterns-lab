@@ -141,7 +141,7 @@ describe('门 6 · A11 正面：同页两档各绑一条 fixture，证据各取�
   it('副本全量跑 → EXIT=0，四条标签全跑过（fixtures=4/4），多档页不再互相覆盖', () => {
     const r = runGate(fixtureRepo())
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=4/4')
+    expect(r.stdout).toContain('fixtures=8/8')
     expect(r.stdout).not.toContain('✗')
   })
 
