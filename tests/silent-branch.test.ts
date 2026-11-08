@@ -1,0 +1,148 @@
+// A6 的正面判据要做到端到端：合规 silent 条目必须绿。
+// 但仓库里现在 16 页全是 mechanism —— 门跑的又是页面真代码，所以「silent 绿」在一份
+// **带 silent 页的临时仓库副本**上验：不往产品里塞一个假页（卡的范围也不含新增页），
+// 也不给门加第二个注入面（那会削弱 A8）。副本里除了新增那一页，脚本与数据都是原物。
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+
+const REPO = resolve(import.meta.dirname, '..')
+
+const SILENT_DOC = `---
+title: 质量门 silent 示范页
+verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
+fails_when: [no_checkpoint_between_steps] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: silent # 跑完了、但内容是次品，只被质量门拦下（catalog §9.1）
+injected_globals: []
+cost:
+  unit: char-ratio
+  measured: false
+  range: [1, 2]
+  source: mock-fixtures
+sources:
+  - url: https://example.com/silent
+    kind: official
+    assert: ["quality-gate"]
+tools: []
+---
+
+## 这个示范页证明什么
+
+流程正常结束（terminatedBy = completed），但内容不合格，只有质量门看得见 —— 这是 silent 失效。
+`
+
+const SILENT_SCENARIO = `// 跑完但内容次品：两章写成同一段，质量门发 guard.block 后函数照常返回。
+interface Ctx {
+  emit: (e: { type: string; [k: string]: unknown }) => void
+  llm: (prompt: string) => Promise<string>
+}
+
+export default async function run(ctx: Ctx) {
+  const a = await ctx.llm('写第一章')
+  const b = await ctx.llm('写第二章')
+  ctx.emit({ type: 'note', text: \`\${b} [marker:第二章完成]\` })
+  if (a.slice(0, 6) === b.slice(0, 6)) ctx.emit({ type: 'guard.block', rule: 'quality-gate:chapters-duplicate' })
+}
+`
+
+const SILENT_FIXTURES = `// fail 档：两章拿到同一段文本 —— 输入合法、流程合法，坏的是内容。
+import type { Fixture } from '../../../runtime/mock'
+
+export const fail: Fixture = {
+  llm: () => '同一个开头，于是两章重复。',
+}
+`
+
+const SILENT_TAG = 'no_checkpoint_between_steps'
+const tmpDirs: string[] = []
+
+/** 复制一份可跑的仓库副本（含依赖软链），在里面加一个 silent 页与它的映射表条目。 */
+const fixtureRepo = (mutateMap?: (m: any) => void) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gate6-silent-'))
+  tmpDirs.push(dir)
+  for (const p of ['scripts', 'docs', 'src', 'package.json']) cpSync(join(REPO, p), join(dir, p), { recursive: true })
+  symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'), 'dir')
+  const pageDir = join(dir, 'src/scenarios/quality/silent-demo')
+  mkdirSync(pageDir, { recursive: true })
+  writeFileSync(join(pageDir, 'doc.md'), SILENT_DOC)
+  writeFileSync(join(pageDir, 'scenario.ts'), SILENT_SCENARIO)
+  writeFileSync(join(pageDir, 'fixtures.ts'), SILENT_FIXTURES)
+  const mapPath = join(dir, 'src/registry/fail-fixtures.json')
+  const map = JSON.parse(readFileSync(mapPath, 'utf8'))
+  map.pages['silent-demo'] = {
+    runtime: 'hand-written',
+    tags: {
+      [SILENT_TAG]: {
+        fixture: 'fail',
+        fail_kind: 'silent',
+        why: '两章写成同一段：流程正常结束，只有质量门看得见',
+        evidence: [
+          { kind: 'terminatedBy', equals: 'completed' },
+          { kind: 'guard.block', rule: 'quality-gate:chapters-duplicate' },
+        ],
+      },
+    },
+  }
+  mutateMap?.(map)
+  writeFileSync(mapPath, JSON.stringify(map, null, 2))
+  return dir
+}
+
+const runGate = (dir: string, args: string[] = []) =>
+  spawnSync(process.execPath, [join(dir, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1' },
+  })
+
+afterAll(() => {
+  for (const d of tmpDirs) rmSync(d, { recursive: true, force: true })
+})
+
+describe('门 6 · A6 正面判据：合规 silent 条目端到端必须绿', () => {
+  it('带一个 silent 页的副本仓库 → EXIT=0，fixtures=3/3（P0：这些页以前写不出合规证据）', () => {
+    const r = runGate(fixtureRepo())
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('fixtures=3/3')
+    expect(r.stdout).not.toContain('✗')
+  })
+
+  it('同一副本里 silent 条目写成 notEquals: completed → 红（分支不是两个方向都放行）', () => {
+    const dir = fixtureRepo((m) => {
+      m.pages['silent-demo'].tags[SILENT_TAG].evidence = [{ kind: 'terminatedBy', notEquals: 'completed' }]
+    })
+    const r = runGate(dir)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.evidence-kind]')
+    expect(r.stdout).toContain('silent 形态必须同时有')
+  })
+
+  it('副本里 silent 页缺 guard.block{quality-gate:*} → 红（completed 单独不够）', () => {
+    const dir = fixtureRepo((m) => {
+      m.pages['silent-demo'].tags[SILENT_TAG].evidence = [{ kind: 'terminatedBy', equals: 'completed' }]
+    })
+    const r = runGate(dir)
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('quality-gate')
+  })
+})
+
+describe('门 6 · A6 反面判据：mechanism 页不许用 equals: completed', () => {
+  it('真表把 prompt-chaining 的终止证据换成 equals: completed → 红，码恰为 fixture.evidence-weak', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gate6-mech-'))
+    tmpDirs.push(dir)
+    const map = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8'))
+    map.pages['prompt-chaining'].tags[SILENT_TAG].evidence = [{ kind: 'terminatedBy', equals: 'completed' }]
+    const mapFile = join(dir, 'mech.json')
+    writeFileSync(mapFile, JSON.stringify(map))
+    const r = spawnSync(process.execPath, [join(REPO, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', '--fail-map', mapFile], {
+      cwd: REPO,
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('[fixture.evidence-weak]')
+    expect(r.stdout).toContain('mechanism 形态必须有 terminatedBy ≠ completed')
+  })
+})
