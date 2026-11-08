@@ -16,11 +16,21 @@ import vue from '@vitejs/plugin-vue'
 //
 // plugins 与 vite.config.ts 一致（vue）：测试用到 SFC 时行为不变；两份分开是为了让测试配置
 // 单独可审，导入另一边会带来 config 加载器告警（import "./vite.config" 无扩展名）。
+//
+// testTimeout = 120s（v5.18 / t_005e9440，成因已定性）：默认 5s 是**判据之外的预算**，
+// 而这套用例里有 ~15 条端到端用例要 `spawnSync` 起真 CLI（`scripts/verify-docs.mjs`）跑门 6，
+// 每条用例 1–3 次、单次 0.74s（空载实测）/ 最多约 3.6s（21 文件并行的满载下），整条用例的墙上时间
+// 空载 4.1s、满载观测到 10.8s。5s 预算在满载时会先于任何断言触发，报出来的却是
+// `Error: Test timed out in 5000ms`——看着像门坏了，其实是预算不够（10 次全量跑里 4 次如此）。
+// 抬高预算**不改任何断言**：门 6 的退出码与违规码仍是唯一的判定依据；用例自己的
+// `spawnSync` 加了 30s 上限（`tests/gate6-u15-u16.test.ts`），子进程真挂住会以
+// `status=null signal=SIGTERM` 报红，而不是慢慢耗光预算。120s ≈ 满载最差观测值的 11 倍。
 export default defineConfig({
   plugins: [vue()],
   test: {
     exclude: [...configDefaults.exclude, '**/.worktrees/**', '**/dist/**'],
     update: 'none',
     globalSetup: ['./tests/global-setup.ts'],
+    testTimeout: 120_000,
   },
 })
