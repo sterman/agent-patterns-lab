@@ -1,5 +1,16 @@
-// 门 2b：每页 ok / fail 两态。断言全是精确值 + 该页 marker，不用「不等于」。
+// 门 2b（docs/acceptance-gates.md §2b）：每页 ok / fail 两态。断言全是精确值 + 该页 marker，不用「不等于」。
 // fail 态也走契约校验：坏得对，也是契约的一部分。
+//
+// 逐条对齐 §2b 原文：
+//   ok   = 本页 ok marker 出现 + `terminatedBy === 'completed'`
+//   fail = **精确** `terminatedBy`（禁 `!= completed`）+ 本页 fail marker **作为类型化事件**
+//          （`guard.block{rule}` / 专属 `note`），**禁子串匹配**
+//   两态共同：`validate` 空、无 `fallback:used`、无 `cost_measured === true`
+//
+// v5.16（t_eba01e68）改的就是 fail 侧那条子串断言（原 U14：`expect(json(trace)).toContain(marker)`）：
+// 整条 trace 的 JSON 里出现某段文本，异常消息也能满足它（第 1 页 `guard.block{rule:'checkpoint-failed'}`
+// 与 `Error('checkpoint-failed: …')` 同字符串，删掉 emit 那行测试照样绿）。现在改成
+// 「事件类型 + 字段精确相等」，异常消息再也不能冒充类型化证据。
 //
 // 为什么期望值放在测试侧，而不是 scenarios/*/fixtures.ts：
 // fixtures 只是模型桩（喂给页面的假 LLM），它顺带声明「我期望产出什么」没有任何东西
@@ -14,107 +25,145 @@ import { validate, type Ev, type TerminatedBy } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
 import { runScenario } from './helpers'
 
+// 类型化证据的四种形状。前两种是 §2b 点名的形态（`guard.block{rule}` / 专属 `note`），
+// `step` 只用于 ok 侧的形状标记，`textPrefix` 只给「语法层崩溃、没人接得住」的那一页
+// （structured-output：`doc.md` 明写它连 `guard.block` 都没有，凭空补一条就改了业务语义）。
+// 四种都必须「事件类型 + 字段」，没有一种允许「整条 trace 里含某段文本」。
+type Evidence =
+  | { type: 'guard.block'; rule: string }
+  | { type: 'step'; name: string }
+  | { type: 'note'; text: string }
+  | { type: 'note'; textPrefix: string }
+
 interface Expected {
-  ok: { terminatedBy: TerminatedBy; marker: string }
-  fail: { terminatedBy: TerminatedBy; marker: string }
+  ok: { terminatedBy: TerminatedBy; marker: Evidence }
+  fail: { terminatedBy: TerminatedBy; evidence: Evidence }
 }
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
-// 合并后 8 页：batch-1 页（1/2/3/5）的金值在 batch-1 卡里定型，A13 页（6/7/13）的金值随 A13 的
-// 三页一起进表（原来写在 registry 的 expect 字段上，U10 清理后就只剩这里一处真源）。
-// 只有 silent 档的页（routing）fail 位跑的是它的专项档：terminatedBy 仍是 completed，判据是质量门那条 guard.block。
+// 覆盖 registry 全 16 页（手写 13 + 框架 3：orchestrator-workers / supervisor / durable-run）。
+// 只有 silent 档的页（routing / memory / hitl / reflection / rag / cost-budget）fail 位跑的是它的专项档：
+// terminatedBy 仍是 completed，判据是质量门那条 guard.block。
 const EXPECTED: Record<string, Expected> = {
   'prompt-chaining': {
-    ok: { terminatedBy: 'completed', marker: '大纲：3 条' },
-    fail: { terminatedBy: 'error', marker: 'checkpoint-failed' },
+    ok: { terminatedBy: 'completed', marker: { type: 'step', name: '大纲：3 条' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'checkpoint-failed' } },
   },
   routing: {
-    ok: { terminatedBy: 'completed', marker: 'marker:路由完成' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:misrouted' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: '退款工单已建 ticket=T-1042 [marker:路由完成]' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:misrouted' } },
   },
   parallelization: {
-    ok: { terminatedBy: 'completed', marker: 'marker:归并完成' },
-    fail: { terminatedBy: 'error', marker: 'hidden-branch-dependency' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: '导语=导语：fact:复购率 42% 值得强调 [marker:归并完成]' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'hidden-branch-dependency' } },
   },
   'orchestrator-workers': {
-    ok: { terminatedBy: 'completed', marker: 'marker:归并通过 3 个子任务' },
-    fail: { terminatedBy: 'error', marker: 'unplannable-subtasks' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:归并通过 3 个子任务' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'unplannable-subtasks' } },
   },
   'evaluator-optimizer': {
-    ok: { terminatedBy: 'completed', marker: 'marker:终稿 score=10' },
-    fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: '定稿：三个要点都在，补了例子 [marker:终稿 score=10]' } },
+    // §1.1 的类型化证据：预算耗尽留的那条 guard.block，不是 error note 里的字符串
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'steps-over-max' } },
   },
   react: {
-    ok: { terminatedBy: 'completed', marker: 'marker:react 收尾 tool=lookup' },
-    fail: { terminatedBy: 'error', marker: 'unverifiable-tool-result' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:react 收尾 tool=lookup' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'unverifiable-tool-result' } },
   },
   'structured-output': {
-    ok: { terminatedBy: 'completed', marker: 'marker:structured 一轮通过' },
-    fail: { terminatedBy: 'error', marker: 'json-parse-failed' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:structured 一轮通过' } },
+    // 语法层：JSON.parse 抛错，本页**没有**任何 guard 接住（doc.md 的教学点就是这个）。
+    // 证据只能是 runtime 收尾写的那条 note，前缀是本页自己包装的具名错误码 `json-parse-failed: `，
+    // 后面跟着 SyntaxError 原文——所以此处是「类型 + 具名前缀」，不是整条 trace 的子串。
+    fail: { terminatedBy: 'error', evidence: { type: 'note', textPrefix: 'error: json-parse-failed: ' } },
   },
   memory: {
-    ok: { terminatedBy: 'completed', marker: 'marker:记忆命中 7 天' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:stale-memory' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:记忆命中 7 天' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:stale-memory' } },
   },
   guardrails: {
-    ok: { terminatedBy: 'completed', marker: 'marker:放行 ORD-1024' },
-    fail: { terminatedBy: 'error', marker: 'stale-rule:order-id-format' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:放行 ORD-1024 → 已受理' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'stale-rule:order-id-format' } },
   },
   hitl: {
-    ok: { terminatedBy: 'completed', marker: 'marker:审批有驳回 1/5' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:approval-fatigue' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:审批有驳回 1/5' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:approval-fatigue' } },
   },
   supervisor: {
-    ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
-    fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:终稿 turns=2' } },
+    // 框架页同样走 §1.1 的预算证据（18 次 handoff、1 次模型调用的典型坏法）
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'steps-over-max' } },
   },
   reflection: {
-    ok: { terminatedBy: 'completed', marker: 'marker:reflection 外部校验通过 轮=1' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:self-judge-no-signal' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:reflection 外部校验通过 轮=1' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:self-judge-no-signal' } },
   },
   'self-consistency': {
-    ok: { terminatedBy: 'completed', marker: 'marker:self-consistency 票=16×2' },
-    fail: { terminatedBy: 'error', marker: 'vote-disagreement' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:self-consistency 票=16×2' } },
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'vote-disagreement' } },
   },
   rag: {
-    ok: { terminatedBy: 'completed', marker: 'marker:RAG 有据作答 数字=-' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:unsupported-by-retrieval' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:RAG 有据作答 数字=-' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:unsupported-by-retrieval' } },
   },
   'durable-run': {
-    ok: { terminatedBy: 'completed', marker: 'marker:durable-run 复原 fetch 续跑至 fetch/draft/review' },
-    fail: { terminatedBy: 'error', marker: 'marker:durable-run 检查点不可解析 重跑 3 步' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:durable-run 复原 fetch 续跑至 fetch/draft/review' } },
+    // 复原失败是框架页里唯一「没有 guard.block」的失效形态：证据就是本页写明的那条定位 note，
+    // 全文精确相等（重跑的步数变了就得改表，不能靠子串含混过去）。
+    fail: { terminatedBy: 'error', evidence: { type: 'note', text: 'marker:durable-run 检查点不可解析 重跑 3 步' } },
   },
   'cost-budget': {
-    ok: { terminatedBy: 'completed', marker: 'marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5' },
-    fail: { terminatedBy: 'completed', marker: 'quality-gate:unmeasured-cost' },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5' } },
+    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:unmeasured-cost' } },
   },
 }
 
-const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)
+// 类型化匹配：先比事件类型，再比该类型的字段（精确相等或具名前缀）。没有「整条 trace」这条通道。
+function matchesEvidence(e: Ev, want: Evidence): boolean {
+  if (e.type !== want.type) return false
+  if (want.type === 'guard.block') return e.rule === want.rule
+  if (want.type === 'step') return e.name === want.name
+  if ('textPrefix' in want) return typeof e.text === 'string' && e.text.startsWith(want.textPrefix)
+  return e.text === want.text
+}
+
+const countEvidence = (events: Ev[], want: Evidence) => events.filter((e) => matchesEvidence(e, want)).length
+
+const showEvidence = (w: Evidence): string => {
+  if (w.type === 'guard.block') return `${w.type}{rule:'${w.rule}'}`
+  if (w.type === 'step') return `${w.type}{name:'${w.name}'}`
+  if ('textPrefix' in w) return `${w.type}{text ^= '${w.textPrefix}'}`
+  return `${w.type}{text:'${w.text}'}`
+}
+
 const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 'note' && String(e.text).includes(needle))
 
-describe('门 2b：scenario:fixture-marker（ok / fail 两态）', () => {
+describe('门 2b：scenario:fixture-marker（全 16 页 ok / fail 两态）', () => {
   for (const s of scenarios) {
-    it(`${s.id} · ok 态：completed + 本页 marker + 契约干净`, async () => {
+    it(`${s.id} · ok 态：completed + 本页 ok marker + 契约干净`, async () => {
       const expected = EXPECTED[s.id]
       expect(expected, `registry 里的 ${s.id} 缺少期望值条目`).toBeDefined()
       const trace = await runScenario(s, 'ok')
+      expect(trace.terminatedBy).toBe('completed')
       expect(trace.terminatedBy).toBe(expected.ok.terminatedBy)
-      expect(json(trace)).toContain(expected.ok.marker)
+      const hits = countEvidence(trace.events, expected.ok.marker)
+      expect(hits, `ok 态应恰有一条 ${showEvidence(expected.ok.marker)}，实际 ${hits} 条；事件流=${JSON.stringify(trace.events)}`).toBe(1)
       expect(validate(trace, trace.declared)).toEqual([])
-      expect(hasNote(trace.events, FALLBACK_MARKER)).toBe(false)
+      expect(hasNote(trace.events, FALLBACK_MARKER), '该页 fixture 没命中，落到了全局兜底').toBe(false)
       expect(trace.events.every((e) => e.cost_measured !== true)).toBe(true)
     })
 
-    it(`${s.id} · fail 态：精确 terminatedBy + 本页 fail marker + 契约干净（坏得对）`, async () => {
+    it(`${s.id} · fail 态：精确 terminatedBy + 类型化证据 + 契约干净（坏得对）`, async () => {
       const expected = EXPECTED[s.id]
       expect(expected, `registry 里的 ${s.id} 缺少期望值条目`).toBeDefined()
       const trace = await runScenario(s, 'fail')
       expect(trace.terminatedBy).toBe(expected.fail.terminatedBy)
-      expect(json(trace)).toContain(expected.fail.marker)
+      const hits = countEvidence(trace.events, expected.fail.evidence)
+      expect(hits, `fail 态应恰有一条 ${showEvidence(expected.fail.evidence)}，实际 ${hits} 条；事件流=${JSON.stringify(trace.events)}`).toBe(1)
       // 异常路径最容易随手 emit 一个没进白名单的类型
       expect(validate(trace, trace.declared)).toEqual([])
-      expect(hasNote(trace.events, FALLBACK_MARKER)).toBe(false)
+      expect(hasNote(trace.events, FALLBACK_MARKER), '该页 fixture 没命中，落到了全局兜底').toBe(false)
+      expect(trace.events.every((e) => e.cost_measured !== true)).toBe(true)
     })
   }
 
@@ -124,6 +173,20 @@ describe('门 2b：scenario:fixture-marker（ok / fail 两态）', () => {
     const registryIds = scenarios.map((s) => s.id).sort()
     const tableIds = Object.keys(EXPECTED).sort()
     expect(tableIds).toEqual(registryIds)
+  })
+
+  // 护栏：证据形状只许 §2b 点名的那几种，禁止退回「整条 trace 含子串」。
+  it('证据形状白名单：没有 substring 通道', () => {
+    const shapes = new Set<string>()
+    for (const { ok, fail } of Object.values(EXPECTED)) {
+      for (const w of [ok.marker, fail.evidence]) {
+        shapes.add(w.type)
+        const keys = Object.keys(w).filter((k) => k !== 'type').sort()
+        expect(keys, `证据 ${showEvidence(w)} 的字段必须是「类型 + 一个字段」`).toHaveLength(1)
+        expect(['rule', 'name', 'text', 'textPrefix'], `证据字段 ${keys.join(',')} 不在白名单`).toContain(keys[0])
+      }
+    }
+    expect([...shapes].sort()).toEqual(['guard.block', 'note', 'step'])
   })
 })
 

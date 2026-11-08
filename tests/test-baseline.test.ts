@@ -10,7 +10,9 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import viteConfig from '../vite.config'
+// 门 2（v5.16）：测试配置从 vite.config.ts 迁到 vitest.config.ts —— exclude 的守卫跟着搬，
+// 否则「配置写对但没人验」会静默失效。读的是 vitest 真正加载的那份配置。
+import vitestConfig from '../vitest.config'
 
 const REPO = resolve(import.meta.dirname, '..')
 const TESTS = join(REPO, 'tests')
@@ -58,7 +60,7 @@ describe('测试基线：收集到的用例文件 == 主树 tests/ 的真实文�
   }, 180_000)
 
   it('配置显式排除 .worktrees/**，并保留 node_modules/dist 默认排除', () => {
-    const exclude = (viteConfig as { test?: { exclude?: string[] } }).test?.exclude ?? []
+    const exclude = (vitestConfig as { test?: { exclude?: string[] } }).test?.exclude ?? []
     expect(exclude.some((p) => p.includes('.worktrees'))).toBe(true)
     expect(exclude.some((p) => p.includes('node_modules'))).toBe(true)
     expect(exclude.some((p) => p.includes('dist'))).toBe(true)
