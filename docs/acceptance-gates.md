@@ -26,9 +26,9 @@
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
-| 门 6 文档 | 已落地（`260f62e`）：2 页 / 词表 15 条 / `file:line:field` / 四类红用例；**待改**：入口 `--now $(date -I)` 未按 §6.0 换成脚本内 `--now-today`（Windows 会硬失败） |
+| 门 6 文档 | 已落地（`271c764`）：2 页 / 词表 15 条 / 51 用例；入口 `--now-today`（全仓无 shell 替换）；**未闭合 D1**：`cost.source` 闭集与 `mock-fixtures` 配对规则**未实现**——PM 实测 `source: my-guess` → 绿 `EXIT=0`，`measured:true`+`value:4.2`+`source:mock-fixtures` → 绿 `EXIT=0` |
 | 门 7 范围 | **0** |
-| 测试基线 | `pnpm test` 46/46，4 文件，607 ms；`pnpm gate:docs` 绿（2 页，now=2026-11-08）；`pnpm build` 1.18 s；首屏 **32.03** KB gz（本轮实测）/ worker 47.25 / 框架 chunk 311.4 gz（沿用上轮基线，本轮未重测） |
+| 测试基线 | `pnpm test` **51/51**，4 文件（耗时随机器 0.6–0.9 s）；`pnpm gate:docs` 绿（2 页，`now=2026-11-08`）；`pnpm build` 517 ms；首屏 **32.03** KB gz / worker 47.25 / 框架 chunk 311.4 gz（后两项沿用上轮基线，未重测） |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -162,6 +162,9 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 **必填字段**：`fails_when:`（1–3 标签）、`fail_kind:`、`injected_globals:`、`cost:`（见 §6.1）。
 
+**报告口径**：`gate:docs` 在 `--now-today` 下按真实日期判过期，所以**绿只对输出里那行 `now=` 有效**。
+引用门 6 结论必须连 `now=` 一起引用；同一提交 90 天后无声变红是日历触发，不是 flake。
+
 ### 6.0 入口契约（PM 定，实现只能对齐）
 
 | 项 | 值 | 约束来源 |
@@ -175,6 +178,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | 词表 | 从本 catalog §3 **解析**，禁止硬编码副本 | 硬编码等于把词表漂移从文档搬进代码 |
 | 时钟 | `--now <ISO>` 注入，且**禁止 shell 拼接**（`$(date -I)` 在 Windows 直接失败）；入口改用脚本内 `--now-today`，由脚本解析当天日期并**固定打印** `now=YYYY-MM-DD` | `verified ≤90 天` 若读真实时钟，门 6 自己不确定，与门 5 的注入原则冲突；跨平台由脚本承担，不由 `package.json` 的 shell 方言承担 |
 | 缺省语义 | 不传 `--now` 也不传 `--now-today` → **跳过**过期检查并打 notice，脚本永不隐式读时钟 | 同一份 doc 在任意日期结论一致，`verified: null` 不产生假红 |
+| flag 冲突 | `--now` 与 `--now-today` **同时给** → 用法错误 **退出码 2**，不猜谁优先 | 两路日期来源冲突时选一个就是替用户下结论 |
 
 **反向门**：catalog §3 与脚本解析结果不一致时也必须红（一条测试即可），否则"词表真源"随时会分家。
 **反向门第二层**（TM 加，PM 认）：catalog **§1/§2 表格里的标签必须 ⊆ §3 词表**。这两处曾各自漂移一次（§2 写 `unclear_agent_boundary`、页上写 `no-termination-condition`），现在由机器守；`verifyCatalog` 不依赖被校验的 `doc.md` 是否存在。
@@ -189,6 +193,16 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | `unit: token-ratio` | 必须 `measured: true`（mock 阶段只准 `char-ratio`） |
 | 未知 front-matter 字段 | 红（新增字段先改本节） |
 | `license: unknown` | 必须配 `license_source: none-found`，且打 ⚠️ notice |
+
+**已知未守规则（本表是真源：规格写了但代码没守的，必须列在这里，不许让门看起来比实际严）**
+
+| 规则 | 现状 | 处置 |
+|---|---|---|
+| `cost.source` 闭集（§6.1 第 7 条） | **未实现**（D1）：`scripts/verify-docs.mjs` 只判 `typeof === string`；PM 实测 `source: my-guess` 绿 | 待修，范围见 §6.1 第 7 条 |
+| `mock-fixtures` 必须配 `measured:false` + `range` | **未实现**（D1 同条）：`measured:true` + `value: 4.2` + `source: mock-fixtures` 实测绿 | 同上 |
+| `task_id` 只在该页确有「同任务两栏」时才写 | **无机器守卫**（D3）：在 `TOP_KEYS` 内放行，写什么都不红；catalog §9.3 的语义规则无对应断言 | 预登记，当前无页面写该字段，不扩范围 |
+
+**文案纪律**：报错文案里列出的枚举/规则，必须是代码真在比的东西。出现"文案列了枚举、代码没比"（D1 的原始形态），按缺陷处理，不按文案问题处理。
 
 ### 6.1 成本：三个数分开命名（v5，采纳 AIM §7.6/§7.7）
 
@@ -209,6 +223,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 5. **成本 ≠ 工作量**：`workRatio` 存在的唯一理由就是这条——supervisor 的 fail 态是 18 次分派 / 1 次模型调用，界面若只显示一个成本数，读者会以为"模型被调了 18 次"。
 6. **可追性**：页面上每个数字必须能追到是哪个 ratio（§3 的 `data-ratio` 契约），否则三种缺口混进一个数字，门照样绿。
 7. **`source` 取值枚举（PM 定，闭集）**：`catalog-v1` / `<URL>` / `author-estimate` / `mock-fixtures`。
+   **实现状态：未实现（D1，见 §6.0 未守规则表）** —— 本条的判据是闭集之外红 + 配对要求，修复前门 6 报告不得声称本条已守。
    `mock-fixtures` = 数字来自本页 fixture 在 mock 下的**实跑**（确定性、可复现），不是作者估计；
    它必须与 `measured: false` + 区间同时出现（mock 数字不许冒充实测），且页面措辞不得出现"实测"。
    依据：两页现有 `cost.source` 已是 `mock-fixtures`（prompt-chaining 3.4/5.9、supervisor ok 2.2 / fail 1.0），
@@ -274,3 +289,4 @@ cost:
 | v4 | 门 4/5 改宿主契约；§7.1 预登记五条隔离门；`limit` 拆两条；门 2b 加 `fail_kind`；成本改元组 | QA 宿主耦合批评、TM 实现、AIM §7/§8 |
 | v5 | 新增 `schema:budget-exhaustion-typed`（预算耗尽必须类型化，不改 enum）；门 2b 禁子串匹配；门 3 增 `no-framework-chunk-on-handwritten` 与 `data-ratio` 契约；成本拆 `step/premium/work` 三数 + `task_id` 可比性 + 取整规则；体积门补 `framework-chunk ≤380`；白名单加 `@langchain/langgraph` | TM `bd581a7`（3′ 落地、双 worker 入口）、AIM 的分母/空转/取整实测、PM 复核 `core.ts:59` 把预算耗尽混进 `error` |
 | v5.1 | 门 6 落地（`260f62e`）：§6.0 入口契约 + 反向门第二层（§1/§2 ⊆ §3）+ 四类红用例下限 + 四项收紧；§6.1 第 7 条 `source` 闭集加 `mock-fixtures`；§7.2 类型门预登记（基线 8 错，未生效）；`--now` 禁 shell 拼接，改脚本内 `--now-today` | TM 门 6 交付与 21 条用例；PM 实测 `tsc --noEmit` = 8 错 / 退出码 1，四文件均非门 6 范围 |
+| v5.2 | §0.1 门 6 与测试基线按 `271c764` 重写；§6.0 加 flag 冲突条款（两 flag 同给 → 退出码 2）与**已知未守规则表**（D1 source 闭集/配对未实现、D3 `task_id` 无守卫）+ 文案纪律；§6.1 第 7 条标「实现状态：未实现」；把"总结论随 `now=` 一起引用"写进门 6 报告口径 | TM `271c764`（51/51）；QA 复验 D1/D3 与 8 个红用例；PM 独立复现：`source: my-guess` 绿、`measured:true`+`value`+`mock-fixtures` 绿、两 flag → `EXIT=2` |
