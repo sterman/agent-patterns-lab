@@ -92,5 +92,5 @@ export async function execute(opts: {
   }
 
   events.push({ type: 'run.end', terminatedBy })
-  return { runId, events, terminatedBy, declared }
+  return { runId, limit, events, terminatedBy, declared }
 }

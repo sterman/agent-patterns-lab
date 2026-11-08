@@ -27,7 +27,7 @@ async function run() {
   violations.value = []
   errorText.value = null
   terminatedBy.value = null
-  const trace = await runner.run(code.value)
+  const trace = await runner.run(code.value, scenario.id)
   runId.value = trace.runId
   events.value = trace.events
   terminatedBy.value = trace.terminatedBy

@@ -11,6 +11,8 @@ export interface Declared {
 
 export interface Trace {
   runId: number
+  // 本次运行实际使用的步数上限；validate 比它，不比常量（常量比对是死断言）
+  limit?: number
   events: Ev[]
   terminatedBy: TerminatedBy
   declared?: Declared
@@ -40,7 +42,10 @@ export function validate(trace: Trace, declared: Declared = {}): string[] {
   if (events.at(-1)?.type !== 'run.end') fails.push('first-start-last-end:tail')
   const last = (events.at(-1)?.terminatedBy ?? terminatedBy) as string
   if (!TERMINATORS.includes(last)) fails.push('terminated-by-enum')
-  if (events.length > MAX_STEPS) fails.push('steps-under-max')
+  const limit = trace.limit ?? MAX_STEPS
+  if (events.length > limit) fails.push('steps-under-max')
+  // 页面不许偷偷把上限调大来换绿
+  if (trace.limit !== undefined && trace.limit !== MAX_STEPS) fails.push(`limit-not-overridden:${trace.limit}`)
   for (const e of events) {
     if (e.type === 'handoff' && !agents.includes(e.to as string)) {
       fails.push(`handoff-target-exists:${String(e.to)}`)

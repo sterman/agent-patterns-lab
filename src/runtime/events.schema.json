@@ -1,20 +1,61 @@
 {
   "$id": "runtime/events.schema.json",
   "maxSteps": 40,
-  "terminatedBy": ["completed", "timeout", "error", "aborted"],
+  "terminatedBy": [
+    "completed",
+    "timeout",
+    "error",
+    "aborted"
+  ],
   "types": {
-    "run.start": ["runId"],
-    "step": ["name"],
-    "llm.call": ["model", "promptChars"],
-    "tool.call": ["tool", "argsShape"],
-    "tool.result": ["tool", "ok"],
-    "handoff": ["from", "to"],
-    "memory.write": ["key"],
-    "memory.read": ["key", "hit"],
-    "guard.block": ["rule"],
-    "hitl.ask": ["question"],
-    "hitl.answer": ["approved"],
-    "note": ["text"],
-    "run.end": ["terminatedBy"]
+    "run.start": [
+      "runId"
+    ],
+    "step": [
+      "name"
+    ],
+    "llm.call": [
+      "model",
+      "promptChars"
+    ],
+    "tool.call": [
+      "tool",
+      "argsShape"
+    ],
+    "tool.result": [
+      "tool",
+      "ok"
+    ],
+    "handoff": [
+      "from",
+      "to"
+    ],
+    "memory.write": [
+      "key"
+    ],
+    "memory.read": [
+      "key",
+      "hit"
+    ],
+    "guard.block": [
+      "rule"
+    ],
+    "hitl.ask": [
+      "question"
+    ],
+    "hitl.answer": [
+      "approved"
+    ],
+    "note": [
+      "text"
+    ],
+    "run.end": [
+      "terminatedBy"
+    ],
+    "llm.result": [
+      "model",
+      "outputChars",
+      "cost_measured"
+    ]
   }
 }
