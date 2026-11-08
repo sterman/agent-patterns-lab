@@ -29,7 +29,7 @@ tools: [] # 外部裁判是页内规则函数，不引第三方库
 
 | 页 | 循环骨架 | 裁判 | 失效形态 | 标签 |
 |---|---|---|---|---|
-| [页 5 评测-优化](../base/evaluator-optimizer/doc.md) | 出稿 → 评审 → 改写 | 同源（模型自评） | 分数单调上升、稿子退化（silent）；裁判永不满意撞预算（mechanism） | `same_source_judge_no_signal` + `no_termination_condition` |
+| [页 5 评测-优化](../../base/evaluator-optimizer/doc.md) | 出稿 → 评审 → 改写 | 同源（模型自评） | 分数单调上升、稿子退化（silent）；裁判永不满意撞预算（mechanism） | `same_source_judge_no_signal` + `no_termination_condition` |
 | **本页 反思** | 同上，多一步「先选尺子」 | **外部校验 或 同源自评** | 只有同源自评时判据无效（silent） | `same_source_judge_no_signal` |
 
 两页共用同一个标签，含义恰好互补：页 5 证明「同源裁判会给出噪音」，本页把**噪音的来源**指出来 ——

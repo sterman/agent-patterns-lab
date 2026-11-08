@@ -73,7 +73,7 @@ supervisor 等子 agent 说「足够」，本页等裁判给够分。区别只�
 
 ## 与 reflection 页（页 12）的对照
 
-本页的裁判与生成同源，这一点在页面上是个**前提**；[页 12 反思](../advanced/reflection/doc.md) 把同一套循环
+本页的裁判与生成同源，这一点在页面上是个**前提**；[页 12 反思](../../advanced/reflection/doc.md) 把同一套循环
 拆成两支：任务卡带外部可核验判据时用外部校验，没有时退回同源自评。两页共用 `same_source_judge_no_signal`：
 
 - 本页：裁判**一直**是同源的 → 分数涨、稿子退（`failSilent`），以及裁判永不满意撞预算（`fail`）。
