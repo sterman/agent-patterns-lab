@@ -110,6 +110,29 @@
 2. **框架页确定性专项门** `framework:no_retry_no_jitter`：断言框架配置重试次数 = 1、
    provider = mock。框架自带 backoff/jitter 是确定性门的第二个随机源，靠遮蔽全局挡不住
    （V1 已踩过一次同类坑：门名比它证明的东西大）。框架升级引入的新重试默认值必须被这条门拦住。
+   **判据落地形态（v5.18，U16 关闭，`50282b8`）**：门在 `scripts/lib/framework-determinism.mjs`，
+   **扫描集合由 `src/registry.ts` 的 `runtime: 'framework'` 推出**（不手抄文件名：加一页框架页自动多扫一页，
+   把页的 runtime 改回 `hand-written` 就自动从集合里消失；解析不到 registry / 集合为 0 → fail-closed 红，
+   不许「0 页 = 全绿」）。三条判据：
+   - **重试次数 = 1 ⇔ 图内没有任何重试配置**：`sucrase` 词法级扫 9 个标识符
+     `retryPolicy` / `retryOn` / `maxAttempts` / `initialInterval` / `backoffFactor` / `maxInterval` / `jitter` /
+     `maxRetries` / `retryAttempts`（注释、字符串、对象键里的同名文字不算）。机制依据（E3 读实现，
+     现装 `@langchain/langgraph@1.7.2`）：`dist/pregel/retry.js:69` 没配 `retryPolicy` 就 break（只跑 1 次）、
+     `:71` 配了不写 `maxAttempts` 默认 3、`:75` `jitter ?? true` 默认开（每次重试都调 `Math.random()`）。
+     门**每条都去核实这三个标记**（`checkLanggraphRetryMechanism`），框架升级把默认重试 / 默认 jitter 改掉时
+     **门自己先红**，而不是继续拿一个过期判据判绿。
+   - **provider = mock ⇔ 只走注入的 `ctx.llm`**：框架页 `scenario.ts` + `fixtures.ts` 里不许出现真实 client
+     （`ChatOpenAI` / `AzureChatOpenAI` / `ChatAnthropic` 等 14 个构造器名）、provider SDK 或网络库 import
+     （`@langchain/openai`、`openai`、`@anthropic-ai/*`、`ai`、`axios`、`undici`、`node:https` …；`@langchain/(langgraph|core)`
+     是唯一放行的 `@langchain/*`）、网络出口**调用点**（`fetch(...)` / `XMLHttpRequest` / `WebSocket` / `EventSource`；
+     只把 `fetch` 当步骤名用的字面量不算）、LLM 端点 URL、凭据类 `process.env` 键；且这些页各须至少一处
+     `ctx.llm(...)` 正面锚点（一次都没有 = 「provider = mock」无落点，红）。
+   - **解析失败 fail-closed**：源码读不懂 → `framework:unreadable` 红。
+   **两条变异（v5.18 PM 卡自跑 E2，离线门，恢复后 `git status` 空）**：① 页 `orchestrator-workers` 的 `scenario.ts`
+   加一行 `const retryPolicy = { maxAttempts: 3 }` → `EXIT=1`、**2 处违规**（`retryPolicy` + `maxAttempts`）、
+   汇总 `framework=3/3（langgraph 1.7.2）… → 2 处违规`；② **只加** `import { ChatOpenAI } from '@langchain/openai'`
+   （一次都不调用）→ `EXIT=1`、**2 处违规**（`import 了 @langchain/openai` + `用了真实 chat client ChatOpenAI`），
+   报错文案明写「哪怕一次都没调用（门守的是接入可能性）」。
 3. **延迟/成本教学靠注入，不靠网络。** `latencyMs` 进 fixture，可控、可复现、可进快照；
    拿"网络往返"当教具既不可复现，又会污染确定性与耗时门。后端方案丢掉的"手感"是产品问题，
    不是教学问题——教学要的是**显式的 800ms**，不是碰巧的 50ms。
