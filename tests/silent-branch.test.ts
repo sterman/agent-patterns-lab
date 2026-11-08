@@ -2,12 +2,12 @@
 // 仓库里已经有 silent 页（routing / evaluator-optimizer），但「silent 绿」仍然在一份
 // **加了一页 silent-demo 的临时仓库副本**上验：不往产品里塞假页，
 // 也不给门加第二个注入面（那会削弱 A8）。副本里除了新增那一页，脚本与数据都是原物。
-import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { gateSpawn } from './helpers/gate-spawn'
 import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
@@ -128,10 +128,11 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   return dir
 }
 
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
-  spawnSync(process.execPath, [join(dir, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', ...args], {
+  gateSpawn(['--now', '2026-11-08', ...args], {
+    script: join(dir, 'scripts/verify-docs.mjs'),
     cwd: dir,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   })
 
@@ -175,9 +176,9 @@ describe('门 6 · A6 反面判据：mechanism 页不许用 equals: completed', 
     map.pages['prompt-chaining'].tags[MECH_TAG].evidence = [{ kind: 'terminatedBy', equals: 'completed' }]
     const mapFile = join(dir, 'mech.json')
     writeFileSync(mapFile, JSON.stringify(map))
-    const r = spawnSync(process.execPath, [join(REPO, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', '--fail-map', mapFile], {
+    const r = gateSpawn(['--now', '2026-11-08', '--fail-map', mapFile], {
+      script: join(REPO, 'scripts/verify-docs.mjs'),
       cwd: REPO,
-      encoding: 'utf8',
     })
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('[fixture.evidence-weak]')

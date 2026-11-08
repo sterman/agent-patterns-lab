@@ -7,7 +7,6 @@
 //   2. 判据本身能红：每条规则各有一条真红用例，且违规码与定位正确。
 //   3. 信号不是自证：U5 的信号来自页面源码 token，U3 的基线来自 fixtures.ts —— 都由 CLI 端到端证明。
 //   4. 变异可红：临时 doc「去基线却仍写倍数」「用 Math 却声明 []」→ EXIT=1。
-import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -16,6 +15,7 @@ import { checkCostBaseline, splitBody } from '../scripts/lib/cost-baseline.mjs'
 import { checkInjectedGlobals, detectInjectedGlobals } from '../scripts/lib/injected-globals.mjs'
 import { parseFrontMatter, verifyDoc } from '../scripts/verify-docs.mjs'
 import { scenarios } from '../src/registry'
+import { gateSpawn } from './helpers/gate-spawn'
 
 const REPO = resolve(import.meta.dirname, '..')
 const SCRIPT = join(REPO, 'scripts/verify-docs.mjs')
@@ -26,7 +26,8 @@ const writeTmp = (name: string, text: string) => {
   writeFileSync(p, text)
   return p
 }
-const cli = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+const cli = (...args: string[]) => gateSpawn(args, { script: SCRIPT })
 
 // ── U5：注入源信号 ────────────────────────────────────────────────────────────
 

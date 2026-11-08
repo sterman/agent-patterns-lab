@@ -10,13 +10,13 @@
 // 四类**新**红（pair-identical / pair-undeclared / pair-input / pair-weak）+ 一条绿 + 一条变异
 // （`diverges` 改一个字 → 必红）。`fixture.no-evidence` 沿用 A4 既有用例（缺 trace），这里只补 A13.2 的
 // 「缺的是对照档」那一半。
-import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkFlakePairs, checkMapShape, diffSet, sameInput } from '../scripts/lib/fail-fixtures.mjs'
+import { gateSpawn } from './helpers/gate-spawn'
 import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
@@ -186,10 +186,11 @@ describe('门 6 · A13.1：pair 字段只准出现在 model-flake 条目上（�
 
 // ── 端到端：与 CI 同一条 CLI ───────────────────────────────────────────────────
 
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
 const runGate = (args: string[]) =>
-  spawnSync(process.execPath, [GATE, '--now', '2026-11-08', ...args], {
+  gateSpawn(['--now', '2026-11-08', ...args], {
+    script: GATE,
     cwd: REPO,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   })
 
@@ -336,9 +337,9 @@ export const failSame: Fixture = { llm: () => '同一句回答' }
 
   it('副本里两档事件流一致 → EXIT=1，且违规只有 fixture.pair-identical 一条', () => {
     const dir = fixtureRepo()
-    const r = spawnSync(process.execPath, [join(dir, 'scripts/verify-docs.mjs'), '--now', '2026-11-08'], {
+    const r = gateSpawn(['--now', '2026-11-08'], {
+      script: join(dir, 'scripts/verify-docs.mjs'),
       cwd: dir,
-      encoding: 'utf8',
       env: { ...process.env, NO_COLOR: '1' },
     })
     expect(r.status, r.stdout + r.stderr).toBe(1)

@@ -1,7 +1,6 @@
 // 门 6 的自测：验收条件见 docs/acceptance-gates.md §6.0。
 // 这里的用例不是「脚本能跑」，而是「每一类红都真的红、且报错能定位到 file:line:field」。
 // 四类下限（字段缺失 / 值非法 / 词表外 / verified 过期）各一条，外加词表漂移与退出码。
-import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -9,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { checkEntrypoints, checkKinds } from '../scripts/lib/fail-fixtures.mjs'
 import { parseVocab, verifyCatalog, verifyDoc } from '../scripts/verify-docs.mjs'
 import { AUTHOR_ESTIMATE_BANNER_TEXT } from '../src/render/banners'
+import { gateSpawn } from './helpers/gate-spawn'
 
 const REPO = resolve(import.meta.dirname, '..')
 const SCRIPT = join(REPO, 'scripts/verify-docs.mjs')
@@ -55,7 +55,8 @@ const writeTmp = (name: string, text: string) => {
   writeFileSync(p, text)
   return p
 }
-const cli = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+const cli = (...args: string[]) => gateSpawn(args, { script: SCRIPT })
 
 describe('门 6：绿基线', () => {
   it('合格页零违规，且报告里带行号映射', () => {

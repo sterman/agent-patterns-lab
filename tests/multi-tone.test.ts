@@ -8,13 +8,13 @@
 // 与一页多档（prompt-chaining / evaluator-optimizer），但「同页两档各绑一条 fixture」的正面判据
 // 仍在**带多档页的临时仓库副本**上跑（与 A6 同一套方案）：不往产品里塞假页（只加副本页），
 // 也不给门加第二个注入面。
-import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkEvidence, checkKinds, checkMapShape, verifyFailFixtures } from '../scripts/lib/fail-fixtures.mjs'
+import { gateSpawn } from './helpers/gate-spawn'
 import { registerCopyPage } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
@@ -147,10 +147,11 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   return dir
 }
 
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
-  spawnSync(process.execPath, [join(dir, 'scripts/verify-docs.mjs'), '--now', '2026-11-08', ...args], {
+  gateSpawn(['--now', '2026-11-08', ...args], {
+    script: join(dir, 'scripts/verify-docs.mjs'),
     cwd: dir,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   })
 

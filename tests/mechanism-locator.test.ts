@@ -8,12 +8,12 @@
 //
 // 本文件的三条是验收合同点名的用例（变异 / ruleless 空壳 / 现表回归）；
 // 第四条是反向护栏：`model-flake` **不许**被顺手框上（U9：单 trace 证明不了抖动，形态待设计卡）。
-import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkKinds, evidenceHolds } from '../scripts/lib/fail-fixtures.mjs'
+import { gateSpawn } from './helpers/gate-spawn'
 
 const REPO = resolve(import.meta.dirname, '..')
 const REAL_MAP = JSON.parse(readFileSync(join(REPO, 'src/registry/fail-fixtures.json'), 'utf8'))
@@ -39,9 +39,10 @@ const gateWith = (mutate: (m: any) => void) => {
   mutate(map)
   const file = join(dir, 'fail-map.json')
   writeFileSync(file, JSON.stringify(map, null, 2))
-  return spawnSync(process.execPath, [GATE, '--now', '2026-11-08', '--fail-map', file], {
+  // 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+  return gateSpawn(['--now', '2026-11-08', '--fail-map', file], {
+    script: GATE,
     cwd: REPO,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   })
 }

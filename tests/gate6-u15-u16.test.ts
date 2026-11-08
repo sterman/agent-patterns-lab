@@ -10,7 +10,6 @@
 //   2. 判据真的接进 main()（「实现了没接线」是本仓反复出现的形态，所以两条都有端到端红用例）；
 //   3. 反向不误伤：front-matter 的 cost 注释里写「实测」必须**不**红；
 //   4. 扫描集合从 registry 的 runtime 标记推出：改 runtime / 删页，扫描目标跟着变，分母为 0 不许判绿。
-import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -25,6 +24,7 @@ import {
 import { checkMockProse, findMeasuredClaims, splitDocBody } from '../scripts/lib/mock-prose.mjs'
 import { main, readRegistryScenarios } from '../scripts/verify-docs.mjs'
 import { scenarios } from '../src/registry'
+import { gateSpawn } from './helpers/gate-spawn'
 
 const REPO = resolve(import.meta.dirname, '..')
 const NOW = '2026-11-08'
@@ -306,24 +306,11 @@ const copyRepo = (() => {
   }
 })()
 
-// 子进程上限 30s：单次门 6 空载 0.74s、21 文件满载下最差约 3.6s，30s 留了 8 倍余量；
-// 真挂住时 spawnSync 会杀掉子进程（status=null / signal=SIGTERM），断言消息里直接看得见，
-// 不会一直耗到 vitest 的用例预算。
-const GATE_SPAWN_TIMEOUT_MS = 30_000
-
-const gate = (root: string) => {
-  const started = Date.now()
-  const r = spawnSync(process.execPath, [join(root, 'scripts/verify-docs.mjs'), '--now', NOW], {
-    encoding: 'utf8',
-    timeout: GATE_SPAWN_TIMEOUT_MS,
-  })
-  // 诊断（不改判据）：子进程为什么没给出退出码，必须能在失败消息里看见 ——
-  // status=null 时 error/signal 才是真因（EAGAIN? 被杀? 还是压根没跑起来），没有这行就只能猜。
-  const diag = `\n[gate-diag] status=${r.status} signal=${r.signal} elapsedMs=${Date.now() - started}${
-    r.error ? ` error.code=${(r.error as NodeJS.ErrnoException).code} error.message=${r.error.message}` : ''
-  }`
-  return { code: r.status, out: r.stdout ?? '', err: (r.stderr ?? '') + diag }
-}
+// 子进程上限（30s：满载最差约 3.6s 的 8 倍余量）与 `[gate-diag]` 诊断统一在
+// tests/helpers/gate-spawn.ts（t_b9e695c3）：真挂住时 spawnSync 杀掉子进程
+// （status=null / signal=SIGTERM），断言消息里直接看得见，不会耗到 vitest 的用例预算。
+const gate = (root: string) =>
+  gateSpawn(['--now', NOW], { script: join(root, 'scripts/verify-docs.mjs') })
 
 const inCopy = (rel: string) => join(copyRepo(), rel)
 const readCopy = (rel: string) => readFileSync(inCopy(rel), 'utf8')

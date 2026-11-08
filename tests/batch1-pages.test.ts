@@ -8,7 +8,6 @@
 //      证明「专项档」不是摆设。
 //   D. U10 —— fixtures.ts 里不许有死规格（expect）：没人执行的自述会被当成证据来源，
 //      期望值只能跟着断言走。
-import { spawnSync } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -18,6 +17,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 // 关掉这一行的模块类型解析，运行时行为与门脚本自用的加载器完全一致。
 // @ts-expect-error 未声明类型的手写 .mjs 加载器
 import { createTsLoader } from '../scripts/lib/ts-runtime.mjs'
+import { gateSpawn } from './helpers/gate-spawn'
 
 const REPO = resolve(import.meta.dirname, '..')
 const GATE = join(REPO, 'scripts/verify-docs.mjs')
@@ -34,10 +34,11 @@ afterAll(() => {
   for (const d of tmpDirs) rmSync(d, { recursive: true, force: true })
 })
 
+// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
-  spawnSync(process.execPath, [join(dir, 'scripts/verify-docs.mjs'), '--now', NOW, ...args], {
+  gateSpawn(['--now', NOW, ...args], {
+    script: join(dir, 'scripts/verify-docs.mjs'),
     cwd: dir,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   })
 
