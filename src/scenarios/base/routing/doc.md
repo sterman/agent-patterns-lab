@@ -60,4 +60,4 @@ tools: []
 
 步进放大（字符比）：本页每档 2 次模型调用（一次分类 + 一次处理器），`charRatio` 的分母钉死为第一次调用，
 所以它只回答「这一档总共搬了多少字符」，不回答「比单次调用便宜还是贵」。
-数字见 front-matter 的 `range`，来源是 mock fixture 实测，不是真模型计费。
+数字见 front-matter 的 `range`，来源是 mock fixture 实跑，不是真模型计费。

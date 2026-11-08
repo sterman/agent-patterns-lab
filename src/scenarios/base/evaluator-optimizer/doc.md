@@ -85,7 +85,7 @@ supervisor 等子 agent 说「足够」，本页等裁判给够分。区别只�
 
 口径是**步进放大（字符比）**：分母钉死为本页第一次调用（`写草稿`）的字符和，分子是整轮 run 的字符和总和，
 由 `costRatio(events)` 唯一实现、可由事件流复算：把 `llm.call.promptChars` 与 `llm.result.outputChars` 各自求和，
-再除以「首次 `promptChars 3` + 首次 `outputChars 9` = **12**」。三档实测与复算过程如下（一位小数，`measured: false`）：
+再除以「首次 `promptChars 3` + 首次 `outputChars 9` = **12**」。三档 mock 实跑与复算过程如下（一位小数，`measured: false`）：
 
 | 档 | 调用数 | promptChars | outputChars | 合计 | 字符比 = 合计 ÷ 12 |
 |---|---|---|---|---|---|
