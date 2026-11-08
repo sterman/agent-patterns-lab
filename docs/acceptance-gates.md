@@ -220,14 +220,17 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 **A7.1 的分子与守恒口径（PM 裁定，`5e2c9bd` 后续补，依据 QA/TM 双向实测）**：
 
 - **M = 该次检查的声明标签总数；N = 有 trace 的标签数**。分子**不是** fixture 数——`fixtures=` 这个数字唯一的存在理由是"每条标签都被演示过"，退化成"跑了几个 fixture"就失去意义。
-- 守恒**不写成"N≠M 即红"**：那样 run-failed 的页会与 `fixture.run-failed` 双报（同一根因两条红）。写成**归因穷尽**：出现 N<M 时，必须能归到 `tag-missing` / `run-failed` / `coverage-mismatch` 三条码之一；**有归因时不另报；无归因时必须红**（不许无法解释的 N<M 静默通过）。现实现里**根本没有 `ran !== expected` 的比较**（`grep` 为空），所以 A7 目前只是"三条码碰巧解释"，不是守恒断言——A11 要把它补齐。
+- **守恒写成"归因等式"，不是"N≠M 即红"，也不是"能被三条码解释"**：每条能造成差额的违规都带一个 `accounted`（它解释了几个标签：`tag-missing`=1；`page-missing`=该页声明标签数；`run-failed`=绑在该 fixture 上的标签数；`coverage-mismatch`=未绑/跳过页的声明标签数）。每次检查断言 **`ran + Σaccounted === expected`**，不成立 → `fixture.counts-drift`，报错必须打印 `ran / attributed / expected` 三个数，让读的人一眼看出是**漏归因**还是**重复归因**。
+- 为什么不写"N≠M 即红"：run-failed 的页会与 `fixture.run-failed` 双报，同一根因两条红。为什么不写"能被三条码解释"：那是描述现状而非断言——QA 追码确认今天 N<M 的成因**恰好**只有那三条，于是"无归因"分支在端到端上不可达，写进规格就是 `expect(true).toBe(true)` 级别的死断言（这条已被 QA 驳回并被本口径取代）。
+- **可红性**：归因等式两边每次运行都实算，不是"只在出错时才走"的分支；红用例两条（漏归因 / 重复归因）在纯函数层可构造，不依赖今天不存在的端到端路径。
+- 现实现里**根本没有 `ran !== expected` 的比较**（`grep` 为空），A7 今天只是"三条码碰巧解释"，不是守恒断言——A11 要把它补齐。
 
 **A11 落地细则（TM 卡 `t_d26af09e` 按此实现，六条都是硬约束）**：
 
 1. `fixture` 值闭集 = `/^fail[A-Za-z0-9]*$/`（`ok` 不收，`fail-xxx` 连字符不收）；须与 `fixtures.ts` 的同名导出对应。
 2. trace 键 = `(pageId, fixture)`。**同绑一个 fixture 的多个标签共享同一条 trace**——这是正常语义不是缺陷：它们的证据必须能被同一条 trace 同时满足；作者撞上时按此改标签或拆 fixture，不要报 gate bug。
 3. `checkEvidence` 按**标签自己的 `entry.fixture`** 取 trace；取不到 → `fixture.no-evidence`（说明该档没跑）。
-4. **对称覆盖**（H2 裁定：签进 A11，不记 U9）：doc 的**每一个** `fail_kind` 值都必须至少有一条标签归属该档；`entry.fail_kind` 缺省继承页、必须 ⊆ 页且互斥（`pageKinds` 已在 `checkKinds` 手上，成本 4 行）。理由：一档没人演示而门照绿，正是本门要治的假绿。
+4. **对称覆盖**（H2 裁定：签进 A11，不记 U9）：doc 的**每一个** `fail_kind` 值都必须至少有一条标签归属该档。**注意已有的一半别重做**：`checkKinds` 里 `entryKinds = 'fail_kind' in entry ? … : pageKinds.length === 1 ? pageKinds : []` 已强制**多值页条目显式写 `fail_kind`**（缺省继承只对单档页生效），所以不存在"继承整页导致互斥失效"的洞；A11 只需补剩下那一半——"每个 `fail_kind` 值至少有一条标签归属该档"（`pageKinds` 已在手上）。
 5. `run-failed` 粒度 = `(pageId, fixture)`，**只扣除该档绑定的标签**，同页其它标签照常取证（N 按标签计）；报错**定位指向该页 `fixtures.ts` 的导出**（`field: export:<fixture>`），不再指向 `doc.md`——现在那句 `doc.md:1:fixtures ✗ … fixtures.ts 里没有导出 "fail"` 把缺陷指到了没有缺陷的文件上。
 6. 单档页行为不变：d26af09e 落地后现有 2 页仍须 `fixtures=2/2`。
 
@@ -353,4 +356,4 @@ cost:
 | v5.3 | D1 关闭：§0.1 门 6 改「**仅离线档**」并带 U1；§6 三档表加「实现状态」列（离线 ✅ / 路径触发 ⚠️ 缩源未实现 / 在线全量 ❌）；§6.1 第 7 条改「已实现（`e31dbdc`）」；差距登记表重构为带**可守性**四列，收 U1–U5 + D3 + U6/U7（`靠门 3`），并单列**不可守三条**；目标改为「`可守·未实现` 栏空」 | TM `e31dbdc`（56/56）；QA 扫出 U1–U6 并复核 D1；PM 独立复现 D1 三例（`EXIT=1`，违规行仅 `cost.source`）+ 用 `import` 清单确认脚本零网络、不读 registry/fixtures |
 | v5.4 | 新增 §6.0.1 U2 验收判据 A1–A10（PM 签）；**A6 修订 catalog §9.1 实现口径**：映射表条目带可选 `fail_kind`，`silent` 走 `completed` + `quality-gate:*` 分支，废除"每条标签一律 notEquals: completed"；§6.0 加 `--fail-map` 契约（仅测试注入面、入口禁用）与 JSON 定位口径（line 恒 1、以 field 为准、不加行号索引）；A7 要求"跳过"与"跑了 0 条"在输出里可区分 | TM `54bc833`（76/76，A1–A5/A10）；QA 复核 D1 签 + 提 U2-1/U2-2/U2-3；PM 独立复现：合规 silent 条目被 `fixture.evidence-weak` 拒（P0 属实）、仓外 `--file` 打 notice 后整层跳过且汇总与"跑了 0 条"同句（故把 QA 的"静默跳过"更正为"豁免有声明、但状态不可区分"） |
 | v5.5 | A1–A10 落地：§6.0.1 加**实现状态**行（A1–A8/A10 `5f05a3e`+`90bac1f`，A9 变异用例已有）；新增 **A11 多档页**（`fixture` 闭集扩为 `/^fail[A-Za-z0-9]*$/`、trace 按 `(pageId, fixture)` 建键、`checkEvidence` 按标签自己的 fixture 取 trace、doc 含 silent ⇒ 至少一条非 `fail` 专项档）；登记表加 **U8**（多档页不可表达，机制是 `FIXTURES_TONES` 单值 + `traces[pageId]` 按页覆盖） | TM 卡 `t_08b1cc9d` 交付（99 条主树基线）；QA 子卡 `t_583a9feb` 四条判据实质全过、指出卡文期望值写错一处、并实测出 U8（`fail_kind: [silent, mechanism]` 自建页必红）；PM 复核：`npx vitest run` 11 文件/194 ≠ `--exclude '.worktrees/**'` 6/99（TM 的虚报一倍属实）、门 6 `fixtures=2/2` 绿、源码确认 `traces[pg.pageId]` 按页覆盖是 U8 的机制 |
-| v5.6 | §6.0.1 补 **A7.1**（M=声明标签数 / N=有 trace 的标签数，分子不是 fixture 数；守恒写成"归因穷尽"而非"N≠M 即红"）；**A11 落地细则六条**收编 H1/H2/H3：trace 按 `(page,fixture)` 且同档标签共享 trace、对称覆盖（每个 `fail_kind` 值至少一条标签归属，签进 A11 不记 U9）、`run-failed` 按标签扣除且定位改指 `fixtures.ts` 的导出 | QA 抛出 H1（N 在三处未定义）/H2（只要求 silent 不对称）/H3（共享 trace）与 A11-a…e 判据；TM 核出更硬的一条：现实现**没有** `ran !== expected` 比较（A7 只是"三条码碰巧解释"），且 run-failed 现按整页排除；PM 裁定按标签级并补"无归因才报"的兜底 |
+| v5.7 | **A7.1 守恒口径改写为"归因等式"** `ran + Σaccounted === expected`（每条归因违规带 `accounted`；不成立 → `fixture.counts-drift` 且打印三数），取代 v5.6 的"归因穷尽"——后者在端到端上不可达（QA 追码：N<M 成因恰好只有三条，故"无归因"分支是死断言）；A11 细则第 4 条注明**多值页必填 `fail_kind` 已在 `checkKinds` 实现**，只补"每档至少一条标签归属" | QA 认 (b) 标签级并给出唯一期望值（`2/3` + 一条 `run-failed` + 无 `coverage-mismatch` + `file=fixtures.ts`）；PM 复核 `checkKinds:206` 确认多值页必填已存在，撤回"成本 4 行"里重复的那一半 |
