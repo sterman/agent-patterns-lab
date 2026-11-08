@@ -210,6 +210,16 @@
             { "kind": "guard.block", "rule": "quality-gate:self-judge-no-signal" },
             { "kind": "note", "contains": "marker:reflection 同源自评 轮=0" }
           ]
+        },
+        "no_termination_condition": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "循环的唯一出口是裁判判通过，没有「最多改 N 轮」的兜底；同源自评永不判通过（score=4）→ 改写没有终点，只能被运行时的步数预算拦住（40 事件）。§1.1：预算耗尽留 guard.block{rule:'steps-over-max'} + note{text:'error: steps-over-max:40'}（精确到上限值），不把这条 trace 当成一次崩溃",
+          "evidence": [
+            { "kind": "guard.block", "rule": "steps-over-max" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: steps-over-max:40" }
+          ]
         }
       }
     },

@@ -25,7 +25,10 @@ export default async function run(ctx: Ctx) {
 
   let draft = await ctx.llm(`写草稿：${TASK}`)
   let round = 0
-  for (; round < 3; round++) {
+  // 循环的唯一出口是**裁判判通过**：这里没有「最多改 N 轮」这类兜底上限。
+  // 兜底会把终止条件从裁判偷偷挪到运行时 —— 有外部判据时看不出差别，
+  // 没有外部判据、自评又永不判通过时（fail 档），能刹住它的就只剩运行时的步数预算。
+  for (; ; round++) {
     if (hasExternal) {
       // 外部尺子：稿子里缺什么，规则说了算。
       const v = externalCheck(draft)

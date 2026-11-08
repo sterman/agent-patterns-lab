@@ -45,8 +45,9 @@ interface Expected {
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
 // 覆盖 registry 全 16 页（手写 13 + 框架 3：orchestrator-workers / supervisor / durable-run）。
-// 只有 silent 档的页（routing / memory / hitl / reflection / rag / cost-budget）fail 位跑的是它的专项档：
-// terminatedBy 仍是 completed，判据是质量门那条 guard.block。
+// 只有 silent 档的页（routing / memory / hitl / rag / cost-budget）fail 位跑的是它的专项档：
+// terminatedBy 仍是 completed，判据是质量门那条 guard.block。两档页（页 1 / 5 / 12 / 13）的
+// 主档 fail 走 mechanism/model-flake，silent 侧另有 failSilent 专项档与 silent 金值。
 const EXPECTED: Record<string, Expected> = {
   'prompt-chaining': {
     ok: { terminatedBy: 'completed', marker: { type: 'step', name: '大纲：3 条' } },
@@ -99,7 +100,11 @@ const EXPECTED: Record<string, Expected> = {
   },
   reflection: {
     ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:reflection 外部校验通过 轮=1' } },
-    fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:self-judge-no-signal' } },
+    // 主档 fail（mechanism）：循环的唯一出口是裁判判通过，自评永不判通过 → 撞 §1.1 的预算证据
+    // （与页 5 的同名档同形：guard.block{steps-over-max}，紧贴 runtime 的 error note 之前）。
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'steps-over-max' } },
+    // 专项档 failSilent（silent）：跑完了、自评给满分，由末尾质量门拦下。
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:self-judge-no-signal' } },
   },
   'self-consistency': {
     ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:self-consistency 票=16×2' } },

@@ -56,7 +56,7 @@ describe('门 6 · 离线档：零取网，源只数条数', () => {
     expect(called).toBe(0)
     expect(rec.out).toContain('sources=16/16（离线·未取网）')
     expect(rec.out).toContain('门 6：16 页')
-    expect(rec.out).toContain('fixtures=20/20')
+    expect(rec.out).toContain('fixtures=21/21')
   })
 })
 

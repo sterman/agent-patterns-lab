@@ -202,11 +202,11 @@ describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
   }
   const runMap = (map: string) => cli('--now', '2026-11-08', '--fail-map', map)
 
-  it('真表：16 页 20 标签都实跑过，退出码 0', () => {
+  it('真表：16 页 21 标签都实跑过，退出码 0', () => {
     const r = cli('--now', '2026-11-08')
     expect(r.status, r.stdout).toBe(0)
     expect(r.stdout).toContain('门 6：16 页')
-    expect(r.stdout).toContain('fixtures=20/20')
+    expect(r.stdout).toContain('fixtures=21/21')
   })
 
   it('① 标签在表里没有条目 → 红，指到 doc.md 的 fails_when 行', () => {

@@ -38,7 +38,7 @@ import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
 import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
 import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
-import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
+import { fail as refFail, failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
 import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
 import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
 import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/cost-budget/fixtures'
@@ -180,8 +180,9 @@ export const scenarios: Scenario[] = [
     code: refCode,
     doc: refDoc,
     runtime: 'hand-written',
-    // 本页只有 silent 一档失效（catalog §2 行 12 只有一个标签），fail 位绑专项档。
-    fixtures: { ok: refOk, fail: refFailSilent },
+    // 本页两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 撞预算的 mechanism，
+    // 专项档 failSilent = 跑通但判据无效的 silent。UI 的「跑失效态」仍走主档 fail。
+    fixtures: { ok: refOk, fail: refFail, failSilent: refFailSilent },
   },
   {
     id: 'self-consistency',

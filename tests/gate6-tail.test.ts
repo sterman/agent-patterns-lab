@@ -242,7 +242,7 @@ describe('端到端变异（CLI）', () => {
   it('真实 16 页全量：新规则不误伤 → EXIT=0', () => {
     const r = cli('--now', '2026-11-08')
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=20/20')
+    expect(r.stdout).toContain('fixtures=21/21')
   })
 })
 
