@@ -51,7 +51,7 @@ export interface Scenario {
   // 每页自带 fixture 表：ok 证明这一页会跑通，fail 证明它知道怎么坏。
   // 期望值不在这里声明：fixtures 只是模型桩，声明自己该产出什么无人执行（U10），
   // 期望值跟着断言走，放在 tests/scenario-gates.test.ts。
-  // 只有 silent 档的页（routing）把 fail 指向它的专项档：UI 的「跑失效态」必须能触发本页唯一的失效形态。
+  // 只有 silent 一档的页（routing / memory / hitl）把 fail 指向它的专项档：UI 的「跑失效态」必须能触发本页唯一的失效形态。
   fixtures: { ok: Fixture; fail: Fixture }
 }
 
