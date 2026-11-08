@@ -6,6 +6,9 @@ import type { Ev } from './schema'
 export interface Fixture {
   // 该页专属的模型桩：prompt → 输出。缺省才落到全局兜底。
   llm?: (prompt: string) => string
+  // HITL 页的「人工通道」桩：mock 档没有真人，审批决定由 fixture 给出。
+  // 它不走 llm.call —— 审批花的是人时，不是模型调用（成本口径不能混装）。
+  human?: (question: string) => boolean
   // 教学用的「模拟延迟」标注（ms）：只进事件流，不真的 sleep —— 保持确定性。
   // 字段名就叫 simulated，别让页面把它读成实测值。
   simulatedLatencyMs?: number
@@ -49,6 +52,15 @@ export function createMockContext(
       emit({ type: 'tool.call', tool: name, argsShape: Object.keys(args).sort().join(',') })
       emit({ type: 'tool.result', tool: name, ok: true })
       return mockTool(name, args)
+    },
+    // 人工通道：ask/answer 成对发出；决定来自 fixture.human（没有档就落兜底并留 fallback 标记）。
+    human: async (question: string) => {
+      emit({ type: 'hitl.ask', question })
+      const decide = fixture.human
+      if (!decide) emit({ type: 'note', text: FALLBACK_MARKER })
+      const approved = decide ? Boolean(decide(question)) : true
+      emit({ type: 'hitl.answer', approved })
+      return approved
     },
     memory: {
       write: async (key: string) => {

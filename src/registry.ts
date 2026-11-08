@@ -29,6 +29,9 @@ import { failSilent as memFailSilent, ok as memOk } from './scenarios/base/memor
 import gdCode from './scenarios/quality/guardrails/scenario.ts?raw'
 import gdDoc from './scenarios/quality/guardrails/doc.md?raw'
 import { fail as gdFail, ok as gdOk } from './scenarios/quality/guardrails/fixtures'
+import hitlCode from './scenarios/quality/hitl/scenario.ts?raw'
+import hitlDoc from './scenarios/quality/hitl/doc.md?raw'
+import { failSilent as hitlFailSilent, ok as hitlOk } from './scenarios/quality/hitl/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
@@ -133,6 +136,15 @@ export const scenarios: Scenario[] = [
     doc: gdDoc,
     runtime: 'hand-written',
     fixtures: { ok: gdOk, fail: gdFail },
+  },
+  {
+    id: 'hitl',
+    title: '人在环中（HITL）',
+    section: '基础构建块',
+    code: hitlCode,
+    doc: hitlDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: hitlOk, fail: hitlFailSilent },
   },
   {
     id: 'supervisor',

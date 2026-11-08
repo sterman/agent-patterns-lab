@@ -170,6 +170,21 @@
         }
       }
     },
+    "hitl": {
+      "runtime": "hand-written",
+      "tags": {
+        "approval_fatigue": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "5 条审批一次涌来，审批人不再逐条看、全部放行：连触及 30 天保留期的「删除生产库备份」也被放行 —— completed 却没有判断",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:approval-fatigue" },
+            { "kind": "note", "contains": "marker:审批全放行 5/5" }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {

@@ -60,6 +60,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:放行 ORD-1024' },
     fail: { terminatedBy: 'error', marker: 'stale-rule:order-id-format' },
   },
+  hitl: {
+    ok: { terminatedBy: 'completed', marker: 'marker:审批有驳回 1/5' },
+    fail: { terminatedBy: 'completed', marker: 'quality-gate:approval-fatigue' },
+  },
   supervisor: {
     ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
     fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
