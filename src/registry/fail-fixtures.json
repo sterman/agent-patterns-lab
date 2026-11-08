@@ -1,15 +1,37 @@
 {
-  "$comment": "页 → 标签 → fail fixture 映射（catalog §3 硬约束的数据底座，门 6 读它）。纯数据：Node 用 fs+JSON.parse 读，页面侧用 resolveJsonModule 读；不许 import 任何 .vue/.ts，否则门脚本会被拖进浏览器依赖。证据只认事件：terminatedBy≠completed / guard.block / 该页专属 note；fixture 自己写的 expect 字段不算证据。",
+  "$comment": "页 → 标签 → fail fixture 映射（catalog §3 硬约束的数据底座，门 6 读它）。纯数据：Node 用 fs+JSON.parse 读，页面侧用 resolveJsonModule 读；不许 import 任何 .vue/.ts，否则门脚本会被拖进浏览器依赖。证据只认事件：terminatedBy≠completed / guard.block / 该页专属 note；fixture 自己写的 expect 字段不算证据。A12：mechanism 条目除 terminatedBy≠completed 外必须带一条定位证据（guard.block{rule} 或 note{contains}）；silent 条目走 terminatedBy=completed + guard.block{rule:'quality-gate:*'}。A11：一页多档时每个标签各自绑档，trace 按 (pageId, fixture) 建键。",
   "pages": {
     "prompt-chaining": {
       "runtime": "hand-written",
       "tags": {
         "no_checkpoint_between_steps": {
-          "fixture": "fail",
-          "why": "第 2 步输出格式完全合法但内容跑偏；链上没有校验点 → 跑完三章才在末尾被拦下",
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "步间只校验结构、没有内容闸门：每章格式全对但内容是复读，链一路走完才在末尾质量门留下证据 —— completed 却交付次品",
           "evidence": [
-            { "kind": "guard.block", "rule": "checkpoint-failed" },
-            { "kind": "terminatedBy", "notEquals": "completed" }
+            {
+              "kind": "terminatedBy",
+              "equals": "completed"
+            },
+            {
+              "kind": "guard.block",
+              "rule": "quality-gate:chapters-drift"
+            }
+          ]
+        },
+        "no_schema_retry": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "步间交接靠自由文本、没有 schema 校验与重试：章节不以自己的要点开头，校验点只能失败，无法重来",
+          "evidence": [
+            {
+              "kind": "guard.block",
+              "rule": "checkpoint-failed"
+            },
+            {
+              "kind": "terminatedBy",
+              "notEquals": "completed"
+            }
           ]
         }
       }
@@ -21,8 +43,14 @@
           "fixture": "fail",
           "why": "终止条件取决于模型产出：模型永不说「足够」→ 无限分派，撞步数上限才停",
           "evidence": [
-            { "kind": "note", "contains": "steps-over-max" },
-            { "kind": "terminatedBy", "notEquals": "completed" }
+            {
+              "kind": "note",
+              "contains": "steps-over-max"
+            },
+            {
+              "kind": "terminatedBy",
+              "notEquals": "completed"
+            }
           ]
         }
       }
