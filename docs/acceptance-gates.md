@@ -26,9 +26,9 @@
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
-| 门 6 文档 | 已落地（`271c764`）：2 页 / 词表 15 条 / 51 用例；入口 `--now-today`（全仓无 shell 替换）；**未闭合 D1**：`cost.source` 闭集与 `mock-fixtures` 配对规则**未实现**——PM 实测 `source: my-guess` → 绿 `EXIT=0`，`measured:true`+`value:4.2`+`source:mock-fixtures` → 绿 `EXIT=0` |
+| 门 6 文档 | **仅离线档**已落地（`e31dbdc`）：2 页 / 词表 15 条 / 56 用例；入口 `--now-today`（全仓无 shell 替换）；D1（`cost.source` 闭集 + `mock-fixtures` 配对）已修并经 PM 三例复现；**路径触发档的「缩源」与在线全量档为零（U1）**，见 §6.0 差距登记 |
 | 门 7 范围 | **0** |
-| 测试基线 | `pnpm test` **51/51**，4 文件（耗时随机器 0.6–0.9 s）；`pnpm gate:docs` 绿（2 页，`now=2026-11-08`）；`pnpm build` 517 ms；首屏 **32.03** KB gz / worker 47.25 / 框架 chunk 311.4 gz（后两项沿用上轮基线，未重测） |
+| 测试基线 | `pnpm test` **56/56**，4 文件（耗时随机负载 0.6–1.6 s 波动）；`pnpm gate:docs` 绿（2 页，`now=2026-11-08`）；`pnpm build` 492 ms；首屏 **32.03** KB gz / worker 47.25 / 框架 chunk 311.4 gz（后两项沿用上轮基线，未重测） |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -152,11 +152,11 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 ## 6. 门 6 · 文档（三档）
 
-| 档 | 时机 | 内容 | 阻塞 |
-|---|---|---|---|
-| 离线 | PR | front-matter schema / `verified` ≤90 天 / license 机器来源 | 是 |
-| 路径触发 | PR 改到 `doc.md` | 只跑改动文件里的源（≤4 URL） | 是 |
-| 在线全量 | nightly | 全量源 | 否，红则开 issue + 该页写 `stale:` |
+| 档 | 时机 | 内容 | 阻塞 | 实现状态 |
+|---|---|---|---|---|
+| 离线 | PR | front-matter schema / `verified` ≤90 天 / license 机器来源 | 是 | ✅ `e31dbdc` |
+| 路径触发 | PR 改到 `doc.md` | 只跑改动文件里的源（≤4 URL） | 是 | ⚠️ 只做到「缩页面范围」；**缩源未实现**（U1） |
+| 在线全量 | nightly | 全量源 | 否，红则开 issue + 该页写 `stale:` | ❌ 未实现（U1） |
 
 `license: unknown` 合法（须有 `license_source: none-found`，该行标 ⚠️）。`stale:` 必须渲染横幅。
 
@@ -194,13 +194,28 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 | 未知 front-matter 字段 | 红（新增字段先改本节） |
 | `license: unknown` | 必须配 `license_source: none-found`，且打 ⚠️ notice |
 
-**已知未守规则（本表是真源：规格写了但代码没守的，必须列在这里，不许让门看起来比实际严）**
+**已知差距登记（门 6 到位 = `可守·未实现` 这一栏为空）**
 
-| 规则 | 现状 | 处置 |
+登记口径：只登记**规格已写、代码未守**的条目，并标注可守性。永远守不住的条目单列在表下，不许混进来把这张表变成摆设。
+
+| 条目 | 可守性 | 现状与证据（PM/QA 实测） | 处置 |
+|---|---|---|---|
+| **U1** §6 三档表：路径触发档「只跑改动文件里的源（≤4 URL）」、在线全量档（nightly 全量源） | `可守·未实现` | 脚本 import 只有 `node:fs` / `node:path`，**零网络请求**；`--file` 只缩**页面**范围，不缩**源** | 未排期；§0.1 已标「仅离线档」，不拿一档冒充三档 |
+| **U2** catalog §3 硬约束：每个标签必须有该页可触发的 `fail` fixture 及其事件证据 | `可守·未实现` | 脚本不读 `registry`/fixtures（`rg` 命中的 5 处只是 `mock-fixtures` 字面量）；现有 56 条用例无一碰 fixtures | **下一刀**（U3/U4/U5 的数据底座） |
+| **U3** §6.1 规则 1/2：`oneshot` 基线、无基线只准 `stepRatio`、禁"贵 N 倍" | `可守·未实现`（连字段都没有） | `rg oneshot` 仅命中两份 docs；`cost` schema 无基线位 | 等 U2：fixture 进了门，`oneshot` 才有落点 |
+| **U4** catalog §9.1：标 `silent` 的页必须有 quality-gate fixture | `可守·未实现`（潜伏） | `rg quality-gate` 仅命中 catalog 自身；当前 0 个 silent 页 | 与 U2 同批；下一批 14 页里 silent 约占 5 页，届时会变成现役缺口 |
+| **U5** §5/§6：`injected_globals` 必须与页面**实际用到的注入源**一致 | `可守·未实现`（今天碰巧一致） | 只验「字段存在 + 字符串数组」；两页写 `[]` 且恰好都没用 `Date`/`Math`；门 2 快照 **0 个**，没有门把两者对上 | 与 U2 同批（需要 fixture/registry 作为信号源） |
+| **D3** catalog §9.3：`task_id` 只在该页确有「同任务两栏」时才写 | `可守·未实现` | 在 `TOP_KEYS` 内放行，`task_id: chaining-v1` 实测绿 | 预登记，当前无页面写该字段，不扩范围 |
+| **U6** §6：`stale:` 必须渲染横幅 | `靠门 3` | 脚本只打 notice；`rg stale src/` 零命中；渲染侧无门 | 门 3 建起来再收，不归门 6 |
+| **U7** §6.1：`source: author-estimate` 页面须显示「作者估计，未经实测」横幅 | `靠门 3` | 脚本只打 ⚠️ notice、不改退出码（`e31dbdc` 起）；横幅本身无人守 | 门 3 建起来再收 |
+
+**登记为不可守的三条**（写在此处是为了让上表能被清空，而不是被它们长期占据）：
+
+| 规则 | 为什么机器守不住 | 归谁 |
 |---|---|---|
-| `cost.source` 闭集（§6.1 第 7 条） | **未实现**（D1）：`scripts/verify-docs.mjs` 只判 `typeof === string`；PM 实测 `source: my-guess` 绿 | 待修，范围见 §6.1 第 7 条 |
-| `mock-fixtures` 必须配 `measured:false` + `range` | **未实现**（D1 同条）：`measured:true` + `value: 4.2` + `source: mock-fixtures` 实测绿 | 同上 |
-| `task_id` 只在该页确有「同任务两栏」时才写 | **无机器守卫**（D3）：在 `TOP_KEYS` 内放行，写什么都不红；catalog §9.3 的语义规则无对应断言 | 预登记，当前无页面写该字段，不扩范围 |
+| `verified` 由脚本机器写入、禁止手填 | 门只能看到字段值，拿不到"谁写的" | 靠流程（写入口收在脚本内） |
+| §6.1 规则 1 的**措辞**禁句（"贵 N 倍"） | 正文自然语言，机器判不了 | 人审 / 门 3 |
+| §6.1 规则 5、6 的**显示口径** | 同上，属界面渲染观测 | 门 3 |
 
 **文案纪律**：报错文案里列出的枚举/规则，必须是代码真在比的东西。出现"文案列了枚举、代码没比"（D1 的原始形态），按缺陷处理，不按文案问题处理。
 
@@ -223,7 +238,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 5. **成本 ≠ 工作量**：`workRatio` 存在的唯一理由就是这条——supervisor 的 fail 态是 18 次分派 / 1 次模型调用，界面若只显示一个成本数，读者会以为"模型被调了 18 次"。
 6. **可追性**：页面上每个数字必须能追到是哪个 ratio（§3 的 `data-ratio` 契约），否则三种缺口混进一个数字，门照样绿。
 7. **`source` 取值枚举（PM 定，闭集）**：`catalog-v1` / `<URL>` / `author-estimate` / `mock-fixtures`。
-   **实现状态：未实现（D1，见 §6.0 未守规则表）** —— 本条的判据是闭集之外红 + 配对要求，修复前门 6 报告不得声称本条已守。
+   **实现状态：已实现（`e31dbdc`）**，PM 独立复现三例均 `EXIT=1` 且违规行只有 `cost.source` 一条：`my-guess`（保留 `range`）、`measured:true`+`value`+`mock-fixtures`、`measured:true`+`value`+`my-guess`。
    `mock-fixtures` = 数字来自本页 fixture 在 mock 下的**实跑**（确定性、可复现），不是作者估计；
    它必须与 `measured: false` + 区间同时出现（mock 数字不许冒充实测），且页面措辞不得出现"实测"。
    依据：两页现有 `cost.source` 已是 `mock-fixtures`（prompt-chaining 3.4/5.9、supervisor ok 2.2 / fail 1.0），
@@ -290,3 +305,4 @@ cost:
 | v5 | 新增 `schema:budget-exhaustion-typed`（预算耗尽必须类型化，不改 enum）；门 2b 禁子串匹配；门 3 增 `no-framework-chunk-on-handwritten` 与 `data-ratio` 契约；成本拆 `step/premium/work` 三数 + `task_id` 可比性 + 取整规则；体积门补 `framework-chunk ≤380`；白名单加 `@langchain/langgraph` | TM `bd581a7`（3′ 落地、双 worker 入口）、AIM 的分母/空转/取整实测、PM 复核 `core.ts:59` 把预算耗尽混进 `error` |
 | v5.1 | 门 6 落地（`260f62e`）：§6.0 入口契约 + 反向门第二层（§1/§2 ⊆ §3）+ 四类红用例下限 + 四项收紧；§6.1 第 7 条 `source` 闭集加 `mock-fixtures`；§7.2 类型门预登记（基线 8 错，未生效）；`--now` 禁 shell 拼接，改脚本内 `--now-today` | TM 门 6 交付与 21 条用例；PM 实测 `tsc --noEmit` = 8 错 / 退出码 1，四文件均非门 6 范围 |
 | v5.2 | §0.1 门 6 与测试基线按 `271c764` 重写；§6.0 加 flag 冲突条款（两 flag 同给 → 退出码 2）与**已知未守规则表**（D1 source 闭集/配对未实现、D3 `task_id` 无守卫）+ 文案纪律；§6.1 第 7 条标「实现状态：未实现」；把"总结论随 `now=` 一起引用"写进门 6 报告口径 | TM `271c764`（51/51）；QA 复验 D1/D3 与 8 个红用例；PM 独立复现：`source: my-guess` 绿、`measured:true`+`value`+`mock-fixtures` 绿、两 flag → `EXIT=2` |
+| v5.3 | D1 关闭：§0.1 门 6 改「**仅离线档**」并带 U1；§6 三档表加「实现状态」列（离线 ✅ / 路径触发 ⚠️ 缩源未实现 / 在线全量 ❌）；§6.1 第 7 条改「已实现（`e31dbdc`）」；差距登记表重构为带**可守性**四列，收 U1–U5 + D3 + U6/U7（`靠门 3`），并单列**不可守三条**；目标改为「`可守·未实现` 栏空」 | TM `e31dbdc`（56/56）；QA 扫出 U1–U6 并复核 D1；PM 独立复现 D1 三例（`EXIT=1`，违规行仅 `cost.source`）+ 用 `import` 清单确认脚本零网络、不读 registry/fixtures |
