@@ -189,9 +189,11 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 用 `guard.block{rule:'quality-gate:*'}` 表达，**零 schema 变更**（`guard.block` 已在白名单）。
 每页至少声明一个主 `fail_kind`；标 `silent` 的页必须有 quality-gate fixture。
 
+**§9.1 修订（2026-11-08，PM 签）**：页 1 由单纯 `mechanism` 改为 `mechanism + silent`。依据 dt-aim 的变异实验（E2）：删掉 `scenario.ts:18` 的校验点后，该页的真实失效形态是 `terminatedBy=completed` + 输出章节漂移（`silent`），而原 fixture 演示的是"校验点生效、把跑偏拦下"（`mechanism`）——即这页在教"何时不该用"时，演的是模式**工作正常**；真正的失效只活在 `doc.md:40` 的一句散文里，没有可验证据。门当时全绿是因为门只验形态。
+
 | 页 | fail_kind |
 |---|---|
-| 1 prompt chaining | mechanism |
+| 1 prompt chaining | mechanism + **silent**（抽掉校验点后 `completed` + 章节漂移；dt-aim 变异实验证实，原登记漏了后半） |
 | 2 routing | **silent**（走错类无报错） |
 | 3 parallelization | mechanism |
 | 4 orchestrator-workers | mechanism |

@@ -231,7 +231,21 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 3. `checkEvidence` 按**标签自己的 `entry.fixture`** 取 trace；取不到 → `fixture.no-evidence`（说明该档没跑）。
 4. **对称覆盖**（H2 裁定：签进 A11，不记 U9）：doc 的**每一个** `fail_kind` 值都必须至少有一条标签归属该档。**注意已有的一半别重做**：`checkKinds` 里 `entryKinds = 'fail_kind' in entry ? … : pageKinds.length === 1 ? pageKinds : []` 已强制**多值页条目显式写 `fail_kind`**（缺省继承只对单档页生效），所以不存在"继承整页导致互斥失效"的洞；A11 只需补剩下那一半——"每个 `fail_kind` 值至少有一条标签归属该档"（`pageKinds` 已在手上）。
 5. `run-failed` 粒度 = `(pageId, fixture)`，**只扣除该档绑定的标签**，同页其它标签照常取证（N 按标签计）；报错**定位指向该页 `fixtures.ts` 的导出**（`field: export:<fixture>`），不再指向 `doc.md`——现在那句 `doc.md:1:fixtures ✗ … fixtures.ts 里没有导出 "fail"` 把缺陷指到了没有缺陷的文件上。
-6. 单档页行为不变：d26af09e 落地后现有 2 页仍须 `fixtures=2/2`。
+6. 单档页行为不变：`442bcee` 落地后现有 2 页仍须 `fixtures=2/2`。
+
+**A12（PM 裁，v5.9）：`mechanism` 必须有定位证据，且 `guard.block` 的匹配 fail-closed**
+
+- **根因在 `:54`**：`evidenceHolds` 的 guard.block 分支是 `(!ev.rule || e.rule === ev.rule)`——缺 `rule` 就退化成"有一种 guard 拦过"，与它上面 `:53` 的注释（"「有一种 guard 拦过」不是证据"）相反。**先 fail-closed**（删 `!ev.rule || `），再加下限；顺序反了的话，新下限自己能被 `{kind:'guard.block'}` 这种空壳满足。
+- **下限（只管 `mechanism`）**：`mechanism` 条目除 `terminatedBy ≠ completed` 外，至少一条**定位证据**：`guard.block`（`rule` 必填）或 `note`（`contains` 必填）。现状 `:276–285` 只要求"崩了"，不要求"怎么崩的"；14 页待写，最省事的过法就是让 mock 抛错——这是 silent 侧那个洞的镜像。实测：把 `prompt-chaining` 条目的 `guard.block` 删掉只留 `notEquals`，门 6 绿（`fixtures=2/2`，EXIT=0）。
+- **`model-flake` 不框**（理由用 dt-aim 的更正版）：`evidenceHolds` **能**表达 flake 形态（`note{contains}` 在=白名单内），真正的问题是**单条 trace 证明不了抖动**——同输入两次不同结果需要**trace 对**，现格式一档一条。这是格式扩展（设计卡），不是规格一句话。登记 **U9**；第一批**不碰** §9.1 里的 model-flake 页（6/7/13）。
+- **零回归**：现仓两页本来超下限（`prompt-chaining: guard.block{rule:checkpoint-failed}`、`supervisor: note{contains:steps-over-max}`），两条都是 TM 与 dt-aim 各自独立读 registry 核过的，不是互引。
+
+**登记表新增**（目标仍是"`可守·未实现` 栏空"）：
+
+| 条目 | 可守性 | 现状与证据 | 处置 |
+|---|---|---|---|
+| **U9** `model-flake` 的证据形态（同输入两次 trace 对） | `靠后续设计卡` | `evidenceHolds` 只有 `terminatedBy`/`guard.block`/`note` 三种，单 trace 表达不了"抖动"；现仓零页使用 | 第一批避开页 6/7/13；开写前作设计卡定格式 |
+| **U10** `fixtures.ts` 里的 `expect` 字段 | `死规格源` | 无任何执行器消费（`fail-fixtures.mjs:115` 自己写明"fixture 自己的 expect 不算证据"，`scripts/`+`src/runtime/` grep 仅注释命中）；dt-aim 突变里 `expect: error` 实跑 `completed` 一声没吭 | **删除**（batch-1 内，含页 2），registry 是唯一真源 |
 
 **A6 的规格依据**（PM 签，同时修订 catalog §9.1 的实现口径）：
 `silent` 的规范证据是 `terminatedBy: completed` + `guard.block{rule:'quality-gate:*'}`。
@@ -354,5 +368,6 @@ cost:
 | v5.3 | D1 关闭：§0.1 门 6 改「**仅离线档**」并带 U1；§6 三档表加「实现状态」列（离线 ✅ / 路径触发 ⚠️ 缩源未实现 / 在线全量 ❌）；§6.1 第 7 条改「已实现（`e31dbdc`）」；差距登记表重构为带**可守性**四列，收 U1–U5 + D3 + U6/U7（`靠门 3`），并单列**不可守三条**；目标改为「`可守·未实现` 栏空」 | TM `e31dbdc`（56/56）；QA 扫出 U1–U6 并复核 D1；PM 独立复现 D1 三例（`EXIT=1`，违规行仅 `cost.source`）+ 用 `import` 清单确认脚本零网络、不读 registry/fixtures |
 | v5.4 | 新增 §6.0.1 U2 验收判据 A1–A10（PM 签）；**A6 修订 catalog §9.1 实现口径**：映射表条目带可选 `fail_kind`，`silent` 走 `completed` + `quality-gate:*` 分支，废除"每条标签一律 notEquals: completed"；§6.0 加 `--fail-map` 契约（仅测试注入面、入口禁用）与 JSON 定位口径（line 恒 1、以 field 为准、不加行号索引）；A7 要求"跳过"与"跑了 0 条"在输出里可区分 | TM `54bc833`（76/76，A1–A5/A10）；QA 复核 D1 签 + 提 U2-1/U2-2/U2-3；PM 独立复现：合规 silent 条目被 `fixture.evidence-weak` 拒（P0 属实）、仓外 `--file` 打 notice 后整层跳过且汇总与"跑了 0 条"同句（故把 QA 的"静默跳过"更正为"豁免有声明、但状态不可区分"） |
 | v5.5 | A1–A10 落地：§6.0.1 加**实现状态**行（A1–A8/A10 `5f05a3e`+`90bac1f`，A9 变异用例已有）；新增 **A11 多档页**（`fixture` 闭集扩为 `/^fail[A-Za-z0-9]*$/`、trace 按 `(pageId, fixture)` 建键、`checkEvidence` 按标签自己的 fixture 取 trace、doc 含 silent ⇒ 至少一条非 `fail` 专项档）；登记表加 **U8**（多档页不可表达，机制是 `FIXTURES_TONES` 单值 + `traces[pageId]` 按页覆盖） | TM 卡 `t_08b1cc9d` 交付（99 条主树基线）；QA 子卡 `t_583a9feb` 四条判据实质全过、指出卡文期望值写错一处、并实测出 U8（`fail_kind: [silent, mechanism]` 自建页必红）；PM 复核：`npx vitest run` 11 文件/194 ≠ `--exclude '.worktrees/**'` 6/99（TM 的虚报一倍属实）、门 6 `fixtures=2/2` 绿、源码确认 `traces[pg.pageId]` 按页覆盖是 U8 的机制 |
+| v5.9 | 新增 **A12**（`mechanism` 必带定位证据 + `guard.block` 匹配 fail-closed，顺序先 fail-closed 再下限），并裁 `model-flake` 不框（单 trace 证明不了抖动）；登记表加 **U9**（model-flake 证据形态，`靠后续设计卡`）与 **U10**（`fixtures.ts` 的 `expect` 字段 = 死规格源，删除）；catalog §9.1 页 1 改 `mechanism + silent` | dt-aim 实测 mechanism 侧假绿（删 `guard.block` 只留 `notEquals` → 门绿 EXIT=0）并指出 `:54` 与 `:53` 注释相反；TM 独立读码确认根因在 `:54` 并把 `model-flake` 排除理由收窄（能表达 ≠ 能证明）；PM 复核 registry 两页均超下限，零回归 |
 | v5.8 | A11 + A7.1 **已实现并合并**（`442bcee`）：`fixture` 形态闭集、trace 按 `(pageId,fixture)`、`checkEvidence` 按标签取、对称覆盖、`run-failed` 按标签扣除且定位改指 `fixtures.ts` 的导出、无归因 N<M 开火 `coverage-mismatch`。**撤回 v5.7 的归因等式**（其前提"无归因分支不可达"被证伪：`runPage → undefined` 就是可达路径，红用例 `tests/multi-tone.test.ts:299`）；U8 从登记表删除（D1 同例）；测试基线改 **8 文件 / 117 条**；§0.1 门 6 行改为"A1–A11 全部实现，未闭合仅 U1" | PM 合并 `wt/t_a1efd818`（`c84bbb4`）+ `wt/t_d26af09e`（`9d164d0`）后重跑：8 文件 / 117 条全绿、`fixtures=2/2` 绿、`.worktrees/` 已进 `.gitignore` 且有用例守卫。**两张卡 done 时分支都未合并**——completion-contract=local-only 的语义是 worker 只提交到 worktree 分支，合并与合并后复跑是 PM 的活 |
 | v5.7 | **A7.1 守恒口径改写为"归因等式"** `ran + Σaccounted === expected`（每条归因违规带 `accounted`；不成立 → `fixture.counts-drift` 且打印三数），取代 v5.6 的"归因穷尽"——后者在端到端上不可达（QA 追码：N<M 成因恰好只有三条，故"无归因"分支是死断言）；A11 细则第 4 条注明**多值页必填 `fail_kind` 已在 `checkKinds` 实现**，只补"每档至少一条标签归属" | QA 认 (b) 标签级并给出唯一期望值（`2/3` + 一条 `run-failed` + 无 `coverage-mismatch` + `file=fixtures.ts`）；PM 复核 `checkKinds:206` 确认多值页必填已存在，撤回"成本 4 行"里重复的那一半 |
