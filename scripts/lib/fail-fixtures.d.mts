@@ -35,6 +35,12 @@ export interface MapEntry {
   fixture: string
   why?: string
   evidence?: Evidence[]
+  /** A13：条目属于哪一档（多值页必填；单值页可继承 doc）。 */
+  fail_kind?: string | string[]
+  /** A13：对照档名（仅 model-flake 条目可写）。 */
+  also?: string
+  /** A13：声明的差异集合（判别器闭集内的 id）。 */
+  diverges?: string[]
 }
 
 export interface FailMap {
@@ -79,6 +85,25 @@ export function checkEvidence(
 ): Violation[]
 
 export function checkKinds(map: FailMap, pages: DocPage[], mapPath?: string): Violation[]
+
+/** A13：model-flake 的对照证据（两条 trace 之间的关系）。 */
+export function checkFlakePairs(
+  map: FailMap,
+  pages: DocPage[],
+  traces: Record<string, Record<string, Trace>>,
+  mapPath?: string,
+  opts?: { runPages?: DocPage[] | null; skipped?: Set<string> },
+): Violation[]
+
+/** A13 的判别器闭集（结构判别器 + 辅助 outputChars）。 */
+export declare const FLAKE_DISCRIMINATORS: Set<string>
+export declare const FLAKE_COUNTED_EVENT_TYPES: string[]
+
+/** A13：在闭集上算两档的差异集合 D（排序后的判别器 id）。 */
+export function diffSet(a: Trace, b: Trace): string[]
+
+/** A13：同输入判据 —— llm.call.promptChars 公共前缀 ≥ 1。 */
+export function sameInput(a: Trace, b: Trace): boolean
 
 export function normalizeKinds(v: unknown): string[]
 

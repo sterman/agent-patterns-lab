@@ -5,6 +5,15 @@ import { expectOk, fail as chainingFail, ok as chainingOk } from './scenarios/ba
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { expectOk as supExpectOk, fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
+import reactCode from './scenarios/base/react/scenario.ts?raw'
+import reactDoc from './scenarios/base/react/doc.md?raw'
+import { expectOk as reactExpectOk, fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
+import soCode from './scenarios/quality/structured-output/scenario.ts?raw'
+import soDoc from './scenarios/quality/structured-output/doc.md?raw'
+import { expectOk as soExpectOk, fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
+import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
+import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
+import { expectOk as scExpectOk, fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 import type { TerminatedBy } from './runtime/schema'
 
@@ -46,5 +55,35 @@ export const scenarios: Scenario[] = [
     runtime: 'framework',
     fixtures: { ok: supOk, fail: supFail },
     expect: { ok: supExpectOk, fail: supFail.expect },
+  },
+  {
+    id: 'react',
+    title: 'ReAct（工具循环）',
+    section: '基础构建块',
+    code: reactCode,
+    doc: reactDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: reactOk, fail: reactFail },
+    expect: { ok: reactExpectOk, fail: reactFail.expect },
+  },
+  {
+    id: 'structured-output',
+    title: '结构化输出',
+    section: '基础构建块',
+    code: soCode,
+    doc: soDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: soOk, fail: soFail },
+    expect: { ok: soExpectOk, fail: soFail.expect },
+  },
+  {
+    id: 'self-consistency',
+    title: '自一致性',
+    section: '组合与进阶',
+    code: scCode,
+    doc: scDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: scOk, fail: scFail },
+    expect: { ok: scExpectOk, fail: scFail.expect },
   },
 ]
