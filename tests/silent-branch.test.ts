@@ -4,6 +4,7 @@
 // 也不给门加第二个注入面（那会削弱 A8）。副本里除了新增那一页，脚本与数据都是原物。
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -47,10 +48,16 @@ export default async function run(ctx: Ctx) {
 }
 `
 
-const SILENT_FIXTURES = `// fail 档：两章拿到同一段文本 —— 输入合法、流程合法，坏的是内容。
+// A11：silent 页的标签绑**专项档** failSilent —— silent 要 terminatedBy=completed，
+// 同页的 mechanism 标签要 ≠completed，一条通用 fail trace 满足不了两边。
+const SILENT_FIXTURES = `// 专项档 failSilent：两章拿到同一段文本 —— 输入合法、流程合法，坏的是内容。
 import type { Fixture } from '../../../runtime/mock'
 
 export const fail: Fixture = {
+  llm: () => '同一个开头，于是两章重复。',
+}
+
+export const failSilent: Fixture = {
   llm: () => '同一个开头，于是两章重复。',
 }
 `
@@ -58,12 +65,22 @@ export const fail: Fixture = {
 const SILENT_TAG = 'no_checkpoint_between_steps'
 const tmpDirs: string[] = []
 
+/**
+ * 临时副本要软链到一份**真的** node_modules：worktree 里 `REPO/node_modules` 可能只是
+ * vite/vitest 的缓存空目录，软它过去副本里的门会 ERR_MODULE_NOT_FOUND（sucrase）。
+ * 按真实包解析结果取第一个 node_modules 目录，主树与 worktree 都对。
+ */
+const MODULES_ROOT = (() => {
+  const entry = createRequire(join(REPO, 'package.json')).resolve('sucrase')
+  return entry.slice(0, entry.indexOf('node_modules') + 'node_modules'.length)
+})()
+
 /** 复制一份可跑的仓库副本（含依赖软链），在里面加一个 silent 页与它的映射表条目。 */
 const fixtureRepo = (mutateMap?: (m: any) => void) => {
   const dir = mkdtempSync(join(tmpdir(), 'gate6-silent-'))
   tmpDirs.push(dir)
   for (const p of ['scripts', 'docs', 'src', 'package.json']) cpSync(join(REPO, p), join(dir, p), { recursive: true })
-  symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'), 'dir')
+  symlinkSync(MODULES_ROOT, join(dir, 'node_modules'), 'dir')
   const pageDir = join(dir, 'src/scenarios/quality/silent-demo')
   mkdirSync(pageDir, { recursive: true })
   writeFileSync(join(pageDir, 'doc.md'), SILENT_DOC)
@@ -75,7 +92,7 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
     runtime: 'hand-written',
     tags: {
       [SILENT_TAG]: {
-        fixture: 'fail',
+        fixture: 'failSilent',
         fail_kind: 'silent',
         why: '两章写成同一段：流程正常结束，只有质量门看得见',
         evidence: [

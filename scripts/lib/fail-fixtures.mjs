@@ -11,7 +11,12 @@
 // 那是「声明」，不是「演示」—— 只声明知道它会坏、没演示它会坏，正是这条硬约束要消灭的形态。
 export const FAIL_FIXTURE_KINDS = ['terminatedBy', 'guard.block', 'note']
 // 只认 fail 档：ok 档跑通证明不了「它会坏」。
-const FIXTURE_TONES = ['fail']
+// A11：档名不再是闭集，而是**形态**校验 —— `fail` = 通用档，`failSilent` / `failGuard` = 该页专项档。
+// 档名必须与页面 fixtures.ts 的导出同名（同名才跑得起来，跑不起来由 fixture.run-failed 报）。
+// ok 一类不 share 这个前缀，仍被挡在外面。
+export const FIXTURE_TONE_RE = /^fail[A-Za-z0-9]*$/
+/** 通用档：所有页共有的那一份 fail fixture。多档页里它是兜底，不是专项档。 */
+const GENERIC_TONE = 'fail'
 const PAGE_RUNTIMES = ['hand-written', 'framework']
 // 与 doc.md 的 fail_kind 同一套值（catalog §9）。
 const FAIL_KINDS = ['mechanism', 'model-flake', 'silent']
@@ -20,6 +25,8 @@ const SILENT_RULE_PREFIX = 'quality-gate:'
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isStr = (v) => typeof v === 'string' && v.trim() !== ''
+/** 档名形态合法（fail 前缀），且不是通用档 —— 即该页专项档。 */
+const isSpecialTone = (v) => isStr(v) && FIXTURE_TONE_RE.test(v) && v !== GENERIC_TONE
 
 /** doc.md 的 fail_kind 可以是单值或数组（catalog §9 允许一页多档）。 */
 export const normalizeKinds = (v) => (Array.isArray(v) ? v.filter(isStr) : isStr(v) ? [v] : [])
@@ -83,8 +90,12 @@ export function checkMapShape(map, mapPath = 'src/registry/fail-fixtures.json') 
         at(t, '标签条目必须是对象 { fixture, evidence, why?, fail_kind? }', 'fixture.map')
         continue
       }
-      if (!FIXTURE_TONES.includes(entry.fixture)) {
-        at(`${t}.fixture`, `fixture 只能是 ${FIXTURE_TONES.join(' / ')}（收到 ${JSON.stringify(entry.fixture)}）：ok 档跑通证明不了它会坏`, 'fixture.tone')
+      if (!isStr(entry.fixture) || !FIXTURE_TONE_RE.test(entry.fixture)) {
+        at(
+          `${t}.fixture`,
+          `fixture 必须是 /^fail[A-Za-z0-9]*$/ 形态的档名，且与页面 fixtures.ts 的导出同名（fail = 通用档，failSilent / failGuard = 该页专项档）；收到 ${JSON.stringify(entry.fixture)}：ok 档跑通证明不了它会坏`,
+          'fixture.tone',
+        )
       }
       if ('why' in entry && !isStr(entry.why)) at(`${t}.why`, 'why 若要写必须是非空字符串（写清这个标签在这页怎么被触发）', 'fixture.map')
       if ('fail_kind' in entry) {
@@ -208,7 +219,9 @@ export function checkKinds(map, pages, mapPath = 'src/registry/fail-fixtures.jso
       v.push({ file: pg.file, line: 1, field: 'fail_kind', message: '页 doc.md 没有可用的 fail_kind，无法判定证据形态', code: 'fixture.evidence-kind' })
       continue
     }
-    let silentEntries = 0
+    // A11 / H2：每个 fail_kind 值都必须至少有一条标签归属它（对称覆盖），
+    // 只有通过 kind 校验的条目才算「归属」—— 写错的条目由下面几条码单独报，不让它冒充覆盖。
+    const coveredKinds = new Set()
     for (const [tag, entry] of Object.entries(page.tags)) {
       if (!isObj(entry)) continue
       const f = `pages.${pg.pageId}.tags.${tag}`
@@ -246,8 +259,8 @@ export function checkKinds(map, pages, mapPath = 'src/registry/fail-fixtures.jso
         })
         continue
       }
+      for (const k of entryKinds) coveredKinds.add(k)
       if (isSilent) {
-        silentEntries += 1
         const okTerm = hasTerminatedBy(entry, (e) => e.equals === 'completed')
         const okGate = hasSilentGate(entry)
         if (!okTerm || !okGate) {
@@ -272,35 +285,80 @@ export function checkKinds(map, pages, mapPath = 'src/registry/fail-fixtures.jso
         }
       }
     }
-    if (pageKinds.includes('silent') && silentEntries === 0) {
+    // 对称覆盖（H2）：doc 声明了哪几档，表里就得每一档都有人演示 —— 少一档就是「只声明、没演示」。
+    const uncovered = pageKinds.filter((k) => !coveredKinds.has(k))
+    if (uncovered.length > 0) {
+      const hint = uncovered.includes('silent') ? `；silent 的规范证据是 terminatedBy=completed + guard.block{${SILENT_RULE_PREFIX}*}（§9.1 的 quality-gate fixture 无处落地）` : ''
       v.push({
         file: mapPath,
         line: 1,
         field: `pages.${pg.pageId}.tags`,
-        message: `页 doc fail_kind 含 silent，但表里没有一条 silent 形态条目（terminatedBy=completed + guard.block{${SILENT_RULE_PREFIX}*}）：§9.1 的 quality-gate fixture 无处落地`,
+        message: `页 doc fail_kind 含 ${uncovered.join(' / ')}，但表里没有任何一条标签归属这一档：一档没人演示而门照绿，正是本门要治的假绿（每个 fail_kind 值都必须至少有一条标签归属）${hint}`,
         code: 'fixture.evidence-kind',
+      })
+    }
+    // A11：多档页（silent + mechanism/model-flake）里，通用 fail trace 撑不起两边。
+    // silent 要 terminatedBy=completed、其余要 ≠completed —— 同一条 trace 物理上只能满足一边，
+    // 所以 silent 页必须有一条标签绑「专项档」（非 fail 的 fail* 档），让两类证据各跑各的。
+    if (pageKinds.includes('silent') && !Object.values(page.tags).some((e) => isObj(e) && isSpecialTone(e.fixture))) {
+      v.push({
+        file: mapPath,
+        line: 1,
+        field: `pages.${pg.pageId}.tags`,
+        message: `页 doc fail_kind 含 silent，但没有任何标签绑到专项档（failSilent 这类非 "fail" 的档名）：一条通用 fail trace 同时要满足 terminatedBy=completed 和 ≠completed，物理互斥 —— 给 silent 标签单独绑一个该页专项档`,
+        code: 'fixture.tone',
       })
     }
   }
   return v
 }
 
-/** ④ 证据：跑出来的事件流里逐条找。报错带上条目 why，看的人不用回表里翻。 */
-export function checkEvidence(map, traces, mapPath = 'src/registry/fail-fixtures.json') {
+/**
+ * ④ 证据：跑出来的事件流里逐条找。报错带上条目 why，看的人不用回表里翻。
+ * A11：trace 按 (pageId, fixture) 取 —— 每个标签只看**自己绑的那一档**的 trace。
+ * 取不到（该档没被跑）即 fixture.no-evidence：同页多档页里，拿别的档的 trace 顶替等于伪造证据。
+ * runPages 只传本次真的进了门的页（--file 缩范围时别拿没跑的页去报红）；
+ * skipped 是跑不动的 `pageId::fixture`（已由 fixture.run-failed 报，不重复报）。
+ *
+ * H3（规格，不是缺陷）：同绑一个 fixture 的多个标签**共享同一条 trace**，它们的证据必须被
+ * 同一条 trace 同时满足。撞上时正确的处置是改标签或拆 fixture，不是放宽门。
+ */
+export function checkEvidence(map, traces, mapPath = 'src/registry/fail-fixtures.json', { runPages = null, skipped = new Set() } = {}) {
   const v = []
-  for (const [pageId, trace] of Object.entries(traces)) {
-    const page = map.pages?.[pageId]
+  const pages = runPages ?? Object.keys(traces ?? {}).map((pageId) => ({ pageId }))
+  for (const pg of pages) {
+    const page = map?.pages?.[pg.pageId]
     if (!isObj(page) || !isObj(page.tags)) continue
-    const types = [...new Set((trace.events ?? []).map((e) => e.type))].join(',')
-    for (const [tag, entry] of Object.entries(page.tags)) {
+    // doc 侧的标签是权威集合（哪些标签该有证据）；表里缺条目的由 checkCoverage 报，这里不重复。
+    const docTags = Array.isArray(pg.tags) && pg.tags.length > 0
+      ? pg.tags.map((t) => (typeof t === 'string' ? { tag: t, line: 1 } : t))
+      : Object.keys(page.tags).map((tag) => ({ tag, line: 1 }))
+    for (const { tag } of docTags) {
+      const entry = page.tags[tag]
+      if (!isObj(entry)) continue
+      const tone = entry.fixture
+      const trace = traces?.[pg.pageId]?.[tone]
+      const key = `${pg.pageId}::${tone}`
+      if (!isObj(trace)) {
+        if (skipped.has(key)) continue
+        v.push({
+          file: mapPath,
+          line: 1,
+          field: `pages.${pg.pageId}.tags.${tag}.fixture`,
+          message: `标签 ${tag} 绑的 ${JSON.stringify(tone)} 档 trace 不存在：这一档没被跑过（跑不起来会报 fixture.run-failed），没有 trace 就没有证据`,
+          code: 'fixture.no-evidence',
+        })
+        continue
+      }
+      const types = [...new Set((trace.events ?? []).map((e) => e.type))].join(',')
       for (const [i, ev] of (entry.evidence ?? []).entries()) {
         if (evidenceHolds(ev, trace)) continue
         const why = isStr(entry.why) ? `；条目 why：${entry.why}` : ''
         v.push({
           file: mapPath,
           line: 1,
-          field: `pages.${pageId}.tags.${tag}.evidence[${i}]`,
-          message: `标签 ${tag} 的 fail fixture 跑完了，但事件流里没有 ${describeEvidence(ev)}（实际 terminatedBy=${trace.terminatedBy}，事件类型=[${types}]）${why}`,
+          field: `pages.${pg.pageId}.tags.${tag}.evidence[${i}]`,
+          message: `标签 ${tag} 的 ${tone} 档 fixture 跑完了，但事件流里没有 ${describeEvidence(ev)}（实际 terminatedBy=${trace.terminatedBy}，事件类型=[${types}]）${why}`,
           code: 'fixture.no-evidence',
         })
       }
@@ -349,31 +407,62 @@ export async function verifyFailFixtures({ map, pages, repoPages = null, mapPath
     return { violations, notices, traces: {}, counts: { ran: 0, expected, unbound: sumUnbound(unbound) } }
   }
 
+  // A11：traces 按 (pageId, fixture) 两级建键 —— 同页多档各跑各的，后跑的档不再盖掉前一个。
   const traces = {}
-  let ran = 0
+  const skipped = new Set()
   const runnable = pages.filter((pg) => isObj(map.pages[pg.pageId]) && pg.tags.length > 0)
   for (const pg of runnable) {
     const page = map.pages[pg.pageId]
-    const tones = [...new Set(pg.tags.map((t) => page.tags[t.tag]?.fixture).filter(Boolean))]
-    let failed = false
+    traces[pg.pageId] = {}
+    const tones = [...new Set(pg.tags.map((t) => page.tags[t.tag]?.fixture).filter(isStr))]
     for (const tone of tones) {
       try {
-        traces[pg.pageId] = await runPage(pg.pageId, tone, page.runtime)
+        traces[pg.pageId][tone] = await runPage(pg.pageId, tone, page.runtime)
       } catch (err) {
-        failed = true
+        skipped.add(`${pg.pageId}::${tone}`)
+        // 缺陷在「页面没有这个档的导出」，不在 doc.md —— 定位必须指到 fixtures.ts 的那一行（JSON 无行号，用导出名）。
         violations.push({
-          file: pg.file,
+          file: pg.fixturesFile ?? pg.file,
           line: 1,
-          field: 'fixtures',
+          field: `export:${tone}`,
           message: `页 ${pg.pageId} 的 ${tone} fixture 跑不起来：${(err && err.message) || err}（表里说这页有可触发的 fail fixture，实际跑不动）`,
           code: 'fixture.run-failed',
         })
       }
     }
-    // 跑失败那页的标签不计入 ran：它已由 fixture.run-failed 报，不拿计数守恒再报一遍。
-    if (!failed) ran += pg.tags.length
   }
-  violations.push(...checkEvidence(map, traces, mapPath))
+  // A7.1 计数守恒：M = 声明标签数，N = **有 trace 的标签数**（不是 fixture 数、不是页数）。
+  // 守恒不写成「N≠M 即红」（run-failed 的标签会双报同一根因），写成**归因穷尽**：
+  // 每条没取到 trace 的标签都要能归到 page-missing / tag-missing / run-failed 三条码之一；
+  // 归不上的才开火（fixture.coverage-mismatch）—— 那才是无法解释的 N<M。
+  let ran = 0
+  const unattributed = []
+  for (const pg of pages) {
+    const page = isObj(map.pages[pg.pageId]) ? map.pages[pg.pageId] : null
+    for (const { tag } of pg.tags) {
+      const entry = isObj(page?.tags) ? page.tags[tag] : null
+      if (!isObj(entry)) continue // 归因：checkCoverage 的 fixture.page-missing / fixture.tag-missing
+      const tone = entry.fixture
+      if (isStr(tone) && isObj(traces[pg.pageId]?.[tone])) {
+        ran += 1
+        continue
+      }
+      if (isStr(tone) && skipped.has(`${pg.pageId}::${tone}`)) continue // 归因：fixture.run-failed
+      // 有表条目、这一档既没跑成也没报 run-failed —— 说不清，不许静默通过。
+      unattributed.push({ pageId: pg.pageId, tag, tone })
+    }
+  }
+  if (unattributed.length > 0) {
+    const list = unattributed.map((u) => `${u.pageId}/${u.tag}(${JSON.stringify(u.tone)})`).join(', ')
+    violations.push({
+      file: mapPath,
+      line: 1,
+      field: 'counts',
+      message: `声明了 ${expected} 个标签，只有 ${ran} 个取到了 trace，其中 ${unattributed.length} 个既不能归到 tag-missing / run-failed、也没有 trace：${list}（fixtures=${ran}/${expected}；无法归因的 N<M 一律算假绿）`,
+      code: 'fixture.coverage-mismatch',
+    })
+  }
+  violations.push(...checkEvidence(map, traces, mapPath, { runPages: runnable, skipped }))
 
   // A7：声明了标签却没被绑到页上 —— 这份 doc 的 fixture 档无从验证，不许当绿放过去。
   for (const u of unbound) {

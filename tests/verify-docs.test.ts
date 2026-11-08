@@ -362,8 +362,9 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
 })
 
 describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余走 notEquals', () => {
+  // A11：silent 标签绑专项档（非通用 fail）—— 同页多档时两档的 trace 必须分开跑。
   const silentEntry = {
-    fixture: 'fail',
+    fixture: 'failSilent',
     fail_kind: 'silent',
     evidence: [
       { kind: 'terminatedBy', equals: 'completed' },
@@ -382,8 +383,17 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
     expect(checkKinds(mapOf({ t: silentEntry }), [page(['silent'], { t: silentEntry })])).toEqual([])
   })
 
-  it('多值页里写单值 silent 合法（子集按集合比，不按字符串相等比）', () => {
-    expect(checkKinds(mapOf({ t: silentEntry }), [page(['silent', 'mechanism'], { t: silentEntry })])).toEqual([])
+  it('多值页里每档各有一条标签才绿（子集按集合比，不按字符串相等比）', () => {
+    const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] }
+    const tags = { s: silentEntry, m: mech }
+    expect(checkKinds(mapOf(tags), [page(['silent', 'mechanism'], tags)])).toEqual([])
+  })
+
+  it('对称覆盖（A11/H2）：多值页只写 silent 一条 → 红，mechanism 那档无人演示就是假绿', () => {
+    const v = checkKinds(mapOf({ t: silentEntry }), [page(['silent', 'mechanism'], { t: silentEntry })])
+    expect(v.map((x) => x.code)).toEqual(['fixture.evidence-kind'])
+    expect(v[0].message).toContain('没有任何一条标签归属这一档')
+    expect(v[0].message).toContain('mechanism')
   })
 
   it('silent 条目缺 quality-gate 前缀的 guard.block → 红', () => {
@@ -396,15 +406,15 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
   it('多值页里 mechanism 条目仍必须 notEquals: completed（A6 不许把全页条目都改成 completed）', () => {
     const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', equals: 'completed' }] }
     const v = checkKinds(mapOf({ t: mech }), [page(['silent', 'mechanism'], { t: mech })])
-    // 两条：mechanism 条目缺 notEquals + 该页没有 silent 条目（后者是页级规则，独立成立）
-    expect(v.map((x) => x.code)).toEqual(['fixture.evidence-weak', 'fixture.evidence-kind'])
+    // 三条：mechanism 条目缺 notEquals + 该页没有 silent 条目 + 该页没有专项档（后两条是页级规则，独立成立）
+    expect(v.map((x) => x.code)).toEqual(['fixture.evidence-weak', 'fixture.evidence-kind', 'fixture.tone'])
     expect(v[0].message).toContain('terminatedBy ≠ completed')
   })
 
   it('doc 含 silent 但表里没有一条 silent 形态条目 → 红（§9.1 的 quality-gate fixture 无落地处）', () => {
     const mech = { fixture: 'fail', fail_kind: 'mechanism', evidence: [{ kind: 'terminatedBy', notEquals: 'completed' }] }
     const v = checkKinds(mapOf({ t: mech }), [page(['silent', 'mechanism'], { t: mech })])
-    expect(v.map((x) => x.code)).toEqual(['fixture.evidence-kind'])
+    expect(v.map((x) => x.code)).toEqual(['fixture.evidence-kind', 'fixture.tone'])
     expect(v[0].message).toContain('quality-gate')
   })
 

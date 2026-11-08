@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkKinds, evidenceHolds, normalizeKinds } from '../scripts/lib/fail-fixtures.mjs'
+import { FIXTURE_TONE_RE, checkKinds, evidenceHolds, normalizeKinds } from '../scripts/lib/fail-fixtures.mjs'
 import { runPageFixture } from '../scripts/verify-docs.mjs'
 import { scenarios } from '../src/registry'
 import { validate } from '../src/runtime/schema'
@@ -15,7 +15,10 @@ import { runScenario } from './helpers'
 const REPO = join(import.meta.dirname, '..')
 const MAP_PATH = join(REPO, 'src/registry/fail-fixtures.json')
 const failMap = JSON.parse(readFileSync(MAP_PATH, 'utf8')) as {
-  pages: Record<string, { runtime: string; tags: Record<string, { fixture: string; evidence: { kind: string }[] }> }>
+  pages: Record<
+    string,
+    { runtime: string; tags: Record<string, { fixture: string; fail_kind?: string; evidence: { kind: string }[] }> }
+  >
 }
 
 const docTags = (dir: string) => {
@@ -87,11 +90,20 @@ describe('门 6 · fail fixture：映射表 ↔ registry ↔ doc.md 同集', () 
     }
   })
 
-  it('每条标签都写了 why 和 terminatedBy≠completed（规范证据不能缺）', () => {
+  it('每条标签的 fixture 都是 fail* 形态（A11：不再只认 "fail" 一个档名），且有 terminatedBy 证据', () => {
     for (const [pageId, page] of Object.entries(failMap.pages)) {
       for (const [tag, entry] of Object.entries(page.tags)) {
-        expect(entry.fixture, `${pageId}/${tag} fixture`).toBe('fail')
+        expect(entry.fixture, `${pageId}/${tag} fixture`).toMatch(FIXTURE_TONE_RE)
         expect(entry.evidence.some((e) => e.kind === 'terminatedBy'), `${pageId}/${tag} 缺 terminatedBy`).toBe(true)
+      }
+    }
+  })
+
+  it('真表里 silent 条目绑的是专项档（A11：同页两档各跑各的 trace）', () => {
+    for (const [pageId, page] of Object.entries(failMap.pages)) {
+      for (const [tag, entry] of Object.entries(page.tags)) {
+        if (entry.fail_kind !== 'silent') continue
+        expect(entry.fixture, `${pageId}/${tag} 是 silent 条目，必须绑非 "fail" 的专项档`).not.toBe('fail')
       }
     }
   })
