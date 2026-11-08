@@ -46,6 +46,9 @@ export async function execute(opts: {
   now?: number
   seed?: number
   maxSteps?: number
+  // 允许页面 import 的模块白名单：只有名字在这里的 id 能拿到，其余 require 直接抛错。
+  // 框架页用它注入 @langchain/langgraph（浏览器侧是动态 import 出来的独立 chunk）。
+  modules?: Record<string, unknown>
 }): Promise<Trace> {
   const runId = opts.runId ?? 1
   const limit = opts.maxSteps ?? MAX_STEPS
@@ -69,6 +72,11 @@ export async function execute(opts: {
     const js = transpile(opts.code)
     const AsyncFunction = Object.getPrototypeOf(async function () {})
       .constructor as new (...args: string[]) => (exports: Record<string, unknown>, ...rest: unknown[]) => Promise<unknown>
+    const modules = opts.modules ?? {}
+    const requireShim = (id: string) => {
+      if (!(id in modules)) throw new Error(`module-not-allowed:${id}`)
+      return modules[id]
+    }
     const exp: Record<string, any> = {}
 
     // 遮蔽窗口必须同时覆盖「模块求值」与「函数调用」两段：
@@ -76,7 +84,7 @@ export async function execute(opts: {
     g.Date = FD
     g.Math = FM
     g.performance = fakePerformance
-    await new AsyncFunction('exports', 'Date', 'Math', 'performance', js)(exp, FD, FM, fakePerformance)
+    await new AsyncFunction('exports', 'Date', 'Math', 'performance', 'require', js)(exp, FD, FM, fakePerformance, requireShim)
 
     if (Array.isArray(exp.agents)) declared.agents = exp.agents
     if (Array.isArray(exp.tools)) declared.tools = exp.tools

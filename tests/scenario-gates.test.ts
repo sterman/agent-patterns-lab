@@ -8,6 +8,7 @@ import { costRatio } from '../src/runtime/cost'
 import { FALLBACK_MARKER, createMockContext } from '../src/runtime/mock'
 import { validate, type Ev } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
+import { runScenario } from './helpers'
 
 const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)
 const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 'note' && String(e.text).includes(needle))
@@ -15,7 +16,7 @@ const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 
 describe('门 2b：scenario:fixture-marker（ok / fail 两态）', () => {
   for (const s of scenarios) {
     it(`${s.id} · ok 态：completed + 本页 marker + 契约干净`, async () => {
-      const trace = await execute({ code: s.code, createContext: (emit) => createMockContext(emit, s.fixtures.ok) })
+      const trace = await runScenario(s, 'ok')
       expect(trace.terminatedBy).toBe(s.expect.ok.terminatedBy)
       expect(json(trace)).toContain(s.expect.ok.marker)
       expect(validate(trace, trace.declared)).toEqual([])
@@ -24,7 +25,7 @@ describe('门 2b：scenario:fixture-marker（ok / fail 两态）', () => {
     })
 
     it(`${s.id} · fail 态：精确 terminatedBy + 本页 fail marker + 契约干净（坏得对）`, async () => {
-      const trace = await execute({ code: s.code, createContext: (emit) => createMockContext(emit, s.fixtures.fail) })
+      const trace = await runScenario(s, 'fail')
       expect(trace.terminatedBy).toBe(s.expect.fail.terminatedBy)
       expect(json(trace)).toContain(s.expect.fail.marker)
       // 异常路径最容易随手 emit 一个没进白名单的类型
@@ -68,7 +69,7 @@ describe('成本口径：唯一实现 + 金值，不靠测试自己复算', () =
 
   it('页面上的倍数必须能由事件流重算（本页 ok 态金值）', async () => {
     const s = scenarios[0]
-    const trace = await execute({ code: s.code, createContext: (emit) => createMockContext(emit, s.fixtures.ok) })
+    const trace = await runScenario(s, 'ok')
     // 金值手算：4 次调用，prompt 8+5+5+5=23，output 8+8+8+8=32，基线 8+8=16 → 55/16=3.4
     expect(costRatio(trace.events)).toEqual({ calls: 4, promptChars: 23, outputChars: 32, charRatio: 3.4 })
   })

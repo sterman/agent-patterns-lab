@@ -8,6 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@langchain/langgraph": "^1.7.2",
     "sucrase": "^3.35.1",
     "vue": "^3.5.45"
   },

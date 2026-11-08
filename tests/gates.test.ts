@@ -4,6 +4,7 @@ import { DEFAULT_NOW, DEFAULT_SEED, execute } from '../src/runtime/core'
 import { createMockContext } from '../src/runtime/mock'
 import { validate } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
+import { runScenario } from './helpers'
 
 const run = (code: string, opts: { now?: number; seed?: number } = {}) =>
   execute({ code, createContext: createMockContext, ...opts })
@@ -44,8 +45,8 @@ describe('门 5：差分门（两次运行等值）', () => {
 
   it('determinism:no-error-exit —— ok fixture 不许以 error 收尾（防「遮蔽越多越假绿」）', async () => {
     for (const s of scenarios) {
-      const trace = await run(s.code)
-      expect(trace.terminatedBy, `${s.id} 不应以 error 终止`).not.toBe('error')
+      const trace = await runScenario(s, 'ok')
+      expect(trace.terminatedBy, `${s.id} 不应以 error 终止`).toBe('completed')
     }
   })
 })

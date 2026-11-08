@@ -4,18 +4,19 @@ import { execute } from '../src/runtime/core'
 import { createMockContext } from '../src/runtime/mock'
 import { validate } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
+import { runScenario } from './helpers'
 
 describe('runtime spine', () => {
   for (const s of scenarios) {
     it(`${s.id}: schema 不变量`, async () => {
-      const trace = await execute({ code: s.code, createContext: createMockContext })
-      expect(validate(trace, [])).toEqual([])
+      const trace = await runScenario(s)
+      expect(validate(trace, trace.declared)).toEqual([])
       expect(trace.terminatedBy).toBe('completed')
     })
 
     it(`${s.id}: determinism:twice-equal-events`, async () => {
-      const a = await execute({ code: s.code, runId: 1, createContext: createMockContext })
-      const b = await execute({ code: s.code, runId: 1, createContext: createMockContext })
+      const a = await runScenario(s, 'ok', { runId: 1 })
+      const b = await runScenario(s, 'ok', { runId: 1 })
       expect(b.events).toEqual(a.events)
     })
   }

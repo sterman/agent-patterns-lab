@@ -1,17 +1,22 @@
 // 主线程侧：超时即 terminate 并重建 worker，页面永不因用户代码卡死。
+// 两种宿主各持自己的 worker：手写页（47 KB）与框架页（含 langgraph）互不拖累。
 import type { Trace } from './schema'
 
 export interface Runner {
-  run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail'): Promise<Trace>
+  run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace>
   dispose(): void
 }
 
+type Kind = 'hand' | 'framework'
+
 export function createRunner(timeoutMs = 5000): Runner {
-  let worker: Worker | null = null
+  const workers: Record<Kind, Worker | null> = { hand: null, framework: null }
   let seq = 0
 
-  function boot(): Worker {
-    return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  function boot(kind: Kind): Worker {
+    return kind === 'framework'
+      ? new Worker(new URL('./worker-framework.ts', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   }
 
   function stub(runId: number, terminatedBy: 'timeout' | 'error'): Trace {
@@ -27,14 +32,15 @@ export function createRunner(timeoutMs = 5000): Runner {
   }
 
   return {
-    run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail'): Promise<Trace> {
+    run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace> {
       seq += 1
       const runId = seq
-      const w = (worker ??= boot())
+      const kind: Kind = framework ? 'framework' : 'hand'
+      const w = (workers[kind] ??= boot(kind))
       return new Promise<Trace>((resolve) => {
         const timer = setTimeout(() => {
           w.terminate()
-          worker = null
+          workers[kind] = null
           resolve(stub(runId, 'timeout'))
         }, timeoutMs)
         w.onmessage = (e: MessageEvent) => {
@@ -44,15 +50,17 @@ export function createRunner(timeoutMs = 5000): Runner {
         w.onerror = () => {
           clearTimeout(timer)
           w.terminate()
-          worker = null
+          workers[kind] = null
           resolve(stub(runId, 'error'))
         }
         w.postMessage({ code, runId, fixtureKey, tone })
       })
     },
     dispose() {
-      worker?.terminate()
-      worker = null
+      workers.hand?.terminate()
+      workers.framework?.terminate()
+      workers.hand = null
+      workers.framework = null
     },
   }
 }

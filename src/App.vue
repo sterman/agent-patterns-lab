@@ -5,9 +5,10 @@ import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
 import { costRatio, type CostSnapshot } from './runtime/cost'
 
-const scenario = scenarios[0]
-const initialCode = scenario.code
-const code = ref(initialCode)
+const current = ref(0)
+const scenario = computed(() => scenarios[current.value])
+const initialCode = computed(() => scenario.value.code)
+const code = ref(scenarios[0].code)
 const events = ref<Ev[]>([])
 const status = ref<'idle' | 'running' | 'terminated' | 'error'>('idle')
 const terminatedBy = ref<string | null>(null)
@@ -30,7 +31,7 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   errorText.value = null
   terminatedBy.value = null
   cost.value = null
-  const trace = await runner.run(code.value, scenario.id, tone)
+  const trace = await runner.run(code.value, scenario.value.id, tone, scenario.value.runtime === 'framework')
   runId.value = trace.runId
   events.value = trace.events
   terminatedBy.value = trace.terminatedBy
@@ -48,7 +49,7 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
 }
 
 function reset() {
-  code.value = initialCode
+  code.value = initialCode.value
   events.value = []
   violations.value = []
   errorText.value = null
@@ -64,6 +65,9 @@ onBeforeUnmount(() => runner.dispose())
   <main>
     <header>
       <h1>{{ scenario.section }} · {{ scenario.title }}</h1>
+      <select data-testid="scenario-select" v-model.number="current" @change="reset()">
+        <option v-for="(s, i) in scenarios" :key="s.id" :value="i">{{ s.title }}</option>
+      </select>
       <span data-testid="runner-status" :data-state="status" :data-terminated-by="terminatedBy ?? undefined" :data-run-id="runId">{{ statusText }}</span>
     </header>
 
