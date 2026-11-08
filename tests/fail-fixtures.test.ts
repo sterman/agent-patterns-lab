@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { evidenceHolds } from '../scripts/lib/fail-fixtures.mjs'
+import { checkKinds, evidenceHolds, normalizeKinds } from '../scripts/lib/fail-fixtures.mjs'
 import { runPageFixture } from '../scripts/verify-docs.mjs'
 import { scenarios } from '../src/registry'
 import { validate } from '../src/runtime/schema'
@@ -73,6 +73,17 @@ describe('门 6 · fail fixture：映射表 ↔ registry ↔ doc.md 同集', () 
   it('每页的标签集合与 doc.md 的 fails_when 一致（双向，不许有死条目）', () => {
     for (const s of scenarios) {
       expect(Object.keys(failMap.pages[s.id].tags).sort(), `${s.id} tags`).toEqual(docTags(scenarioDir(s.id)).sort())
+    }
+  })
+
+  it('真表按 fail_kind 分档无违例（A6：mechanism 页走 notEquals，silent 页走 completed + quality-gate）', () => {
+    for (const s of scenarios) {
+      const dir = scenarioDir(s.id)
+      const text = readFileSync(join(REPO, 'src/scenarios', dir, 'doc.md'), 'utf8')
+      const kindLine = (text.split('---')[1] ?? '').split('\n').find((l) => l.trimStart().startsWith('fail_kind:')) ?? ''
+      const kinds = normalizeKinds(kindLine.replace('fail_kind:', '').split('#')[0].trim().replace(/^\[(.*)\]$/, '$1').split(',').map((k) => k.trim().replace(/['"]/g, '')).filter(Boolean))
+      const page = { pageId: s.id, file: `src/scenarios/${dir}/doc.md`, tags: docTags(dir).map((tag) => ({ tag, line: 1 })), kinds }
+      expect(checkKinds(failMap as any, [page]), `${s.id} 分档`).toEqual([])
     }
   })
 

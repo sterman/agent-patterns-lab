@@ -45,7 +45,14 @@ export interface DocPage {
   pageId: string
   file: string
   tags: { tag: string; line: number }[]
+  kinds?: string[]
   scenarioDir?: string
+}
+
+export interface UnboundDoc {
+  file: string
+  line: number
+  tags: number
 }
 
 export declare const FAIL_FIXTURE_KINDS: string[]
@@ -60,10 +67,22 @@ export function checkCoverage(map: FailMap, pages: DocPage[], mapPath?: string, 
 
 export function checkEvidence(map: FailMap, traces: Record<string, Trace>, mapPath?: string): Violation[]
 
+export function checkKinds(map: FailMap, pages: DocPage[], mapPath?: string): Violation[]
+
+export function normalizeKinds(v: unknown): string[]
+
+export function checkEntrypoints(pkg: unknown, pkgPath?: string): Violation[]
+
 export function verifyFailFixtures(input: {
   map: FailMap
   pages: DocPage[]
   repoPages?: DocPage[] | null
   mapPath?: string
+  unbound?: UnboundDoc[]
   runPage: (pageId: string, tone: string, runtime: string) => Promise<Trace>
-}): Promise<{ violations: Violation[]; notices: Notice[]; traces: Record<string, Trace> }>
+}): Promise<{
+  violations: Violation[]
+  notices: Notice[]
+  traces: Record<string, Trace>
+  counts: { ran: number; expected: number; unbound: number }
+}>

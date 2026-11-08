@@ -11,7 +11,8 @@
 //   node scripts/verify-docs.mjs --file <doc.md> ...   # 只校验指定文件（路径触发档）
 //   node scripts/verify-docs.mjs --now 2026-11-08      # 注入时钟，用于 verified ≤90 天判定
 //   node scripts/verify-docs.mjs --now-today           # 脚本自己解析本地当天日期，并把它打进输出
-//   node scripts/verify-docs.mjs --fail-map <json>     # 换映射表（只给测试注入坏表用，默认读真表）
+//   node scripts/verify-docs.mjs --file <doc.md> --page <页id>   # 把仓外 doc 绑到一页（否则它的标签无从验证）
+//   node scripts/verify-docs.mjs --fail-map <json>     # 换映射表（只给测试注入坏表用；入口自检禁止它出现在 gate:docs 里）
 //
 // 时钟口径：脚本从不隐式读真实时钟。
 //   --now <ISO>  完全由调用方注入，可复现。
@@ -29,7 +30,7 @@
 // 退出码：0 = 全绿；1 = 有违规；2 = 用法错误（参数缺失/文件读不到）。
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, resolve, relative } from 'node:path'
-import { verifyFailFixtures } from './lib/fail-fixtures.mjs'
+import { checkEntrypoints, normalizeKinds, verifyFailFixtures } from './lib/fail-fixtures.mjs'
 import { createTsLoader, loadRuntime } from './lib/ts-runtime.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
@@ -446,19 +447,26 @@ const display = (file) => {
 }
 
 const parseArgs = (argv) => {
-  const opts = { files: [], now: null, nowToday: false, failMap: null }
+  const opts = { files: [], filePages: [], now: null, nowToday: false, failMap: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--file') {
       const v = argv[++i]
       if (!v) throw new Error('--file 需要一个路径')
       opts.files.push(resolve(REPO_ROOT, v))
+      opts.filePages.push(null) // 槽位：紧接着的 --page 填这里
     } else if (a === '--now') {
       const v = argv[++i]
       if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) throw new Error('--now 需要 ISO 日期（YYYY-MM-DD）')
       opts.now = v
     } else if (a === '--now-today') {
       opts.nowToday = true
+    } else if (a === '--page') {
+      const v = argv[++i]
+      if (!v) throw new Error('--page 需要一个页 id')
+      if (opts.files.length === 0) throw new Error('--page 必须跟在某个 --file 之后（它给那一份 doc 绑页）')
+      if (opts.filePages.at(-1) !== null) throw new Error('同一个 --file 只能绑一个 --page')
+      opts.filePages[opts.filePages.length - 1] = v
     } else if (a === '--fail-map') {
       const v = argv[++i]
       if (!v) throw new Error('--fail-map 需要一个 JSON 路径')
@@ -476,7 +484,7 @@ export function localToday(clock = new Date()) {
   return `${clock.getFullYear()}-${p(clock.getMonth() + 1)}-${p(clock.getDate())}`
 }
 
-const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md>]... [--now <YYYY-MM-DD> | --now-today] [--fail-map <json>]`
+const USAGE = `用法: node scripts/verify-docs.mjs [--file <doc.md> [--page <页id>]]... [--now <YYYY-MM-DD> | --now-today] [--fail-map <json>]`
 
 /**
  * 跑一页的某个 fixture 档，返回真实事件流。
@@ -538,8 +546,23 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
 
   const notices = []
   const tags = parseTableTags(catalogText)
+  // 仓库里全部页（只取 id 与路径）：孤儿页、重名要按全量判
+  let repoPages = []
+  try {
+    repoPages = findDocs(SCENARIOS_ROOT).map((f) => ({ pageId: basename(dirname(f)), file: display(f) }))
+  } catch {
+    /* 扫不到就退化成只按本次页判 */
+  }
+  const repoDirs = new Map()
+  try {
+    for (const f of findDocs(SCENARIOS_ROOT)) repoDirs.set(basename(dirname(f)), dirname(f))
+  } catch {
+    /* 同上 */
+  }
+
   const pages = []
-  for (const file of files) {
+  const unbound = []
+  for (const [idx, file] of files.entries()) {
     let text
     try {
       text = readFileSync(file, 'utf8')
@@ -551,22 +574,35 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     violations.push(...r.violations)
     notices.push(...r.notices)
 
-    // 收集这一页的标签（连行号），供 fail fixture 档比对。
-    // 页 id = 场景目录名；仓外文件（测试临时 doc）不是页，明说跳过，不静默放行。
+    // 页 id：--page 显式绑定 > 场景目录名（路径判定，不按推导失败降级）。
     const dirAbs = dirname(file)
     const insideScenarios = !relative(SCENARIOS_ROOT, dirAbs).startsWith('..')
-    if (!insideScenarios) {
-      notices.push({ file: display(file), field: 'fixture', message: '仓外文件不参与 fail fixture 校验（它不是 src/scenarios 下的页）' })
-      continue
-    }
+    const bound = opts.filePages[idx] ?? null
+    const pageId = bound ?? (insideScenarios ? basename(dirAbs) : null)
     const { data, lines } = parseFrontMatter(text)
     const pageTags = Array.isArray(data?.fails_when)
       ? data.fails_when.filter((t) => typeof t === 'string' && t.trim() !== '').map((t) => ({ tag: t, line: lines.fails_when ?? 1 }))
       : []
-    pages.push({ pageId: basename(dirAbs), file: display(file), tags: pageTags, scenarioDir: dirAbs })
+    if (pageId === null) {
+      // 绑不到页 = 这份 doc 的标签无从验证。不豁免、不打绿：交给 A7 的计数守恒报红。
+      unbound.push({ file: display(file), line: lines.fails_when ?? 1, tags: pageTags.length })
+      continue
+    }
+    const scenarioDir = insideScenarios ? dirAbs : repoDirs.get(pageId)
+    if (bound !== null && !scenarioDir) {
+      violations.push({
+        file: display(file),
+        line: 1,
+        field: 'pageId',
+        message: `--page ${bound} 绑定失败：src/scenarios 下没有这个页（不能拿一个不存在的页冒充 fixture 证据）`,
+        code: 'fixture.page-missing',
+      })
+      continue
+    }
+    pages.push({ pageId, file: display(file), tags: pageTags, kinds: normalizeKinds(data?.fail_kind), scenarioDir })
   }
 
-  // ── fail fixture 档（catalog §3 硬约束）：表形状 → 覆盖 → 真的跑一遍看事件 ──
+  // ── 失败证据档（catalog §3 / §9.1）：表形状 → 覆盖 → 分档 → 真的跑一遍看事件 ──
   const mapPath = opts.failMap ? display(opts.failMap) : display(FAIL_MAP)
   let map
   try {
@@ -576,28 +612,32 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     return 2
   }
   const byPage = new Map(pages.map((p) => [p.pageId, p]))
-  // 孤儿页/重名按全量判：--file 只给一页时，别的页不是孤儿，只是这次没检。
-  let repoPages = pages
-  try {
-    repoPages = findDocs(SCENARIOS_ROOT).map((f) => ({ pageId: basename(dirname(f)), file: display(f) }))
-  } catch {
-    /* 扫不到就退化成只按本次页判 */
-  }
   const fx = await verifyFailFixtures({
     map,
     pages,
     repoPages,
     mapPath,
+    unbound,
     runPage: (pageId, tone, runtime) => runPageFixture({ scenarioDir: byPage.get(pageId).scenarioDir, tone, runtime }),
   })
   violations.push(...fx.violations)
   notices.push(...fx.notices)
-  const ranTags = Object.keys(fx.traces).reduce((n, id) => n + Object.keys(map.pages?.[id]?.tags ?? {}).length, 0)
+
+  // A8 入口自检：--fail-map 只是测试注入面，不许进生产入口。
+  try {
+    violations.push(...checkEntrypoints(JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))))
+  } catch (e) {
+    error(`package.json:1 读不到或不是合法 JSON：${e.message}`)
+    return 2
+  }
 
   for (const n of notices) log(`note ${n.file}:${n.field} ${n.message}`)
   for (const v of violations) log(`${v.file}:${v.line}:${v.field} ✗ ${v.message} [${v.code}]`)
+  // 汇总的 fixture 段是机器可判读 token：跑了几条 / 该跑几条 / 一条都没得跑，三种状态逐字节不同。
+  const { ran, expected } = fx.counts
+  const fixtures = expected === 0 ? 'skipped' : `${ran}/${expected}`
   log(
-    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fail fixture ${Object.keys(fx.traces).length} 页 / ${ranTags} 标签实跑，now=${
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，now=${
       opts.now ?? '未注入(跳过过期检查)'
     } → ${violations.length === 0 ? '绿' : `${violations.length} 处违规`}`,
   )
