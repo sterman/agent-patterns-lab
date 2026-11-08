@@ -32,7 +32,7 @@ async function run() {
   events.value = trace.events
   terminatedBy.value = trace.terminatedBy
   status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
-  violations.value = validate(trace, ['planner', 'researcher', 'writer'])
+  violations.value = validate(trace, trace.declared)
   // 用户的语法/运行时错误也要看得见：错误文案来自 runtime 写的 note 事件
   const note = trace.events.find((e) => e.type === 'note' && String(e.text).startsWith('error:'))
   errorText.value =

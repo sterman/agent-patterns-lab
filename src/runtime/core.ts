@@ -1,9 +1,39 @@
 // 浏览器沙箱与 node 测试共用同一份执行核心：转译 + 注入 ctx + 收事件。
 import { transform } from 'sucrase'
-import { MAX_STEPS, type Ev, type TerminatedBy, type Trace } from './schema'
+import { MAX_STEPS, type Declared, type Ev, type TerminatedBy, type Trace } from './schema'
 
 export { validate, MAX_STEPS, TERMINATORS } from './schema'
-export type { Ev, TerminatedBy, Trace } from './schema'
+export type { Declared, Ev, TerminatedBy, Trace } from './schema'
+
+export const DEFAULT_NOW = 1700000000000
+export const DEFAULT_SEED = 42
+
+// 语义变更（必须写进每页 doc）：用户代码里的 Date / Math / performance 是注入物。
+// 用真 Date 子类而不是普通对象：new Date()、Date.parse、Date.UTC、instanceof 全部照常工作，
+// 只把「读当前时刻」这一点换成注入值——否则正常代码会以 TypeError 的形式假红。
+function fakeDate(now: number): DateConstructor {
+  return class FakeDate extends Date {
+    constructor(...args: unknown[]) {
+      super(...(args.length ? (args as []) : [now]))
+    }
+    static now(): number {
+      return now
+    }
+  } as unknown as DateConstructor
+}
+
+// 固定种子线性同余：同 seed 同序列，跨 seed 必然不同 → 差分门能咬住。
+function fakeMath(seed: number): Math {
+  let s = seed >>> 0
+  const m = Object.create(Math) as Math & { random: () => number }
+  m.random = () => {
+    s = (s * 1664525 + 1013904223) >>> 0
+    return s / 4294967296
+  }
+  return m
+}
+
+const fakePerformance = { now: () => 0, timeOrigin: 0 } as unknown as Performance
 
 export function transpile(src: string): string {
   return transform(src, { transforms: ['typescript', 'imports'] }).code
@@ -13,31 +43,54 @@ export async function execute(opts: {
   code: string
   runId?: number
   createContext: (emit: (e: Ev) => void) => Record<string, unknown>
+  now?: number
+  seed?: number
   maxSteps?: number
 }): Promise<Trace> {
   const runId = opts.runId ?? 1
   const limit = opts.maxSteps ?? MAX_STEPS
+  const fakeNow = opts.now ?? DEFAULT_NOW
+  const seed = opts.seed ?? DEFAULT_SEED
   const events: Ev[] = []
   const emit = (e: Ev) => {
     if (events.length >= limit) throw new Error(`steps-over-max:${limit}`)
     events.push(e)
   }
   events.push({ type: 'run.start', runId })
+
   let terminatedBy: TerminatedBy = 'completed'
+  const declared: Declared = {}
+  const g = globalThis as unknown as Record<string, unknown>
+  const saved = { Date: g.Date, Math: g.Math, performance: g.performance }
+  const FD = fakeDate(fakeNow)
+  const FM = fakeMath(seed)
+
   try {
     const js = transpile(opts.code)
-    // 用 AsyncFunction 执行转译产物：不解析 import、不碰模块系统，只认注入的 ctx。
     const AsyncFunction = Object.getPrototypeOf(async function () {})
-      .constructor as new (...args: string[]) => (exports: Record<string, unknown>) => Promise<unknown>
-    const exp: Record<string, unknown> = {}
-    await new AsyncFunction('exports', js)(exp)
-    const run = exp.default
-    if (typeof run !== 'function') throw new Error('missing-default-export:run')
-    await (run as (ctx: unknown) => Promise<unknown>)(opts.createContext(emit))
+      .constructor as new (...args: string[]) => (exports: Record<string, unknown>, ...rest: unknown[]) => Promise<unknown>
+    const exp: Record<string, any> = {}
+
+    // 遮蔽窗口必须同时覆盖「模块求值」与「函数调用」两段：
+    // 只包求值的话，globalThis.Date 在真正执行时已经恢复成真时钟（实测过，别拆开）。
+    g.Date = FD
+    g.Math = FM
+    g.performance = fakePerformance
+    await new AsyncFunction('exports', 'Date', 'Math', 'performance', js)(exp, FD, FM, fakePerformance)
+
+    if (Array.isArray(exp.agents)) declared.agents = exp.agents
+    if (Array.isArray(exp.tools)) declared.tools = exp.tools
+    if (typeof exp.default !== 'function') throw new Error('missing-default-export:run')
+    await exp.default(opts.createContext(emit))
   } catch (err) {
     terminatedBy = 'error'
     events.push({ type: 'note', text: `error: ${(err as Error).message}` })
+  } finally {
+    g.Date = saved.Date
+    g.Math = saved.Math
+    g.performance = saved.performance
   }
+
   events.push({ type: 'run.end', terminatedBy })
-  return { runId, events, terminatedBy }
+  return { runId, events, terminatedBy, declared }
 }

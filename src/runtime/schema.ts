@@ -3,10 +3,17 @@ import raw from './events.schema.json'
 
 export type Ev = { type: string; [k: string]: unknown }
 export type TerminatedBy = 'completed' | 'timeout' | 'error' | 'aborted'
+
+export interface Declared {
+  agents?: string[]
+  tools?: string[]
+}
+
 export interface Trace {
   runId: number
   events: Ev[]
   terminatedBy: TerminatedBy
+  declared?: Declared
 }
 
 const TYPES = Object.keys(raw.types)
@@ -15,9 +22,12 @@ export const MAX_STEPS: number = raw.maxSteps
 export const TERMINATORS: string[] = raw.terminatedBy
 
 // 返回违规清单；空数组 = 通过。断言名与 dt-qa 的勾选表同名。
-export function validate(trace: Trace, agents: string[] = []): string[] {
+// declared 来自场景模块的 `export const agents/tools`，缺声明即视为「没有可用的目标」。
+export function validate(trace: Trace, declared: Declared = {}): string[] {
   const fails: string[] = []
   const { events, terminatedBy } = trace
+  const agents = declared.agents ?? []
+  const tools = declared.tools ?? []
   for (const e of events) {
     if (!TYPES.includes(e.type)) fails.push(`types-in-whitelist:${e.type}`)
   }
@@ -34,6 +44,9 @@ export function validate(trace: Trace, agents: string[] = []): string[] {
   for (const e of events) {
     if (e.type === 'handoff' && !agents.includes(e.to as string)) {
       fails.push(`handoff-target-exists:${String(e.to)}`)
+    }
+    if (e.type === 'tool.call' && !tools.includes(e.tool as string)) {
+      fails.push(`tool-name-declared:${String(e.tool)}`)
     }
   }
   return fails
