@@ -84,6 +84,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:durable-run 复原 fetch 续跑至 fetch/draft/review' },
     fail: { terminatedBy: 'error', marker: 'marker:durable-run 检查点不可解析 重跑 3 步' },
   },
+  'cost-budget': {
+    ok: { terminatedBy: 'completed', marker: 'marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5' },
+    fail: { terminatedBy: 'completed', marker: 'quality-gate:unmeasured-cost' },
+  },
 }
 
 const json = (trace: { events: unknown[] }) => JSON.stringify(trace.events)

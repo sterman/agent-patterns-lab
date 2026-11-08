@@ -180,10 +180,10 @@ const gateWithMap = (mutate: (m: any) => void) => {
 }
 
 describe('门 6 · A13 端到端：三页 pair 判定逐页可见，真表绿', () => {
-  it('真表全量 → EXIT=0，fixtures=18/18（对照档已进要跑的档集合，计数仍按标签）', () => {
+  it('真表全量 → EXIT=0，fixtures=19/19（对照档已进要跑的档集合，计数仍按标签）', () => {
     const r = runGate([])
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=18/18')
+    expect(r.stdout).toContain('fixtures=19/19')
     expect(r.stdout).not.toContain('✗')
   })
 

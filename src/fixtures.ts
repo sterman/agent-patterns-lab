@@ -15,6 +15,7 @@ import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervis
 import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
 import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
 import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
+import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/cost-budget/fixtures'
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 
@@ -39,4 +40,6 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   // 本页只有 silent 一档失效（catalog §2 行 14 只有一个标签），fail 位绑专项档。
   rag: { ok: ragOk, fail: ragFailSilent },
   'durable-run': { ok: durOk, fail: durFail },
+  // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。
+  'cost-budget': { ok: costOk, fail: costFailSilent },
 }

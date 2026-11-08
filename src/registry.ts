@@ -41,6 +41,9 @@ import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
 import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
 import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
 import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
+import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/cost-budget/fixtures'
+import costCode from './scenarios/quality/cost-budget/scenario.ts?raw'
+import costDoc from './scenarios/quality/cost-budget/doc.md?raw'
 import durCode from './scenarios/orchestration/durable-run/scenario.ts?raw'
 import durDoc from './scenarios/orchestration/durable-run/doc.md?raw'
 import ragCode from './scenarios/advanced/rag/scenario.ts?raw'
@@ -58,6 +61,9 @@ export interface Scenario {
   doc: string
   // 手写页 / 框架页：框架页要注入 @langchain/langgraph（浏览器里是懒加载 chunk）
   runtime: 'hand-written' | 'framework'
+  // 同任务双栏（手写 vs 框架）的标识（catalog §9.3）：只有确实存在两栏的页才写，其余留空 ——
+  // 页面上的比值元素按它判「这两个数能不能并列比较」（data-task-id，门 3 读）。
+  taskId?: string
   // 每页自带 fixture 表：ok 证明这一页会跑通，fail 证明它知道怎么坏。
   // 期望值不在这里声明：fixtures 只是模型桩，声明自己该产出什么无人执行（U10），
   // 期望值跟着断言走，放在 tests/scenario-gates.test.ts。
@@ -202,5 +208,15 @@ export const scenarios: Scenario[] = [
     doc: durDoc,
     runtime: 'framework',
     fixtures: { ok: durOk, fail: durFail },
+  },
+  {
+    id: 'cost-budget',
+    title: '成本预算',
+    section: '组合与进阶',
+    code: costCode,
+    doc: costDoc,
+    runtime: 'hand-written',
+    // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。
+    fixtures: { ok: costOk, fail: costFailSilent },
   },
 ]

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
-import { costRatio, type CostSnapshot } from './runtime/cost'
+import { costBreakdown, type CostBreakdown } from './runtime/cost'
 
 const current = ref(0)
 const scenario = computed(() => scenarios[current.value])
@@ -15,7 +15,7 @@ const terminatedBy = ref<string | null>(null)
 const runId = ref(0)
 const violations = ref<string[]>([])
 const errorText = ref<string | null>(null)
-const cost = ref<CostSnapshot | null>(null)
+const cost = ref<CostBreakdown | null>(null)
 const runner = createRunner(5000)
 
 const statusText = computed(() => {
@@ -37,7 +37,8 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   terminatedBy.value = trace.terminatedBy
   status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
   violations.value = validate(trace, trace.declared)
-  cost.value = costRatio(trace.events)
+  // 三个数分开算（step / premium / work）；premium 只在 fixture 声明了 oneshot 时才有值
+  cost.value = costBreakdown(trace.events, scenario.value.fixtures.ok.oneshot)
   // 用户的语法/运行时错误也要看得见：错误文案来自 runtime 写的 note 事件
   const note = trace.events.find((e) => e.type === 'note' && String(e.text).startsWith('error:'))
   errorText.value =
@@ -88,7 +89,17 @@ onBeforeUnmount(() => runner.dispose())
           </li>
         </ol>
         <p v-if="cost" data-testid="cost-ratio">
-          字符比 ≈{{ cost.charRatio }}×（相对单次调用；mock 阶段未实测，不是 token 倍数）
+          <!-- 每个比值元素都带 data-ratio + data-task-id：门 3（e2e:cost-render-matches-events）逐个重算并比对。
+               三个数的分母各不相同，不许横向比较；mock 阶段一律标「未实测」，不是 token 倍数。 -->
+          <span data-ratio="step" :data-task-id="scenario.taskId ?? ''" class="ratio">
+            步进放大 ≈{{ cost.stepRatio }}×
+          </span>
+          <span v-if="cost.premiumRatio !== null" data-ratio="premium" :data-task-id="scenario.taskId ?? ''" class="ratio">
+            对比单次直调 ≈{{ cost.premiumRatio }}×
+          </span>
+          <span data-ratio="work" :data-task-id="scenario.taskId ?? ''" class="ratio">
+            空转 {{ cost.workRatio }}×（handoff {{ cost.handoffs }} / 调用 {{ cost.calls }}）
+          </span>
         </p>
         <p v-if="violations.length || errorText" data-testid="error-banner">
           {{ violations.length ? '契约违规：' + violations.join(' / ') : errorText }}
@@ -111,5 +122,6 @@ button[data-testid='run'] { background: #1c1c1e; color: #fff; border-color: #1c1
 ol { margin: 0; padding: 12px; height: 420px; overflow: auto; border: 1px solid #e3e3e8; border-radius: 8px; font: 12px/1.7 ui-monospace, monospace; list-style: none; }
 li { display: flex; gap: 8px; }
 [data-testid='error-banner'] { color: #b3261e; font: 12px ui-monospace, monospace; }
+.ratio { margin-right: 12px; font: 12px ui-monospace, monospace; }
 @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
 </style>

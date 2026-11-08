@@ -12,6 +12,9 @@ export interface Fixture {
   // 教学用的「模拟延迟」标注（ms）：只进事件流，不真的 sleep —— 保持确定性。
   // 字段名就叫 simulated，别让页面把它读成实测值。
   simulatedLatencyMs?: number
+  // 同任务单次直调的字符基线（catalog §7.6）：有它才有 premiumRatio（该不该用这个模式）。
+  // 由 fixture 声明、确定性可快照，不来自实时测量 —— 没有这一项时页面只能显示 stepRatio。
+  oneshot?: { promptChars: number; outputChars: number }
 }
 
 // 兜底被用到 = 该页 fixture 没命中。以事件形式暴露，测试断言事件而不是猜文案。
