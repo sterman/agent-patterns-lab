@@ -90,6 +90,9 @@ export function extractDocLinks(text: string): DocLink[]
 
 export function readRegistryPageIds(root?: string): string[]
 
+/** registry 的页集合 + runtime 标记（框架页 = runtime: 'framework'）：两条分母的共同真源。 */
+export function readRegistryScenarios(root?: string): Array<{ id: string; runtime: string | null }>
+
 export function checkDocLinks(input: { docs: DocLinkDoc[]; registryIds?: string[]; fullScan?: boolean }): DocLinkReport
 
 export function main(

@@ -20,6 +20,14 @@
 //   `doc.md` 正文里的 markdown 相对链接 `](target)` 必须能按该文件所在目录 resolve 到真实文件 ——
 //   页 12 ↔ 页 5 两条互链各少一级 `../`、双向 404，连续三张卡都没发现，就是因为这条从来没人解析。
 //
+// 另两条**全量都做**的静态检查（只看源码与正文，与 fixtures 无关）：
+//   U15 `prose.measured-claim`：`cost.source: mock-fixtures` 的页，正文出现「实测」且前一字符不是「未」→ 红
+//       （front-matter 的 cost 注释不算正文；`未实测` / `mock 实跑` 是允许的写法）—— scripts/lib/mock-prose.mjs
+//   U16 `framework:no_retry_no_jitter`：registry 里 `runtime: 'framework'` 的页，不许出现 retryPolicy /
+//       maxAttempts / jitter 一类配置（重试次数必须 = 1），也不许 import 真实 provider SDK / 网络出口
+//       （provider 必须 = mock，只走注入的 ctx.llm）—— scripts/lib/framework-determinism.mjs
+//       扫描集合从 registry 推出，不手抄文件名；汇总行的 `framework=已扫/分母（langgraph 版本）` 是判读点。
+//
 // 另两条 page-context 对账（只有绑得到页才做；跳过会打 notice，不静默放行）：
 //   U5 `injected_globals` 必须等于页面源码实际引用的注入源（Date / Math / performance）—— scripts/lib/injected-globals.mjs
 //   U3 `cost.oneshot` 必须等于 fixtures.ts 声明的同任务单次直调基线（有基线才准报倍数）—— scripts/lib/cost-baseline.mjs
@@ -51,6 +59,8 @@ import { checkEntrypoints, normalizeKinds, verifyFailFixtures } from './lib/fail
 import { checkSources, SOURCES_PER_PAGE_MAX } from './lib/doc-sources.mjs'
 import { checkInjectedGlobals } from './lib/injected-globals.mjs'
 import { COST_KEYS, checkCostBaseline, readFixtureOneshots } from './lib/cost-baseline.mjs'
+import { checkMockProse } from './lib/mock-prose.mjs'
+import { checkFrameworkDeterminism } from './lib/framework-determinism.mjs'
 import { createTsLoader, loadRuntime } from './lib/ts-runtime.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
@@ -503,12 +513,30 @@ export function extractDocLinks(text) {
 
 /** registry 的页集合（分母真源：src/registry.ts 的 scenarios 数组，id = 场景目录名）。 */
 export function readRegistryPageIds(root = REPO_ROOT) {
+  return readRegistryScenarios(root).map((p) => p.id)
+}
+
+/**
+ * registry 的页集合 + 每页的 runtime 标记 —— 两条分母共用的真源：
+ *   · 正文相对链接的 `docs=k/n`（只要 id）
+ *   · 框架页确定性的 `framework=k/n`（只要 `runtime === 'framework'` 的页）
+ * 合成一处读，是为了让「盘上多一页 / 少一页 / 改了 runtime」在两处同时生效，不出现两个读者各自漂移。
+ *
+ * @param {string} root
+ * @returns {Array<{ id: string, runtime: string | null }>}
+ */
+export function readRegistryScenarios(root = REPO_ROOT) {
   const text = readFileSync(join(root, 'src/registry.ts'), 'utf8')
   const start = text.indexOf('export const scenarios')
   if (start < 0) return []
-  const body = text.slice(start)
-  const ids = [...body.matchAll(/^\s+id: '([^']+)',\s*$/gm)].map((m) => m[1])
-  return [...new Set(ids)]
+  const out = []
+  for (const chunk of text.slice(start).split(/\n {2}\{\n/).slice(1)) {
+    const id = chunk.match(/^\s*id: '([^']+)',\s*$/m)?.[1]
+    if (!id) continue
+    const runtime = chunk.match(/^\s*runtime: '([^']+)',\s*$/m)?.[1] ?? null
+    out.push({ id, runtime })
+  }
+  return out
 }
 
 /**
@@ -737,6 +765,19 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
 
   const pages = []
   const unbound = []
+  // registry 是两处分母的共同真源：正文相对链接（docs=k/n）与框架页确定性（framework=k/n）。
+  // 一次读出来、两处共用 —— 各自再读一遍就会出现「同一个 registry 被两个读者读成两个集合」。
+  let registryScenarios = []
+  let registryError = null
+  try {
+    registryScenarios = readRegistryScenarios()
+  } catch (e) {
+    registryError = e.message
+  }
+  const registryIds = registryScenarios.map((p) => p.id)
+  // U15 汇总口径：扫了几页 cost.source = mock-fixtures 的页 / 正文命中几处「实测」（分母为 0 也要说出来）
+  let prosePages = 0
+  let proseHits = 0
   // 正文相对链接检查的输入（文件已在下面逐个读盘，同一份 text 复用，不二次读）
   const linkDocs = []
   // 读 fixtures.ts 的加载器（U3 要拿 fixtures 声明的 oneshot 基线）。一次建好、全页复用。
@@ -764,6 +805,12 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
     const pageId = bound ?? (insideScenarios ? basename(dirAbs) : null)
     const { data, lines } = parseFrontMatter(text)
     sourcePages.push({ pageId: pageId ?? basename(dirAbs), file: display(file), sources: data?.sources })
+    // U15（§6.1 第 7 条末句）：cost.source = mock-fixtures 的页，正文不许出现「实测」（未实测 / mock 实跑可以）。
+    // 只扫 front-matter 之后的正文；YAML 的 cost 注释里写「mock 实测」是合法的来源说明。
+    const prose = checkMockProse({ text, file: display(file), pageId: pageId ?? basename(dirAbs), cost: data?.cost })
+    violations.push(...prose.violations)
+    if (prose.eligible) prosePages += 1
+    proseHits += prose.hits.length
     const pageTags = Array.isArray(data?.fails_when)
       ? data.fails_when.filter((t) => typeof t === 'string' && t.trim() !== '').map((t) => ({ tag: t, line: lines.fails_when ?? 1 }))
       : []
@@ -840,13 +887,6 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   if (opts.files.length > 0) {
     linkReport = checkDocLinks({ docs: linkDocs, fullScan: false })
   } else {
-    let registryIds = []
-    let registryError = null
-    try {
-      registryIds = readRegistryPageIds()
-    } catch (e) {
-      registryError = e.message
-    }
     if (registryError) {
       linkReport = {
         violations: [
@@ -870,6 +910,12 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   }
   violations.push(...linkReport.violations)
   notices.push(...linkReport.notices)
+
+  // ── 框架页确定性（catalog §6 硬约束 #2，U16）：扫描集合从 registry 的 runtime 标记推出 ──
+  // 与「哪几份 doc 被扫」无关：这是对源码的静态判据，任何档（含 --file）都全量跑。
+  const fw = checkFrameworkDeterminism({ pages: registryScenarios, dirs: repoDirs, display, root: REPO_ROOT })
+  violations.push(...fw.violations)
+  notices.push(...fw.notices)
 
   // ── 失败证据档（catalog §3 / §9.1）：表形状 → 覆盖 → 分档 → 真的跑一遍看事件 ──
   const mapPath = opts.failMap ? display(opts.failMap) : display(FAIL_MAP)
@@ -928,8 +974,13 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   const { ran, expected } = fx.counts
   const fixtures = expected === 0 ? 'skipped' : `${ran}/${expected}`
   const rels = `相对链接 ${linkReport.total} 条 / 违规 ${linkReport.broken} 条`
+  // 两条 U15 / U16 的机器可判读 token：`措辞=` 是「扫了几页 mock-fixtures 页 / 正文命中几处实测」，
+  // `framework=` 是「真扫了几页框架页 / registry 里的框架页数（分母）」+ 机制自检用的 langgraph 版本。
+  // 分母看分母：`framework=0/0` 与 `framework=3/3` 逐字节不同，删页/改 runtime 立刻在汇总行露出来。
+  const prose = `措辞=${prosePages} 页/命中 ${proseHits}`
+  const framework = `framework=${fw.checked}/${fw.expected}${fw.version ? `（langgraph ${fw.version}）` : ''}`
   log(
-    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，${rels}，${linkReport.coverage}，now=${
+    `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，${rels}，${prose}，${framework}，${linkReport.coverage}，now=${
       opts.now ?? '未注入(跳过过期检查)'
     } → ${violations.length === 0 ? '绿' : `${violations.length} 处违规`}`,
   )
