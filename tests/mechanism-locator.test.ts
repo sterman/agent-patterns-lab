@@ -92,11 +92,11 @@ describe('门 6 · A12：mechanism 必须有定位证据（只加在 mechanism �
     expect(r.stdout).toContain('✗')
   })
 
-  it('现表回归：真表 12 页 15 标签仍绿，fixtures=15/15（零回归：每条本来的定位证据都带 rule/contains）', () => {
+  it('现表回归：真表 13 页 16 标签仍绿，fixtures=16/16（零回归：每条本来的定位证据都带 rule/contains）', () => {
     const r = gateWith(() => {})
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('门 6：12 页')
-    expect(r.stdout).toContain('fixtures=15/15')
+    expect(r.stdout).toContain('门 6：13 页')
+    expect(r.stdout).toContain('fixtures=16/16')
     expect(r.stdout).not.toContain('✗')
     expect(r.stdout.trim().split('\n').pop()).toMatch(/绿$/)
   })

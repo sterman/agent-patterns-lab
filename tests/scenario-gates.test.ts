@@ -68,6 +68,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
     fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },
   },
+  reflection: {
+    ok: { terminatedBy: 'completed', marker: 'marker:reflection 外部校验通过 轮=1' },
+    fail: { terminatedBy: 'completed', marker: 'quality-gate:self-judge-no-signal' },
+  },
   'self-consistency': {
     ok: { terminatedBy: 'completed', marker: 'marker:self-consistency 票=16×2' },
     fail: { terminatedBy: 'error', marker: 'vote-disagreement' },

@@ -198,6 +198,21 @@
         }
       }
     },
+    "reflection": {
+      "runtime": "hand-written",
+      "tags": {
+        "same_source_judge_no_signal": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "任务卡没有外部可核验判据 → 循环落到同源自评：自评第一次就给满分，稿子却缺「监控」一项 —— 流程 completed、判据却没有提供任何信息（catalog §9.1 的 reflection 失效形态）",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:self-judge-no-signal" },
+            { "kind": "note", "contains": "marker:reflection 同源自评 轮=0" }
+          ]
+        }
+      }
+    },
     "self-consistency": {
       "runtime": "hand-written",
       "tags": {

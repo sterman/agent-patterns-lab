@@ -1,7 +1,8 @@
 // 加一个目录 = 多一个场景。构建时静态收集，不做运行时请求。
 // 列表顺序 = docs/pattern-catalog.md 的页号：1 prompt-chaining / 2 routing / 3 parallelization /
 // 4 orchestrator-workers / 5 evaluator-optimizer / 6 react / 7 structured-output / 8 memory /
-// 9 guardrails / 10 hitl / 11 supervisor / 13 self-consistency。
+// 9 guardrails / 10 hitl / 11 supervisor / 12 reflection / 13 self-consistency / 14 rag /
+// 15 durable-run / 16 cost-budget。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
@@ -37,6 +38,9 @@ import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
 import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
 import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
+import { failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
+import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
+import refDoc from './scenarios/advanced/reflection/doc.md?raw'
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
 
@@ -154,6 +158,16 @@ export const scenarios: Scenario[] = [
     doc: supDoc,
     runtime: 'framework',
     fixtures: { ok: supOk, fail: supFail },
+  },
+  {
+    id: 'reflection',
+    title: '反思',
+    section: '组合与进阶',
+    code: refCode,
+    doc: refDoc,
+    runtime: 'hand-written',
+    // 本页只有 silent 一档失效（catalog §2 行 12 只有一个标签），fail 位绑专项档。
+    fixtures: { ok: refOk, fail: refFailSilent },
   },
   {
     id: 'self-consistency',
