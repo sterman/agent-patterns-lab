@@ -4,6 +4,7 @@ import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
 import { costBreakdown, type CostBreakdown } from './runtime/cost'
+import { bannersFor, frontOfDoc } from './render/banners'
 
 const current = ref(0)
 const scenario = computed(() => scenarios[current.value])
@@ -17,6 +18,15 @@ const violations = ref<string[]>([])
 const errorText = ref<string | null>(null)
 const cost = ref<CostBreakdown | null>(null)
 const runner = createRunner(5000)
+
+// 页级横幅（U6 stale / U7 author-estimate）：判据与文案都在 src/render/banners.ts，
+// 这里只负责「当前页的 front-matter 是哪一份」。当前页的 doc.md 由 registry 以 ?raw 打包进来，
+// 所以横幅跟着下拉框切页，不需要任何运行时请求。
+const banners = computed(() => bannersFor(frontOfDoc(scenario.value.doc)))
+// 两条横幅各取一个具名 computed：模板里就能各自挂一个字面量 data-testid，
+// 删掉任意一段渲染都会被 tests/banners.test.ts 的静态断言抓出来（「函数在、没接线」也算红）。
+const staleBanner = computed(() => banners.value.find((b) => b.id === 'stale') ?? null)
+const authorEstimateBanner = computed(() => banners.value.find((b) => b.id === 'author-estimate') ?? null)
 
 const statusText = computed(() => {
   if (status.value === 'running') return 'running'
@@ -72,6 +82,13 @@ onBeforeUnmount(() => runner.dispose())
       <span data-testid="runner-status" :data-state="status" :data-terminated-by="terminatedBy ?? undefined" :data-run-id="runId">{{ statusText }}</span>
     </header>
 
+    <!-- 页级横幅（U6 / U7）：文案真源在 src/render/banners.ts，模板只负责摆放与 testid。
+         位置在页面内容（.grid）之前；与内容区里的 error-banner 同属「页面告警」一族。 -->
+    <p v-if="staleBanner" data-testid="stale-banner" class="banner">{{ staleBanner.text }}</p>
+    <p v-if="authorEstimateBanner" data-testid="author-estimate-banner" class="banner banner-note">
+      {{ authorEstimateBanner.text }}
+    </p>
+
     <section class="grid">
       <div>
         <textarea data-testid="code-editor" v-model="code" spellcheck="false" />
@@ -122,6 +139,9 @@ button[data-testid='run'] { background: #1c1c1e; color: #fff; border-color: #1c1
 ol { margin: 0; padding: 12px; height: 420px; overflow: auto; border: 1px solid #e3e3e8; border-radius: 8px; font: 12px/1.7 ui-monospace, monospace; list-style: none; }
 li { display: flex; gap: 8px; }
 [data-testid='error-banner'] { color: #b3261e; font: 12px ui-monospace, monospace; }
+/* 横幅（U6 stale / U7 author-estimate）：两类同为页面级提示，用底色区分「过期」与「估计」。 */
+.banner { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #f0d3a8; background: #fff4e5; color: #7a4b00; font: 12px/1.6 ui-monospace, monospace; }
+.banner-note { border-color: #c9d8f5; background: #eef4ff; color: #1f3f6d; }
 .ratio { margin-right: 12px; font: 12px ui-monospace, monospace; }
 @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
 </style>
