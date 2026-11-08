@@ -129,6 +129,45 @@ describe('门 6：四类红用例（§6.0 下限）', () => {
   })
 })
 
+describe('门 6：cost.source 闭集 + mock-fixtures 配对（§6.1 第 7 条）', () => {
+  // 只替换 cost 块，其余字段保持合格 —— 保证红只可能来自被测规则。
+  const withCost = (lines: string) => GOOD_FM.replace(/cost:\n(?: {2}[^\n]*\n)+/, `cost:\n${lines}`)
+  const bad = (lines: string) => verify(withCost(lines))
+
+  it('闭集外的自造来源名 → 红（且红因就是 source，不是邻居规则）', () => {
+    const r = bad('  unit: char-ratio\n  measured: false\n  range: [3.4, 5.9]\n  source: my-guess\n')
+    expect(fields(r)).toEqual(['cost.source'])
+    expect(codes(r)).toEqual(['value.invalid'])
+    expect(r.violations[0].message).toContain('不在闭集内')
+  })
+
+  it('闭集三字面量 + URL 都放行', () => {
+    for (const src of ['catalog-v1', 'author-estimate', 'mock-fixtures', 'https://example.com/pricing']) {
+      const r = bad(`  unit: char-ratio\n  measured: false\n  range: [3.4, 5.9]\n  source: ${src}\n`)
+      expect(r.violations, `source=${src} 应放行`).toEqual([])
+    }
+  })
+
+  it('source 为空 → 红，且报错文案里列的枚举就是实现比的那一份', () => {
+    const r = bad("  unit: char-ratio\n  measured: false\n  range: [3.4, 5.9]\n  source: ''\n")
+    expect(codes(r)).toContain('schema.missing')
+    expect(r.violations[0].message).toContain('mock-fixtures')
+  })
+
+  it('mock-fixtures 配 measured:true + value → 红，且不是被「不写 range」那条挡下的（QA 的形状）', () => {
+    const r = bad('  unit: char-ratio\n  measured: true\n  value: 4.2\n  source: mock-fixtures\n')
+    expect(fields(r)).toEqual(['cost.source']) // 只有配对规则命中；range 规则不许掺和
+    expect(r.violations[0].message).toContain('只能配 measured: false')
+  })
+
+  it('mock-fixtures 配 measured:true 且来源合法混写（my-guess + value）→ 两条红各自独立成立', () => {
+    const r = bad('  unit: char-ratio\n  measured: true\n  value: 4.2\n  source: my-guess\n')
+    expect(fields(r)).toEqual(['cost.source'])
+    expect(codes(r)).toEqual(['value.invalid'])
+    expect(r.violations[0].message).toContain('不在闭集内')
+  })
+})
+
 describe('门 6：反向门（词表真源不许分家）', () => {
   it('§2 表格出现 §3 没有的标签 → 红', () => {
     const drifted = CATALOG.replace(

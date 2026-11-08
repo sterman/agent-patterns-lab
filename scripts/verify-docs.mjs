@@ -330,7 +330,24 @@ export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now 
     const c = data.cost
     if (!['char-ratio', 'token-ratio'].includes(c.unit)) add('cost.unit', `cost.unit 只能是 char-ratio / token-ratio，收到 ${JSON.stringify(c.unit)}`, 'value.invalid')
     if (typeof c.measured !== 'boolean') add('cost.measured', 'cost.measured 必须是布尔值', 'schema.invalid')
-    if (!isStr(c.source)) add('cost.source', 'cost.source 必填（catalog-v1 / URL / author-estimate / mock-fixtures）', 'schema.missing')
+
+    // cost.source：闭集（§6.1 第 7 条）。三态：三个字面量 / http(s) URL / 其余一律红。
+    // 文案与实现必须同源 —— 报错里列的枚举就是下面这条判据用的枚举，不许各写一份。
+    const SOURCE_LITERALS = ['catalog-v1', 'author-estimate', 'mock-fixtures']
+    const SOURCE_ENUM_TEXT = 'catalog-v1 / http(s)://… / author-estimate / mock-fixtures'
+    const isSourceUrl = (v) => /^https?:\/\/\S+$/.test(v)
+    if (!isStr(c.source)) {
+      add('cost.source', `cost.source 必填，闭集：${SOURCE_ENUM_TEXT}`, 'schema.missing')
+    } else if (!SOURCE_LITERALS.includes(c.source) && !isSourceUrl(c.source)) {
+      add('cost.source', `cost.source ${JSON.stringify(c.source)} 不在闭集内：${SOURCE_ENUM_TEXT}（§6.1 第 7 条；自造来源名等于绕过来源可追）`, 'value.invalid')
+    } else if (c.source === 'author-estimate') {
+      notices.push({ file, field: 'cost.source', message: '⚠️ source=author-estimate：页面须显示「作者估算」横幅（渲染侧无门，人审）' })
+    }
+
+    // mock-fixtures 配对（§6.1 第 7 条）：fixture 实测不等于真模型实测，只能配 measured: false + 区间。
+    if (c.source === 'mock-fixtures' && typeof c.measured === 'boolean' && c.measured !== false) {
+      add('cost.source', "source: mock-fixtures 只能配 measured: false 并给 range（fixture 实测不是真模型实测；要写单值得换 catalog-v1 / URL 这类真实测来源）", 'value.invalid')
+    }
     if (c.measured === false) {
       if (!Array.isArray(c.range) || c.range.length !== 2 || !c.range.every(isNum)) {
         add('cost.range', 'measured: false 时只准写区间 range: [min, max]（两个数字）', 'schema.missing')
