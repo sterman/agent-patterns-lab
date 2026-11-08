@@ -47,6 +47,8 @@ export interface DocPage {
   tags: { tag: string; line: number }[]
   kinds?: string[]
   scenarioDir?: string
+  /** 该页 fixtures.ts 的展示路径：run-failed 的红指到这里（缺陷在导出，不在 doc.md）。 */
+  fixturesFile?: string
 }
 
 export interface UnboundDoc {
@@ -57,6 +59,9 @@ export interface UnboundDoc {
 
 export declare const FAIL_FIXTURE_KINDS: string[]
 
+/** A11：档名形态（fail = 通用档，failSilent / failGuard = 该页专项档）。 */
+export declare const FIXTURE_TONE_RE: RegExp
+
 export function describeEvidence(ev: unknown): string
 
 export function evidenceHolds(ev: Evidence, trace: Trace): boolean
@@ -65,7 +70,13 @@ export function checkMapShape(map: FailMap, mapPath?: string): Violation[]
 
 export function checkCoverage(map: FailMap, pages: DocPage[], mapPath?: string, repoPages?: DocPage[] | null): Violation[]
 
-export function checkEvidence(map: FailMap, traces: Record<string, Trace>, mapPath?: string): Violation[]
+/** traces 按 (pageId, fixture) 两级建键；runPages 只传本次真的进了门的页。 */
+export function checkEvidence(
+  map: FailMap,
+  traces: Record<string, Record<string, Trace>>,
+  mapPath?: string,
+  opts?: { runPages?: DocPage[] | null; skipped?: Set<string> },
+): Violation[]
 
 export function checkKinds(map: FailMap, pages: DocPage[], mapPath?: string): Violation[]
 
@@ -83,6 +94,6 @@ export function verifyFailFixtures(input: {
 }): Promise<{
   violations: Violation[]
   notices: Notice[]
-  traces: Record<string, Trace>
+  traces: Record<string, Record<string, Trace>>
   counts: { ran: number; expected: number; unbound: number }
 }>

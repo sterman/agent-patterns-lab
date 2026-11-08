@@ -599,7 +599,9 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
       })
       continue
     }
-    pages.push({ pageId, file: display(file), tags: pageTags, kinds: normalizeKinds(data?.fail_kind), scenarioDir })
+    // fixturesFile 只用于定位：fixture 跑不起来时红要指到 fixtures.ts 的导出，不指 doc.md（缺陷不在那儿）。
+    const fixturesFile = scenarioDir ? display(join(scenarioDir, 'fixtures.ts')) : undefined
+    pages.push({ pageId, file: display(file), tags: pageTags, kinds: normalizeKinds(data?.fail_kind), scenarioDir, fixturesFile })
   }
 
   // ── 失败证据档（catalog §3 / §9.1）：表形状 → 覆盖 → 分档 → 真的跑一遍看事件 ──
