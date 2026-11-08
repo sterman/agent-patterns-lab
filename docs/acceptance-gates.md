@@ -20,15 +20,15 @@
 
 | 组 | 状态 |
 |---|---|
-| 门 1 | 7 条契约断言 + `no-maxsteps-in-source`（**仍未绑定 registry**，见 §1 末） |
+| 门 1 | **8 条断言全 ✅**（7 条契约不变量 + `scenario:no-maxsteps-in-source`）：`schema:budget-exhaustion-typed` 已实现（`19d01ad`），静态门已绑 registry（`e46c93a`，见 §1.2）；`schema:steps-under-max` 仍只作一致性检查，不计入门数 |
 | 门 2 快照 | **0**（无 `.snap`、无 `vitest.config.ts`） |
-| 门 2b | 已落地，**2/20 页**（`prompt-chaining` 手写 / `supervisor` 框架） |
+| 门 2b | 已落地，**8/20 页**（registry 8 页的 ok/fail 两态金值钉在 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表；手写 7 页 + 框架 1 页） |
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
-| 门 6 文档 | **仅离线档**已落地（`5f05a3e`+`90bac1f`+`442bcee`+`20e1fe6`）：5 页 / 词表 15 条 / A1–A13 全部实现并有用例（A13 落地 `f453e1c` / 合并 `6495a97`）；入口 `--now-today`（全仓无 shell 替换）；D1 已修；**未闭合：U1（路径触发档缩源 / 在线全量档为零）、U10（`expect` 字段待删，batch-1 内清）、U11（`llm.call` 无内容标识，接 proxy 前必做）、U12（页 6 已补第二标签；页 1/5/12 待 batch-1）、U13（已裁：页 13 保持 `model-flake`，`silent` 侧另开卡）**，见 §6.0 差距登记 |
+| 门 6 文档 | **仅离线档**已落地（`5f05a3e`+`90bac1f`+`442bcee`+`20e1fe6`）：**8 页**（1/2/3/5/6/7/11/13）/ 词表 15 条 / A1–A13 全部实现并有用例（A13 落地 `f453e1c` / 合并 `6495a97`；batch-1 四页合并 `90a66cb`）；`fixtures=` 分子 = **声明标签总数**（8 页共 11 条标签），**不是 fixture 数**；入口 `--now-today`（全仓无 shell 替换）；D1 已修；**未闭合：U1（路径触发档缩源 / 在线全量档为零）、U11（`llm.call` 无内容标识，接 proxy 前必做）、U13（页 13 保持 `model-flake`，`silent` 侧另开卡，见登记表处置）**；U10 已关闭（`9ec51a6` 删 `expect`）、U12 已收口（页 1/5 第二标签 PM 签，v5.13），见 §6.0 差距登记 |
 | 门 7 范围 | **0** |
-| 测试基线 | **10 文件 / 156 条**（主树真值，`.worktrees/**` 已被 vitest 排除并有用例守卫，`adfae42`）；`pnpm gate:docs` 绿（5 页，`fixtures=6/6`，`now=2026-11-08`）；`pnpm build` 441 ms；首屏 **34.98** KB gz / worker 46.14 / 框架 chunk 304.08 gz（`gzip -c dist/assets/*` 本轮实测；本轮 `src/` 新增三页，三个数一并重测） |
+| 测试基线 | **11 文件 / 199 条**（主树真值，`.worktrees/**` 已被 vitest 排除并有用例守卫，`adfae42`；v5.13 本地实跑 `Test Files 11 passed (11)` / `Tests 199 passed (199)`）；`node scripts/verify-docs.mjs --now 2026-11-08` → **门 6：8 页，词表 15 条，fixtures=11/11，now=2026-11-08 → 绿**（EXIT=0）；`pnpm build` **464 ms**（本卡两次实跑 464 / 481 ms，随负载浮动）；首屏 **44.09** KiB gz（`dist/index.html` 240 B + 入口 JS 44,407 B + 入口 CSS 500 B）/ worker 46.98 / 框架 chunk 304.92（`gzip -c dist/assets/*` 本轮 8 页实测，三个数一并重测） |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -43,10 +43,10 @@
 | `schema:tool-name-declared` | ✅ |
 | `schema:limit-override-rejected` | ✅ API 契约：调用方不能传非默认上限 |
 | `scenario:no-maxsteps-in-source` | ✅ 页面级静态门（正则足够，**不升 AST**） |
-| `schema:budget-exhaustion-typed`（**v5 新增**） | ❌ 未实现 |
+| `schema:budget-exhaustion-typed`（**v5 新增**） | ✅ 已实现（`19d01ad`，变异可红，见 §1.1） |
 | `schema:steps-under-max` | ⚠️ 降级为一致性检查，不计入门数 |
 
-### 1.1 `schema:budget-exhaustion-typed`（v5 新增，必做）
+### 1.1 `schema:budget-exhaustion-typed`（v5 新增，已实现 `19d01ad`）
 
 **问题**：`terminatedBy` 只有 4 值，而"步数上限耗尽"现在报成 `error`（`core.ts:59` 抛 `steps-over-max`），
 于是"预算耗尽"和"用户代码抛异常"在事件层**不可区分**。这是教程最不能含糊的一条界线——
@@ -59,12 +59,24 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 > 且页面文案必须写"被预算拦住"，不得写"崩溃/报错"。
 
 `guard.block` 已在白名单（第 1 页的 `checkpoint-failed` 用的就是它），**零 schema 变更**。
-实现成本：`core.ts` 抛错前 emit 一条。
 
-### 1.2 静态门必须绑 registry（v4 提出，仍未做）
+**已实现（`19d01ad`）**：`core.ts` 的上限路径**不能用 `emit`** 发这条证据——`emit` 自己就是限流器
+（`events.length >= limit` 时再抛一次），所以直接 `events.push({type:'guard.block', rule:'steps-over-max'})` 再抛，
+`budgetBlocked` 标志位保证页面把 `emit` 包进 `try/catch` 反复调用时也只留一条。`schema.ts` 的 `validate` 增
+`budget-exhaustion-typed` 判据（trace 里出现预算耗尽 note ⇒ 必须有该 `guard.block`），并把这条 runtime 收尾
+从 `steps-under-max` 的计数里按位置排除（避免"超限"与"违反上限"互相误报）。`terminatedBy` enum 未改。
+**变异证据（v5.13 本卡实测）**：删掉那行 `events.push` → `Test Files 9 failed | 2 passed`、`Tests 22 failed | 177 passed`，
+门 6 `EXIT=1` 精确指到 `evaluator-optimizer` / `react` / `supervisor` 的 `no_termination_condition`（`fixture.no-evidence`）；
+恢复后 199/199 + 门 6 绿。
 
-`expect(files.length).toBe(scenarios.length)` —— 现在只断言 `> 0`。
-"自证扫了 N 个文件"的正解是：**N 由被保护对象决定，不由扫描器自己报**。
+### 1.2 静态门必须绑 registry（v4 提出，已实现 `e46c93a`）
+
+`expect(files.length).toBe(scenarios.map((s) => s.id).length)` + 逐页断言 `<id>/scenario.ts` 在扫描集合内
+—— **N 由被保护对象（registry）决定，不由扫描器自己报**。
+**已实现（`e46c93a`）**：`tests/scenario-gates.test.ts` 的 `scenario:no-maxsteps-in-source` 段落按此判据；
+期望值表与 registry 的 id 集合另有严格相等护栏（少了 = 新页静默跳过断言，多了 = 删页留鬼）。
+**变异证据（v5.13 本卡实测）**：从 `src/registry.ts` 撤掉一页 → 该段 2 failed：页数断言 `expected 7 to be 8`
+（扫到 8 个页面源码文件 ≠ registry 7 页）+ 期望表缺键；恢复后该文件 20/20 绿。
 
 ## 2. 门 2 · 快照（钉死，不许 `-u`）
 
@@ -91,7 +103,7 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 | `mechanism` | 输入与任务合法，失败来自"模式不适配任务" | 必须看到错误被传递/被拦住的结构化证据 |
 | `model-uncertainty` | 该模式核心失效本就是模型侧不确定性 | `doc.md` 明写"演示模型不确定性，非模式误用"，只此一类可用 |
 
-`supervisor` 属于 `mechanism`，其证据事件即 §1.1 的 `guard.block{rule:'steps-over-max'}`。
+`supervisor` 属于 `mechanism`，其证据事件即 §1.1 的 `guard.block{rule:'steps-over-max'}`（已实现，见 §1.1）。
 
 **范围上限**：每页 `fails_when` ≤3 标签，fail fixture 数 = 标签数。
 
@@ -238,7 +250,7 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 - **根因在 `:54`**：`evidenceHolds` 的 guard.block 分支是 `(!ev.rule || e.rule === ev.rule)`——缺 `rule` 就退化成"有一种 guard 拦过"，与它上面 `:53` 的注释（"「有一种 guard 拦过」不是证据"）相反。**先 fail-closed**（删 `!ev.rule || `），再加下限；顺序反了的话，新下限自己能被 `{kind:'guard.block'}` 这种空壳满足。
 - **下限（只管 `mechanism`）**：`mechanism` 条目除 `terminatedBy ≠ completed` 外，至少一条**定位证据**：`guard.block`（`rule` 必填）或 `note`（`contains` 必填）。现状 `:276–285` 只要求"崩了"，不要求"怎么崩的"；14 页待写，最省事的过法就是让 mock 抛错——这是 silent 侧那个洞的镜像。实测：把 `prompt-chaining` 条目的 `guard.block` 删掉只留 `notEquals`，门 6 绿（`fixtures=2/2`，EXIT=0）。
 - **`model-flake` 不框**（理由用 dt-aim 的更正版）：`evidenceHolds` **能**表达 flake 形态（`note{contains}` 在=白名单内），真正的问题是**单条 trace 证明不了抖动**——同输入两次不同结果需要**trace 对**，现格式一档一条。这是格式扩展（设计卡），不是规格一句话。登记 **U9**；第一批**不碰** §9.1 里的 model-flake 页（6/7/13）。
-- **零回归**：现仓两页本来超下限（`prompt-chaining: guard.block{rule:checkpoint-failed}`、`supervisor: note{contains:steps-over-max}`），两条都是 TM 与 dt-aim 各自独立读 registry 核过的，不是互引。
+- **零回归**：现仓两页本来超下限（`prompt-chaining: guard.block{rule:checkpoint-failed}`、`supervisor: note{contains:steps-over-max}`），两条都是 TM 与 dt-aim 各自独立读 registry 核过的，不是互引。（v5.13 起 supervisor 的证据已随 §1.1 落地升级为 `guard.block{rule:'steps-over-max'}`；此句保留 v5.9 时点状态。）
 
 **A13（PM 签，v5.11）：`model-flake` 必须有可判别的对照证据（pair），且差异恰好等于声明**
 
@@ -280,10 +292,10 @@ worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一
 
 | 条目 | 可守性 | 现状与证据 | 处置 |
 |---|---|---|---|
-| **U10** `fixtures.ts` 里的 `expect` 字段 | `死规格源` | 无任何执行器消费（`fail-fixtures.mjs:115` 自己写明"fixture 自己的 expect 不算证据"，`scripts/`+`src/runtime/` grep 仅注释命中）；dt-aim 突变里 `expect: error` 实跑 `completed` 一声没吭 | **删除**（batch-1 内，含页 2），registry 是唯一真源 |
+| **U10** `fixtures.ts` 里的 `expect` 字段 | **已关闭（v5.13）** | 无任何执行器消费（`fail-fixtures.mjs:115` 自己写明"fixture 自己的 expect 不算证据"，`scripts/`+`src/runtime/` grep 仅注释命中）；dt-aim 突变里 `expect: error` 实跑 `completed` 一声没吭 | **已关闭（删除 `expect`，提交 `9ec51a6`，合并 `90a66cb`）**：batch-1 删掉全部 `fixtures.ts` 的 `expect` 字段（含页 2 与 supervisor 桩），期望值只留在 `tests/scenario-gates.test.ts` 的 `EXPECTED` 表 + `src/registry/fail-fixtures.json`（唯一真源）。关闭证据（v5.13 本卡实跑）：`rg -n "expect:" src/scenarios --glob '**/fixtures.ts'` **零命中**（`EXIT=1`，无输出） |
 | **U11**（新）`llm.call` 没有内容标识，同输入判据只到"等长" | `可守·未实现`（**需契约变更，PM 签**） | `events.schema.json` 的 `llm.call` 只有 `model`/`promptChars`：等长异文、同长重排、ReAct args 内容不可比（`docs/u9/README.md` §3.3 G1–G4） | 不阻塞 A13；**接真模型（proxy）档前必须做**：加 `promptHash`，判据从 `promptChars` 换 `promptHash`，闭集不变 |
-| **U12**（新）多 `fail_kind` 页的标签数不足 | `可守·未实现`（**需 catalog 修订，PM 签**） | `pattern-catalog.md` §1 每页只列 1 个 `fails_when` 标签，而 §9.1 页 1/5/6/12 是多值；`checkKinds` 互斥（`fail-fixtures.mjs:269–278`）+ A11 对称覆盖 ⇒ 多值页必须 ≥2 标签。页 6 = `model-flake + mechanism`，故缺一（页 1/5/12 同类） | **PM 裁定（v5.11）**：页 6 的 `mechanism` 侧复用词表 `no_termination_condition`（词表 15 条不变，**不新增词**）；页 1/5/12 由 batch-1 各卡按同一规则（第二标签必须取自 §3 现有 15 条、语义对应第二个 `fail_kind`）提出、PM 逐条签，**不许各卡自造新词**。catalog §1 行补齐单独提交；**页 6 已补**（`f453e1c`：catalog §1 行 6 加 `no_termination_condition`，词表仍 15 条），页 1/5/12 待 batch-1 |
-| **U13**（新，仅登记）页 13 的 `silent` 侧无处表达 | `已裁·留后续卡`（v5.12） | §9.1 页 13 = `model-flake`，但 self-consistency 最要命的失效是"相关样本一致 → 假自信"（`completed` + `quality-gate:*`，属 `silent`） | **PM 裁定（v5.12）**：页 13 保持 `model-flake`（本页主目标 = 可观测的投票分裂，`docs/u9/README.md` §6.3 同口径），"相关样本一致 → 假自信"另开卡（需 catalog 改 `model-flake + silent` + 第二标签 + 新 fail 档，与 U12 同结构），**不并入** A13 落地卡；`src/scenarios/advanced/self-consistency/doc.md` 已登记该教学点 |
+| **U12**（新）多 `fail_kind` 页的标签数不足 | **已关闭（v5.13，PM 逐条签）** | `pattern-catalog.md` §1 每页只列 1 个 `fails_when` 标签，而 §9.1 页 1/5/6/12 是多值；`checkKinds` 互斥（`fail-fixtures.mjs:269–278`）+ A11 对称覆盖 ⇒ 多值页必须 ≥2 标签 | **收口（v5.13）**：三个多值页的第二标签全部取自 §3 现有 15 条词表（词表仍 15 条、**零新增词**），语义对应各自第二个 `fail_kind`，并已进 catalog §1：<br>· 页 6 `no_termination_condition`（v5.12，`f453e1c`）<br>· **页 1 `no_schema_retry`**（`mechanism` 侧：步间只靠自由文本、无 schema 校验与重试 → 校验点直接失败 `guard.block{rule:'checkpoint-failed'}`；`silent` 侧仍 `no_checkpoint_between_steps`）<br>· **页 5 `no_termination_condition`**（`mechanism` 侧：终止条件全挂在裁判身上、裁判永不给够分 → 撞 `steps-over-max`；`silent` 侧仍 `same_source_judge_no_signal`）<br>catalog §1 行 1 / 行 5 已在 v5.13 补齐，§9.1 备注写明第二标签对应哪一档。**页 12（reflection）尚未建页：建页时适用同一规则**（第二标签只能从 §3 取、语义对应第二个 `fail_kind`，不许自造新词）。门 6 现读 `fixtures=11/11`（分子 = 8 页 11 条声明标签），EXIT=0 |
+| **U13**（新，仅登记）页 13 的 `silent` 侧无处表达 | `已裁·留后续卡`（v5.12 裁定，v5.13 给处置） | §9.1 页 13 = `model-flake`，但 self-consistency 最要命的失效是"相关样本一致 → 假自信"（`completed` + `quality-gate:*`，属 `silent`） | **PM 处置（v5.13，只写结论、本卡不建卡）**：页 13 **保持 `model-flake`** 不动（本页主目标 = 可观测的投票分裂，`docs/u9/README.md` §6.3 同口径）。`silent` 侧**开卡**（由编排者建，assignee 建议 dt-tm；不在本卡落地）：<br>· **标题**：页 13 self-consistency 补 `silent` 侧（相关样本一致 → 假自信）<br>· **判据**：① `src/scenarios/advanced/self-consistency/doc.md` 的 `fail_kind` 改 `model-flake + silent`，新增 `failSilent` 档 fixture，证据 = `terminatedBy: completed` + `guard.block{rule:'quality-gate:<tag>'}`（A6）；② catalog §1 行 13 补第二标签 **`same_source_judge_no_signal`**（取自 §3 现有 15 条，语义 = 投票器与生成器同源 ⇒ 一致性判决没有独立信号；词表不新增）；③ catalog §9.1 页 13 行改 `model-flake + silent`，与页 5 的写法一致；④ A13 的 `also`/`diverges` 与 `correlated_samples` 档**不得改动**（A13.1 只管含 `model-flake` 的条目）；⑤ 验收：`node scripts/verify-docs.mjs --now <日期>` → `fixtures=12/12` 绿（8 页 12 条标签）、`npx vitest run` 只增不减、两态门 2b 金值表同步加 `failSilent` 条目<br>· **依赖**：无阻塞前置（U12 规则已在本卡定稿）；与页 4/8/9/10 卡无文件冲突（`src/scenarios/advanced/self-consistency/` + catalog §1/§9.1 两行），但 catalog 行改动需与其他改 catalog 的卡串行合并，避免行冲突 |
 
 **A6 的规格依据**（PM 签，同时修订 catalog §9.1 的实现口径）：
 `silent` 的规范证据是 `terminatedBy: completed` + `guard.block{rule:'quality-gate:*'}`。
@@ -412,3 +424,4 @@ cost:
 | v5.7 | **A7.1 守恒口径改写为"归因等式"** `ran + Σaccounted === expected`（每条归因违规带 `accounted`；不成立 → `fixture.counts-drift` 且打印三数），取代 v5.6 的"归因穷尽"——后者在端到端上不可达（QA 追码：N<M 成因恰好只有三条，故"无归因"分支是死断言）；A11 细则第 4 条注明**多值页必填 `fail_kind` 已在 `checkKinds` 实现**，只补"每档至少一条标签归属" | QA 认 (b) 标签级并给出唯一期望值（`2/3` + 一条 `run-failed` + 无 `coverage-mismatch` + `file=fixtures.ts`）；PM 复核 `checkKinds:206` 确认多值页必填已存在，撤回"成本 4 行"里重复的那一半 |
 | v5.11 | 新增 **A13**（`model-flake` 必须有可判别的对照证据）：条目级 `also` / `diverges` 两字段；判别器闭集 = `terminatedBy` / `event-count:<结构事件类型>` / `guard.block.rule`（`outputChars` 仅辅助、不得单独声明）；六条断言 + 六个违规码（`fixture.flake-pair` / `no-evidence` / `pair-input` / `pair-identical` / `pair-undeclared` / `pair-weak`）；四条不变量（trace 键不扩、`also` 不产生标签覆盖、A5 只看主档、零 schema/零 runner 契约变更）；登记表 **U9** 由「靠后续设计卡」改 **`可守·未实现`（规格已签，等落地）**并给出关闭条件；新登记 **U11**（`llm.call` 无内容标识 ⇒ 同输入只到"等长"，接 proxy 档前必做）、**U12**（多 `fail_kind` 页标签数不足；PM 裁定页 6 的第二标签复用 `no_termination_condition`，词表 15 条不变；页 1/5/12 由 batch-1 按同一规则提出、PM 逐条签，不许自造新词）、**U13**（页 13 的 `silent` 侧待判）；合并 `docs/u9/`（`ffb82d3` → 合并 `efcf89a`） | 设计卡 `t_806ca133`（dt-aim）交付后 PM 按 Round 2 执行视角独立复跑验收：`node docs/u9/probe.mjs` EXIT=0（①两档相同→拒 / ②有差异未声明→拒 / ③一致→过 + 附1–3）、`--mutate` EXIT=1、`npx vitest run` 9 文件 / 121 条全绿、`gate:docs --now 2026-11-08` → `fixtures=2/2` EXIT=0、`git diff --stat master...HEAD` 仅 `docs/u9/` 三文件（+739，无越界）；判据引用的 E3 链逐条读码复核成立（`core.ts:58–60` 到上限即抛、`:96–98` 收成 note、`fail-fixtures.json:24` supervisor 同款、`fail-fixtures.mjs:74–79` `hasLocator` 接受 `note{contains}`）；Round 1 三条必修（页 6 mechanism 证据形态、A13.2 收敛为单码 + 语义表补齐、页 7 具名包装写成硬要求）逐条复验已落地 |
 | v5.12 | **A13 实现并合并**（`f453e1c`，合并 `6495a97`）：`fail-fixtures.mjs` 加判别器闭集 + `diffSet` / `sameInput` / `checkFlakePairs`（A13.1–A13.6，报错打印实际 `D`）、`tones` 并入 `also`（trace 键不扩）、`tests/flake-pair.test.ts` 17 条；页 6/7/13 三页 + catalog §1 行 6 第二标签；§0.1 门 6 改 5 页 / A1–A13、基线改 **10 文件 / 156 条** 与 `fixtures=6/6`；登记表**删除 U9**（关闭条件达成），U12 记页 6 已补、页 1/5/12 待 batch-1，**U13 裁定**保持页 13 `model-flake`、`silent` 侧另开卡 | 实现卡 `t_4a09b279`（dt-tm）交付后 PM 按 Round 1 制品视角独立复验：`npx vitest run` 10 文件 / 156 条全绿、`gate:docs --now 2026-11-08` → 5 页 `fixtures=6/6` EXIT=0、逐页 `--file` 三页各绿、`pnpm build` 441 ms；四类反例（删 `diverges` 一项 → `pair-undeclared` 并打印 `D=[event-count:guard.block,guard.block.rule,outputChars,terminatedBy]`；`diverges` 改一字 → `pair-undeclared`；mechanism 带 pair → `flake-pair`；闭集外 `note.text` → `pair-weak`）在新实现上 EXIT=1、把同一批表喂给**旧实现**（`master:scripts/lib/fail-fixtures.mjs`）全部 EXIT=0 绿 ⇒ 判据确为新增；`pair-identical` 由端到端副本页用例复跑（EXIT=1 且违规仅 1 条）；与探针判定等价改用**差分实验**复核（探针 6 组假 trace 喂落地 `checkFlakePairs`，结论与码逐组一致）；改动面越卡文一处：`scripts/lib/fail-fixtures.d.mts`（新导出类型）与 `src/registry.ts`（三页注册，registry↔表↔目录同集用例要求），实现者已在 `scope_deviations` 申报，接受 |
+| v5.13 | **batch-1 四页 + 门 1 两条收口，文档按真值重写**：页面 **5 → 8**（`90a66cb` 合并 batch-1：页 2 routing `fa2393f` / 页 3 parallelization `29b277a` / 页 5 evaluator-optimizer `f495606`，页 1 加 `failSilent` 档 `ca721a0`）；`fixtures` 口径 **6/6 → 11/11**（分子 = 8 页**声明标签总数 11 条**，不是 fixture 数）；`fixtures.ts` 的 `expect` 字段删除、**U10 关闭**（`9ec51a6` / 合并 `90a66cb`）；门 1 `schema:budget-exhaustion-typed` 实现（`19d01ad`：上限路径直接 push `guard.block{rule:'steps-over-max'}`、`validate` 加 typed 判据）与 §1.2 静态门绑 registry（`e46c93a`）；§0.1 门 1 / 门 2b / 门 6 / 测试基线四行按实跑真值重写（基线 **10 文件/156 条 → 11 文件/199 条**，`pnpm build` 464 ms，首屏 44.09 / worker 46.98 / 框架 304.92 KiB gz）；**U12 收口**：页 1 第二标签 `no_schema_retry`、页 5 第二标签 `no_termination_condition`（均取自 §3 现有 15 条，零新增词；页 12 建页时适用同一规则）；**U13 处置**：页 13 保持 `model-flake`，`silent` 侧开卡（标题/判据/依赖写在登记表，本卡不建卡）；**A13 与 batch-1 判据并存**：A1–A13 全部保留、`scripts/lib/fail-fixtures.mjs` 一字未改，三条撞预算标签的证据从 `note{contains}` 升级为 typed `guard.block{rule:'steps-over-max'}`（更严，非放宽） | 文档收口卡 `t_3768b478`（dt-pm）在 master `19d01ad` 基线上实跑：`npx vitest run` → `Test Files 11 passed (11)` / `Tests 199 passed (199)`；`node scripts/verify-docs.mjs --now 2026-11-08` → `门 6：8 页，词表 15 条，fixtures=11/11，now=2026-11-08 → 绿`（EXIT=0）；`pnpm build` → `✓ built in 464ms`（另一次 481ms）；`rg -n "expect:" src/scenarios --glob '**/fixtures.ts'` 零命中（EXIT=1）。两条变异本卡独立复现（E2）：删 `core.ts` 的 `events.push` → `Tests 22 failed` 且门 6 EXIT=1 精确指到 evaluator-optimizer / react / supervisor 的 `no_termination_condition`；从 `src/registry.ts` 撤一页 → `expected 7 to be 8` + 期望表缺键，2 failed（恢复后 199/199 + 门 6 绿，工作区 0 dirty）。改动面仅 `docs/` 两文件（`git diff --stat master...HEAD`）。**残余**：`docs/u9/README.md:31/:212–214/:337` 仍以 E3 断言"步数上限耗尽**不是** `guard.block`"，已被 §1.1 落地推翻；按本卡改动面约束未动该文件，留单独文档修订卡 |

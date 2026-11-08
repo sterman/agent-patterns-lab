@@ -16,11 +16,11 @@
 
 | # | 模式 | 事件类型 | 能力依赖 | 成本量级（未实测） | fails_when 标签 |
 |---|---|---|---|---|---|
-| 1 | prompt chaining | `step` `llm.call` | 指令遵循 | ≈N×（N=链长） | `no_checkpoint_between_steps` |
+| 1 | prompt chaining | `step` `llm.call` | 指令遵循 | ≈N×（N=链长） | `no_checkpoint_between_steps` `no_schema_retry` |
 | 2 | routing | `step` `llm.call` | 分类可靠性 | ≈1.1× | `ambiguous_class_boundary` |
 | 3 | parallelization | `step` `llm.call` | — | ≈K×（K=分支） | `hidden_branch_dependency` |
 | 4 | orchestrator-workers | `handoff` `step` `llm.call` | 规划能力 | ≈5–15× | `unplannable_subtasks` |
-| 5 | evaluator-optimizer | `step` `llm.call` `note` | **可验证裁判信号** | ≈3–10× | `same_source_judge_no_signal` |
+| 5 | evaluator-optimizer | `step` `llm.call` `note` | **可验证裁判信号** | ≈3–10× | `same_source_judge_no_signal` `no_termination_condition` |
 | 6 | ReAct（工具循环） | `tool.call` `tool.result` `step` | function calling | ≈3–10× | `unverifiable_tool_result` `no_termination_condition` |
 | 7 | 结构化输出 | `llm.call` `guard.block` | 格式约束 | ≈1.2× | `no_schema_retry` |
 | 8 | 记忆（写/读） | `memory.write` `memory.read` | 检索质量 | ≈+1× 写 / +1× 读 | `no_eviction_policy` |
@@ -190,6 +190,20 @@ RAG 检索为空照常作答，全部 `completed`。学习者若只看 `terminat
 每页至少声明一个主 `fail_kind`；标 `silent` 的页必须有 quality-gate fixture。
 
 **§9.1 修订（2026-11-08，PM 签）**：页 1 由单纯 `mechanism` 改为 `mechanism + silent`。依据 dt-aim 的变异实验（E2）：删掉 `scenario.ts:18` 的校验点后，该页的真实失效形态是 `terminatedBy=completed` + 输出章节漂移（`silent`），而原 fixture 演示的是"校验点生效、把跑偏拦下"（`mechanism`）——即这页在教"何时不该用"时，演的是模式**工作正常**；真正的失效只活在 `doc.md:40` 的一句散文里，没有可验证据。门当时全绿是因为门只验形态。
+
+**§9.1 第二标签（v5.13，PM 签，U12 收口）**：本表里**多 `fail_kind` 的页**，catalog §1 行必须列 ≥2 个 `fails_when` 标签
+（`checkKinds` 互斥 + A11 对称覆盖要求每个 `fail_kind` 值至少有一条标签归属该档）。第二个标签一律**取自 §3 现有 15 条词表**
+（零新增词），语义必须对应**第二个 `fail_kind`**：
+
+- **页 1**：`silent` 侧 = `no_checkpoint_between_steps`（`completed` + `guard.block{rule:'quality-gate:chapters-drift'}`），
+  `mechanism` 侧 = **`no_schema_retry`**（步间交接只靠自由文本、无 schema 校验与重试 → 校验点直接失败
+  `guard.block{rule:'checkpoint-failed'}`）。
+- **页 5**：`silent` 侧 = `same_source_judge_no_signal`（改差），`mechanism` 侧 = **`no_termination_condition`**
+  （终止条件全挂在裁判身上 → 撞 `steps-over-max`，由预算拦住）。
+- 页 6 已于 v5.12 补齐（`no_termination_condition`）。
+- **页 12（reflection）尚未建页：建页时适用同一规则**——第二标签同样只能从 §3 取、语义对应第二个 `fail_kind`，不许自造新词。
+
+词表总数仍 **15 条**。门 6 的 `fixtures=` 分子按**声明标签总数**计（8 页共 11 条），不按 fixture 数计。
 
 | 页 | fail_kind |
 |---|---|
