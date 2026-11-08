@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { checkEntrypoints, checkKinds } from '../scripts/lib/fail-fixtures.mjs'
 import { parseVocab, verifyCatalog, verifyDoc } from '../scripts/verify-docs.mjs'
+import { AUTHOR_ESTIMATE_BANNER_TEXT } from '../src/render/banners'
 
 const REPO = resolve(import.meta.dirname, '..')
 const SCRIPT = join(REPO, 'scripts/verify-docs.mjs')
@@ -151,6 +152,17 @@ describe('门 6：cost.source 闭集 + mock-fixtures 配对（§6.1 第 7 条）
     }
   })
 
+  it('source=author-estimate → 放行但打 notice，且文案逐字引用 §6.1（改写成「估算」就红）', () => {
+    const r = bad('  unit: char-ratio\n  measured: false\n  range: [3.4, 5.9]\n  source: author-estimate\n')
+    expect(r.violations).toEqual([])
+    const srcNotices = r.notices.filter((n: { field: string }) => n.field === 'cost.source')
+    expect(srcNotices, 'author-estimate 必须打一条人审 notice').toHaveLength(1)
+    // 文案真源是 src/render/banners.ts 的 AUTHOR_ESTIMATE_BANNER_TEXT（§6.1 第 7 条钉死）。
+    // notice 是给人审看的指路牌：指错文案等于让人去核对另一句话，所以这里直连真源常量，不抄副本。
+    expect(srcNotices[0].message).toContain(AUTHOR_ESTIMATE_BANNER_TEXT)
+    expect(srcNotices[0].message).not.toContain('估算')
+  })
+
   it('source 为空 → 红，且报错文案里列的枚举就是实现比的那一份', () => {
     const r = bad("  unit: char-ratio\n  measured: false\n  range: [3.4, 5.9]\n  source: ''\n")
     expect(codes(r)).toContain('schema.missing')
@@ -292,6 +304,15 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
     const r = cli('--file', good, '--page', 'parallelization', '--now', '2026-11-08')
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('门 6：1 页')
+  })
+
+  it('--file 撞上 author-estimate → stdout 的 note 行带 §6.1 逐字文案（notice 仍不进退出码）', () => {
+    const f = writeTmp('author-estimate-doc.md', GOOD_FM.replace('  source: mock-fixtures', '  source: author-estimate'))
+    const r = cli('--file', f, '--page', 'parallelization', '--now', '2026-11-08')
+    expect(r.status, 'notice 不许改退出码').toBe(0)
+    expect(r.stdout).toContain('cost.source')
+    expect(r.stdout).toContain(AUTHOR_ESTIMATE_BANNER_TEXT)
+    expect(r.stdout).not.toContain('估算')
   })
 
   it('多文件：绿 + 红 = 只报红的那页', () => {

@@ -392,7 +392,9 @@ export function verifyDoc({ text, file = 'doc.md', vocab, catalogTags = [], now 
     } else if (!SOURCE_LITERALS.includes(c.source) && !isSourceUrl(c.source)) {
       add('cost.source', `cost.source ${JSON.stringify(c.source)} 不在闭集内：${SOURCE_ENUM_TEXT}（§6.1 第 7 条；自造来源名等于绕过来源可追）`, 'value.invalid')
     } else if (c.source === 'author-estimate') {
-      notices.push({ file, field: 'cost.source', message: '⚠️ source=author-estimate：页面须显示「作者估算」横幅（渲染侧无门，人审）' })
+      // 文案逐字引用 §6.1（「作者估计，未经实测」，真源 src/render/banners.ts 的 AUTHOR_ESTIMATE_BANNER_TEXT）。
+      // notice 不进退出码，但它是人审的唯一指路牌 —— 写错字等于把人指向另一句文案，故与契约逐字对齐。
+      notices.push({ file, field: 'cost.source', message: '⚠️ source=author-estimate：页面须显示「作者估计，未经实测」横幅（§6.1 逐字文案，一字不改；渲染侧无门，人审）' })
     }
 
     // mock-fixtures 配对（§6.1 第 7 条）：fixture 实测不等于真模型实测，只能配 measured: false + 区间。
