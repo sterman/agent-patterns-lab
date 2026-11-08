@@ -2,6 +2,7 @@ node_modules
 dist
 .gate7-dist/
 .gate3-prod-dist/
+.banners-dist/
 *.local
 .worktrees/
 
