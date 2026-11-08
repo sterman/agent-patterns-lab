@@ -56,6 +56,10 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: 'marker:记忆命中 7 天' },
     fail: { terminatedBy: 'completed', marker: 'quality-gate:stale-memory' },
   },
+  guardrails: {
+    ok: { terminatedBy: 'completed', marker: 'marker:放行 ORD-1024' },
+    fail: { terminatedBy: 'error', marker: 'stale-rule:order-id-format' },
+  },
   supervisor: {
     ok: { terminatedBy: 'completed', marker: 'marker:终稿 turns=2' },
     fail: { terminatedBy: 'error', marker: 'steps-over-max:40' },

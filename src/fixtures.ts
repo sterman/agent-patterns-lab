@@ -9,6 +9,7 @@ import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer
 import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
 import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
 import { failSilent as memFailSilent, ok as memOk } from './scenarios/base/memory/fixtures'
+import { fail as gdFail, ok as gdOk } from './scenarios/quality/guardrails/fixtures'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import type { Fixture } from './runtime/mock'
@@ -24,6 +25,7 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   'structured-output': { ok: soOk, fail: soFail },
   // 本页只有 silent 一档失效（catalog §1 行 8 只有一个标签），fail 位绑专项档。
   memory: { ok: memOk, fail: memFailSilent },
+  guardrails: { ok: gdOk, fail: gdFail },
   supervisor: { ok: supOk, fail: supFail },
   'self-consistency': { ok: scOk, fail: scFail },
 }

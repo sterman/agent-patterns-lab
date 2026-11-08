@@ -95,7 +95,7 @@ const docFailKinds = (docPath: string): string[] => {
 }
 
 describe('门 6 · batch-1：三处绑定与计数守恒', () => {
-  it('真表全量表：10 页 / 13 标签，计数与表自身一致（改页或改标签必须改这条）', () => {
+  it('真表全量表：11 页 / 14 标签，计数与表自身一致（改页或改标签必须改这条）', () => {
     const r = runGate(REPO)
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(r.stdout, '全绿输出里不该有违规标记').not.toContain('✗')
@@ -109,8 +109,8 @@ describe('门 6 · batch-1：三处绑定与计数守恒', () => {
     expect(r.stdout, '每个标签都要真的跑过：fixtures 分子 == 分母 == 标签总数').toContain(`fixtures=${tagCount}/${tagCount}`)
 
     // 钉死本次形状：页/标签增删的人会被迫读到这里，而不是让计数静默漂移。
-    expect(pageCount, '已落地页数（增删页必须改这条）').toBe(10)
-    expect(tagCount, '已落地页的声明标签总数（增删标签必须改这条）').toBe(13)
+    expect(pageCount, '已落地页数（增删页必须改这条）').toBe(11)
+    expect(tagCount, '已落地页的声明标签总数（增删标签必须改这条）').toBe(14)
   })
 
   it('每个标签的档名都能在该页 fixtures.ts 里找到同名导出（表里写了档、页面没有 = 红）', () => {
@@ -189,7 +189,7 @@ describe('门 6 · 页 1 变异见证：删掉 scenario.ts:18 → 红在 silent 
 
     const r = runGate(dir)
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=13/13')
+    expect(r.stdout).toContain('fixtures=14/14')
     expect(r.stdout, '恢复后不该有任何违规').not.toContain('✗')
   })
 })

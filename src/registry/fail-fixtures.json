@@ -155,6 +155,21 @@
         }
       }
     },
+    "guardrails": {
+      "runtime": "hand-written",
+      "tags": {
+        "stale_rule_definition": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "闸门里的订单号规则停留在 2023-06 的旧格式（ORD-<数字>），现行合法订单号 A-2024 被判成非法 —— 过期规则拦住了合法输入（误杀）",
+          "evidence": [
+            { "kind": "guard.block", "rule": "stale-rule:order-id-format" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "marker:误杀 合法订单号" }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {

@@ -26,6 +26,9 @@ import { fail as soFail, ok as soOk } from './scenarios/quality/structured-outpu
 import memCode from './scenarios/base/memory/scenario.ts?raw'
 import memDoc from './scenarios/base/memory/doc.md?raw'
 import { failSilent as memFailSilent, ok as memOk } from './scenarios/base/memory/fixtures'
+import gdCode from './scenarios/quality/guardrails/scenario.ts?raw'
+import gdDoc from './scenarios/quality/guardrails/doc.md?raw'
+import { fail as gdFail, ok as gdOk } from './scenarios/quality/guardrails/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
@@ -121,6 +124,15 @@ export const scenarios: Scenario[] = [
     doc: memDoc,
     runtime: 'hand-written',
     fixtures: { ok: memOk, fail: memFailSilent },
+  },
+  {
+    id: 'guardrails',
+    title: '护栏/守卫',
+    section: '基础构建块',
+    code: gdCode,
+    doc: gdDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: gdOk, fail: gdFail },
   },
   {
     id: 'supervisor',
