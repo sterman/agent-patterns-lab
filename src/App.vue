@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { scenarios } from './registry'
+import { createRunner } from './runtime/runner'
+import { validate, type Ev } from './runtime/schema'
+
+const scenario = scenarios[0]
+const initialCode = scenario.code
+const code = ref(initialCode)
+const events = ref<Ev[]>([])
+const status = ref<'idle' | 'running' | 'terminated' | 'error'>('idle')
+const terminatedBy = ref<string | null>(null)
+const runId = ref(0)
+const violations = ref<string[]>([])
+const runner = createRunner(5000)
+
+const statusText = computed(() => {
+  if (status.value === 'running') return 'running'
+  if (status.value === 'terminated') return `terminated:${terminatedBy.value}`
+  return status.value
+})
+
+async function run() {
+  status.value = 'running'
+  events.value = []
+  violations.value = []
+  terminatedBy.value = null
+  const trace = await runner.run(code.value)
+  runId.value = trace.runId
+  events.value = trace.events
+  terminatedBy.value = trace.terminatedBy
+  status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
+  violations.value = validate(trace, ['planner', 'researcher', 'writer'])
+}
+
+function reset() {
+  code.value = initialCode
+  events.value = []
+  violations.value = []
+  terminatedBy.value = null
+  status.value = 'idle'
+}
+
+onBeforeUnmount(() => runner.dispose())
+</script>
+
+<template>
+  <main>
+    <header>
+      <h1>{{ scenario.section }} · {{ scenario.title }}</h1>
+      <span data-testid="runner-status" :data-state="status" :data-terminated-by="terminatedBy ?? undefined" :data-run-id="runId">{{ statusText }}</span>
+    </header>
+
+    <section class="grid">
+      <div>
+        <textarea data-testid="code-editor" v-model="code" spellcheck="false" />
+        <div class="bar">
+          <button data-testid="run" @click="run" :disabled="status === 'running'">运行</button>
+          <button data-testid="reset" @click="reset">重置</button>
+        </div>
+      </div>
+      <div>
+        <ol data-testid="event-log" :data-run-id="runId">
+          <li v-for="(e, i) in events" :key="i">
+            <code>{{ e.type }}</code>
+            <span>{{ Object.entries(e).filter(([k]) => k !== 'type').map(([k, v]) => `${k}=${v}`).join(' ') }}</span>
+          </li>
+        </ol>
+        <p v-if="violations.length" data-testid="error-banner">
+          契约违规：{{ violations.join(' / ') }}
+        </p>
+      </div>
+    </section>
+  </main>
+</template>
+
+<style>
+body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; color: #1c1c1e; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+header { display: flex; align-items: baseline; gap: 16px; }
+[data-testid='runner-status'] { font: 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 999px; background: #eef; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+textarea { width: 100%; height: 420px; font: 13px/1.6 ui-monospace, monospace; padding: 12px; border: 1px solid #d7d7dc; border-radius: 8px; resize: vertical; }
+.bar { display: flex; gap: 8px; margin-top: 8px; }
+button { padding: 6px 14px; border: 1px solid #c9c9d1; border-radius: 6px; background: #fff; cursor: pointer; }
+button[data-testid='run'] { background: #1c1c1e; color: #fff; border-color: #1c1c1e; }
+ol { margin: 0; padding: 12px; height: 420px; overflow: auto; border: 1px solid #e3e3e8; border-radius: 8px; font: 12px/1.7 ui-monospace, monospace; list-style: none; }
+li { display: flex; gap: 8px; }
+[data-testid='error-banner'] { color: #b3261e; font: 12px ui-monospace, monospace; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+</style>

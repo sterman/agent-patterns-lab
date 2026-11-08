@@ -1,0 +1,40 @@
+// 事件契约的唯一真源：schema.json。校验逻辑只读它，不另写一份枚举。
+import raw from './events.schema.json'
+
+export type Ev = { type: string; [k: string]: unknown }
+export type TerminatedBy = 'completed' | 'timeout' | 'error' | 'aborted'
+export interface Trace {
+  runId: number
+  events: Ev[]
+  terminatedBy: TerminatedBy
+}
+
+const TYPES = Object.keys(raw.types)
+const FIELDS = raw.types as Record<string, string[] | undefined>
+export const MAX_STEPS: number = raw.maxSteps
+export const TERMINATORS: string[] = raw.terminatedBy
+
+// 返回违规清单；空数组 = 通过。断言名与 dt-qa 的勾选表同名。
+export function validate(trace: Trace, agents: string[] = []): string[] {
+  const fails: string[] = []
+  const { events, terminatedBy } = trace
+  for (const e of events) {
+    if (!TYPES.includes(e.type)) fails.push(`types-in-whitelist:${e.type}`)
+  }
+  for (const e of events) {
+    for (const f of FIELDS[e.type] ?? []) {
+      if (!(f in e)) fails.push(`field-required:${e.type}.${f}`)
+    }
+  }
+  if (events[0]?.type !== 'run.start') fails.push('first-start-last-end:head')
+  if (events.at(-1)?.type !== 'run.end') fails.push('first-start-last-end:tail')
+  const last = (events.at(-1)?.terminatedBy ?? terminatedBy) as string
+  if (!TERMINATORS.includes(last)) fails.push('terminated-by-enum')
+  if (events.length > MAX_STEPS) fails.push('steps-under-max')
+  for (const e of events) {
+    if (e.type === 'handoff' && !agents.includes(e.to as string)) {
+      fails.push(`handoff-target-exists:${String(e.to)}`)
+    }
+  }
+  return fails
+}
