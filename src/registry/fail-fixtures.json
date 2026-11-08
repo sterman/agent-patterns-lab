@@ -56,6 +56,26 @@
         }
       }
     },
+    "parallelization": {
+      "runtime": "hand-written",
+      "tags": {
+        "hidden_branch_dependency": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "三个分支被当成彼此独立并行跑，但导语分支实际依赖事实分支的输出：并行把依赖打断，归并校验才发现少了一份输入",
+          "evidence": [
+            {
+              "kind": "guard.block",
+              "rule": "hidden-branch-dependency"
+            },
+            {
+              "kind": "terminatedBy",
+              "notEquals": "completed"
+            }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {
