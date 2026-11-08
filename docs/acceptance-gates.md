@@ -1,4 +1,4 @@
-# 验收门（冻结版 v4）
+# 验收门（冻结版 v5）
 
 本文件是所有"门"的唯一真源。门的定义变了要改这里，不许只在卡片/聊天里改。
 口径：**一条门 = 一条会在 CI 里指名道姓跑红的测试**，没有断言的门不认。
@@ -8,25 +8,27 @@
 
 | 项 | 口径 |
 |---|---|
-| 首屏 gzip | `dist/index.html` + 入口 JS + 入口 CSS，gzip 后求和；**不**含懒加载 worker |
-| worker gzip | 含 sucrase 的 worker chunk，单独计 |
+| 首屏 gzip | `dist/index.html` + 入口 JS + 入口 CSS；**不**含任何 worker chunk |
+| worker gzip | 手写页宿主 worker（含 sucrase），单独计 |
+| framework chunk gzip | 框架页宿主 worker（含 `@langchain/langgraph`），单独计 |
+| **加载面** | 某个页面实际请求了哪些 chunk。**文件多大 ≠ 谁加载了它，两者分别立门**（§7） |
 | 覆盖对象 | `src/runtime/**` + `src/registry.ts`，行覆盖 ≥ 90%；场景默认代码不设覆盖指标 |
 | 运行期依赖 | `package.json.dependencies`，**name 级白名单** |
-| 宿主（host） | 不是某个具体实现，是一组契约（见 §4.1）。**门绑契约，不绑实现** |
+| 宿主（host） | 一组契约（§4.1），不是某个具体实现。**门绑契约，不绑实现** |
 
-### 0.1 落地盘点（v4 实跑核对，勿以"全绿"代替）
+### 0.1 落地盘点（v5 实跑核对，勿以"全绿"代替）
 
 | 组 | 状态 |
 |---|---|
-| 门 1 | 5 条契约断言 + `limit-override-rejected` + `no-maxsteps-in-source`；场景覆盖 **1/20** |
+| 门 1 | 7 条契约断言 + `no-maxsteps-in-source`（**仍未绑定 registry**，见 §1 末） |
 | 门 2 快照 | **0**（无 `.snap`、无 `vitest.config.ts`） |
-| 门 2b | 已落地（ok/fail 两态、精确值、契约干净、无兜底文案）；**1/20 页** |
+| 门 2b | 已落地，**2/20 页**（`prompt-chaining` 手写 / `supervisor` 框架） |
 | 门 3 E2E | **0**（无 `e2e/`） |
 | 门 4 沙箱 | **0/5** |
 | 门 5 差分门 | 已落地（含 `no-error-exit`） |
 | 门 6 文档 | **0**（校验脚本仍未建） |
 | 门 7 范围 | **0** |
-| 测试基线 | `pnpm test` 21/21，3 文件，551 ms；首屏 29.75 KB / worker 47.15 KB gz |
+| 测试基线 | `pnpm test` 25/25，3 文件，654 ms；首屏 31.4 / worker 47.25 / 框架 chunk **311.4** KB gz |
 
 ## 1. 门 1 · 事件契约不变量
 
@@ -35,17 +37,34 @@
 | 断言 | 状态 |
 |---|---|
 | `schema:types-in-whitelist` | ✅ |
-| `schema:first-start-last-end` | ✅（head + tail） |
+| `schema:first-start-last-end` | ✅ |
 | `schema:terminated-by-enum` | ✅ |
-| `schema:handoff-target-exists` | ✅（`declared.agents` 通道；未声明即视为无可用目标） |
-| `schema:tool-name-declared` | ✅，页面 banner 可见 |
-| `schema:limit-override-rejected` | ✅ **API 契约**：`validate` 拿到与 `MAX_STEPS` 不同的 `trace.limit` 即红。**承认它测的是"调用方不能传非默认上限"，不是"某页改上限"** |
-| `scenario:no-maxsteps-in-source` | ✅ **页面级静态门**：扫 `src/scenarios/**`（排除 `fixtures.ts`）出现标识符 `maxSteps` 即红。正则足够——页面代码拿不到 `execute` 的 opts，`opts['maxSteps']` 这种写法在页面里不可达，不升 AST |
-| `schema:steps-under-max` | ⚠️ 降级为一致性检查，不计入门数（`emit` 已在 limit 处抛错，它只可能红在 validate 与 core 用了不同 limit） |
+| `schema:handoff-target-exists` | ✅（框架页的 `from/to` 是运行时真实节点名） |
+| `schema:tool-name-declared` | ✅ |
+| `schema:limit-override-rejected` | ✅ API 契约：调用方不能传非默认上限 |
+| `scenario:no-maxsteps-in-source` | ✅ 页面级静态门（正则足够，**不升 AST**） |
+| `schema:budget-exhaustion-typed`（**v5 新增**） | ❌ 未实现 |
+| `schema:steps-under-max` | ⚠️ 降级为一致性检查，不计入门数 |
 
-**v4 补强（TM 的静态门有个静默失效口）**：扫描必须**绑定 registry**，不是只断言 `> 0`。
-`expect(files.length).toBe(scenarios.length)` —— 否则哪天场景代码挪进 `.vue` 或排除规则蔓延，
-扫到的文件趋近于零，门照样绿。这是"自证扫了 N 个文件"的正解：**N 由被保护对象决定，不由扫描器自己报**。
+### 1.1 `schema:budget-exhaustion-typed`（v5 新增，必做）
+
+**问题**：`terminatedBy` 只有 4 值，而"步数上限耗尽"现在报成 `error`（`core.ts:59` 抛 `steps-over-max`），
+于是"预算耗尽"和"用户代码抛异常"在事件层**不可区分**。这是教程最不能含糊的一条界线——
+supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 handoff、1 次模型调用、比值 1.0×）。
+学习者看到 `error` 会得出"这个模式会崩"，而事实是"这个模式没有终止条件，被预算拦住"。
+
+**裁定**：不改 enum（改动面太大），改为**要求类型化证据**：
+
+> 任何因步数上限终止的 trace，事件流里必须有 `guard.block{rule:'steps-over-max'}`，
+> 且页面文案必须写"被预算拦住"，不得写"崩溃/报错"。
+
+`guard.block` 已在白名单（第 1 页的 `checkpoint-failed` 用的就是它），**零 schema 变更**。
+实现成本：`core.ts` 抛错前 emit 一条。
+
+### 1.2 静态门必须绑 registry（v4 提出，仍未做）
+
+`expect(files.length).toBe(scenarios.length)` —— 现在只断言 `> 0`。
+"自证扫了 N 个文件"的正解是：**N 由被保护对象决定，不由扫描器自己报**。
 
 ## 2. 门 2 · 快照（钉死，不许 `-u`）
 
@@ -53,88 +72,83 @@
 
 **跨机器常量归本门管**：`performance.timeOrigin`、`process.pid`、`navigator.*` 在进程内稳定，
 差分门永远看不见，只有换机器跑同一份 `.snap` 才会红。
-**前提是该值被 emit 进事件流** —— 没被 emit 的没人知道，残余风险记在这里，不假装解决。
+**前提是该值被 emit 进事件流**——没被 emit 的没人知道，残余风险记在这里，不假装解决。
 
 ## 2b. 门 2b · 场景 fixture 两态
 
-`scenario:fixture-marker.<id>.ok` / `.fail.<tag>`
-
 - **ok 态**：本页 ok marker 出现 + `terminatedBy === 'completed'`。
-- **fail 态**：`terminatedBy === '<该 fail fixture 确定的那个值>'`（**精确值**，禁 `!= completed`）+ 本页 fail marker。
-- **两态共同**：`validate(trace, trace.declared)` 为空（坏得对也是契约的一部分）、
-  无兜底事件 `fallback:used`、事件里不得出现 `cost_measured === true`（mock 阶段）。
+- **fail 态**：`terminatedBy === '<该 fail fixture 确定的那个值>'`（**精确值**，禁 `!= completed`）+ 本页 fail marker **作为类型化事件**（如 `guard.block{rule:'…'}`），不能只是文案含子串。
+- **两态共同**：`validate` 为空、无 `fallback:used`、无 `cost_measured === true`。
 
-**fail 态的语义前提（v4 新增，来自 catalog §8）**：`doc.md` 必须声明 `fail_kind`：
+**fail marker 禁止子串匹配**（v5 补）：`expect(json(trace)).toContain('x')` 会被异常消息满足——
+第 1 页 `guard.block{rule}` 与 `Error('checkpoint-failed: …')` 同字符串，删掉 emit 那行测试照样绿。
+断言必须读 **事件类型 + 字段**。
+
+**`fail_kind`（v4）**：
 
 | `fail_kind` | 含义 | 断言期望 |
 |---|---|---|
-| `mechanism` | 输入与任务都合法，失败来自"模式不适配任务"（链无校验点→错误被放大、supervisor 重复分派） | fail 态必须能看到**错误被传递的证据**（如 `guard.block{rule:'checkpoint-failed'}`），不能只是空输出 |
-| `model-uncertainty` | 该模式的核心失效本就是模型侧不确定性（self-consistency 采样、ReAct 可疑工具返回） | `doc.md` 必须明写"本页演示模型不确定性，不是模式误用"，且只允许这一类页面使用 |
+| `mechanism` | 输入与任务合法，失败来自"模式不适配任务" | 必须看到错误被传递/被拦住的结构化证据 |
+| `model-uncertainty` | 该模式核心失效本就是模型侧不确定性 | `doc.md` 明写"演示模型不确定性，非模式误用"，只此一类可用 |
 
-默认 `mechanism`。**"模型返回空串"不是机制的失效**——它教的是写 try-catch，不是"什么任务不该用链"。
+`supervisor` 属于 `mechanism`，其证据事件即 §1.1 的 `guard.block{rule:'steps-over-max'}`。
 
-**范围上限**：每页 `fails_when` 标签 ≤3 个，fail fixture 数 = 标签数。
+**范围上限**：每页 `fails_when` ≤3 标签，fail fixture 数 = 标签数。
 
 ## 3. 门 3 · E2E（Playwright，进仓库才算数）
 
-4 条完整只在 `pipeline` + `supervisor`；其余只跑 `e2e:smoke-all-pages`。
-`e2e:edit-changes-output` / `e2e:reset-restores-initial` / `e2e:syntax-error-no-whiteout` /
-`e2e:timeout-then-recover`，外加 v4 新增：
+4 条完整只在 `pipeline` + `supervisor`；其余只跑 `e2e:smoke-all-pages`。另加：
 
-- `e2e:run-fail-button`：`[data-testid="run-fail"]` 点击后必须出现该页 fail marker 与精确 `data-state`，
-  且**跑完还能回到 ok 态**（否则"看它怎么坏"会把页面弄坏）。
-- `e2e:cost-render-matches-events`：页面显示的字符比（DOM 文本）必须等于由事件流 `costRatio(events)` 重算的值。
-  单测只证明函数对；**页面显示对不对，只有这条能证明**。
+| 断言 | 内容 |
+|---|---|
+| `e2e:run-fail-button` | 点 `[data-testid="run-fail"]` 后出现 fail 证据事件与精确 `data-state`，且**跑完能回到 ok 态** |
+| `e2e:cost-render-matches-events` | 页面上每个比值元素必须带 `data-ratio="step\|premium\|work"` 与 `data-task-id`；E2E 逐个重算并比对。**没带 `data-ratio` 的数字一律视为红**（v5 收紧） |
+| `e2e:no-framework-chunk-on-handwritten` | 打开手写页，网络日志里**不得**出现 `worker-framework*`；打开框架页，必须出现（v5 新增） |
 
-**硬规则**：任何"变化型"断言必须断言**新值恰好等于期望值**；禁止 `a !== b`。人工在 Chrome 里跑过 ≠ 门。
+**为什么第三条是门**：体积门只管"文件多大"，不管"谁加载了它"。`bd581a7` 的教训是
+动态 import 会把框架内联进**所有**页面的宿主（47 → 320 KB gz）；改回去一次，两个体积门全绿，
+手写页却悄悄涨 5 倍。
+
+**硬规则**：变化型断言必须断言**新值恰好等于期望值**，禁止 `a !== b`。人工跑过 ≠ 门。
 
 ## 4. 门 4 · 沙箱容错 5 类
 
-### 4.1 宿主契约（v4 改写：门绑契约，不绑实现）
+### 4.1 宿主契约
 
-任何宿主（node `worker_threads` / 浏览器 Worker / 未来的其它）必须提供：
-
-`run(code, {now, seed, timeoutMs}) → {terminate(), rebuild()}`，且满足：
+`run(code, {now, seed, timeoutMs}) → {terminate(), rebuild()}`：
 
 | # | 契约 |
 |---|---|
-| C1 | `timeoutMs` 到期后 `terminatedBy === 'timeout'`，且宿主进程/线程仍可用 |
-| C2 | `terminate()` 可打断同步阻塞（不是只能打断 await） |
-| C3 | `rebuild()` 之后同一个页面能再跑一次并回到 `completed` |
-| C4 | 跨 run 不共享状态（前一轮写的内存/变量下一轮读不到） |
+| C1 | 超时后 `terminatedBy === 'timeout'`，宿主仍可用 |
+| C2 | `terminate()` 能打断同步阻塞（不只 await） |
+| C3 | `rebuild()` 后同页能再跑一次并回到 `completed` |
+| C4 | 跨 run 不共享状态 |
 
-5 类故障（`sandbox:infinite-loop` / `sync-block` / `throws` / `never-resolves` / `emit-flood`）在**任一**宿主上跑，都按 C1–C4 断言。
-
-**当前裁决**：CI 主门用 node `worker_threads` 宿主跑 5 类；真浏览器宿主只跑 1 条对拍（同一死循环两端都 `timeout` 且能重建）。
-worker 侧不写业务逻辑，只做消息桥（`core.ts` 两端共用）。成本 +1 人日。**现状 0/5。**
-
-若架构改成服务端执行：**不需要重写本节**，只需新增一个满足 C1–C4 的宿主实现 + §7 的条件门生效。
+5 类故障在**任一**宿主上按 C1–C4 断言。**现状 0/5**（`for(;;){}` 在 node 侧直接挂死进程）。
+worker 侧只做消息桥，业务逻辑在 `core.ts`。改架构只需新增一个满足 C1–C4 的宿主，不重签本节。
 
 ## 5. 门 5 · 两次运行等值（差分门）
 
 **名称即边界**：证明"两次运行等值"，不是"确定性"。
 
-### 5.1 注入契约（v4 改写）
+### 5.1 注入契约
 
-宿主必须注入 `{now, seed}`，且**遮蔽窗口覆盖模块求值段与调用段**（只包求值，
-`globalThis.Date` 在真正执行时已恢复成真钟——实测踩出来的坑）。
+宿主必须注入 `{now, seed}`，**遮蔽窗口覆盖模块求值段与调用段**。
 
-| 已覆盖 | 手段 | 结果 |
-|---|---|---|
-| `Date.now` / `new Date()` | `class FakeDate extends Date` + 无参构造回注入 T | T1/T2 确定性红；`parse`/`UTC`/`instanceof` 正常 |
-| `globalThis.Date.now()` | 窗口含调用段 | 确定性红 |
-| `Math.random` | `Object.create(Math)` 覆写 | 同 seed 相等、跨 seed 不等 |
-| `performance.now` | 桩 | 恒 0 |
+| 已覆盖 | 手段 |
+|---|---|
+| `Date.now` / `new Date()` | `class FakeDate extends Date`，无参构造回注入 T（`parse`/`UTC`/`instanceof` 不变） |
+| `globalThis.Date.now()` | 窗口含调用段 |
+| `Math.random` | `Object.create(Math)` 覆写 |
+| `performance.now` | 桩 |
 
 **补偿断言（强制）**：`determinism:no-error-exit` —— ok fixture 不许以 `error` 收尾。
-没有它，遮蔽清单每加一项就把一批"红"换成最干净的那种"绿"。
-**凡扩遮蔽清单，必须先确认这条断言仍能红。**
+凡扩遮蔽清单，必须先确认这条仍能红。
 
-**明确不覆盖**：`crypto.getRandomValues`（细粒度，靠差分抓到，红但非确定性）；
+**不覆盖**：`crypto.getRandomValues`（靠差分抓到，红但非确定性）；
 `performance.timeOrigin` / `process.pid` / `navigator.*`（进程内稳定 → 门 2）。
-ESLint `no-restricted-globals` 只作提示，不当门。
 
-**代价**：用户代码里的 `Date`/`Math`/`performance` 是注入物，属语义变更，每页 `injected_globals:` 必须写明。
+**代价**：`Date`/`Math`/`performance` 是注入物，每页 `injected_globals:` 必须写明。
 
 ## 6. 门 6 · 文档（三档）
 
@@ -142,69 +156,74 @@ ESLint `no-restricted-globals` 只作提示，不当门。
 |---|---|---|---|
 | 离线 | PR | front-matter schema / `verified` ≤90 天 / license 机器来源 | 是 |
 | 路径触发 | PR 改到 `doc.md` | 只跑改动文件里的源（≤4 URL） | 是 |
-| 在线全量 | nightly | 40 源 | 否，红则开 issue + 该页写 `stale:` |
+| 在线全量 | nightly | 全量源 | 否，红则开 issue + 该页写 `stale:` |
 
-`license: unknown` **合法**，条件是同时有 `license_source: none-found`，页面该行标 ⚠️。
-`stale:` 必须在页面顶部渲染横幅。
+`license: unknown` 合法（须有 `license_source: none-found`，该行标 ⚠️）。`stale:` 必须渲染横幅。
 
-**必填字段**：
+**必填字段**：`fails_when:`（1–3 标签）、`fail_kind:`、`injected_globals:`、`cost:`（见 §6.1）。
 
-| 字段 | 要求 |
-|---|---|
-| `fails_when:` | 词表标签 1–3 个 |
-| `fail_kind:` | `mechanism` \| `model-uncertainty`，见 §2b |
-| `injected_globals:` | 被遮蔽的全局 |
-| `cost:` | 元组 `{ value \| [lo,hi], unit, measured, source }`，见下 |
+### 6.1 成本：三个数分开命名（v5，采纳 AIM §7.6/§7.7）
 
-### 6.1 成本元组（v4，采纳 AIM 的裁定）
+**一个 ratio 装不下三件事**，必须分开命名、分开显示：
+
+| 数 | 问的问题 | 分母 |
+|---|---|---|
+| `stepRatio` | 这个模式**内部**越走越贵吗 | 本页第一次调用 |
+| `premiumRatio` | **用它比不用它**贵几倍 | `fixture.oneshot`（同任务单次直调基线） |
+| `workRatio` | 它有没有在空转（事件/handoff 数 vs 节点数） | 节点数 |
+
+规则：
+
+1. **没有 `oneshot` 基线的页只准显示 `stepRatio`**，措辞必须是"步进放大"，**禁止**出现"比单次调用贵 N 倍"。
+2. `oneshot` 由 fixture 声明（确定性、可快照），不来自实时测量。
+3. **跨页可比性由 `task_id` 决定**：只有 `task_id` 相同的页面之间才允许出现对比句；不同 `task_id` 的数字不得并列比较（3.4 vs 2.2 读出来的只是"两个任务不一样"）。
+4. **取整陷阱**：`charRatio` 保留一位小数，故"相等"类不变式必须比 `promptChars`/`outputChars` 的**原始和**，不比取整后的比值（2.24 vs 2.26 → 2.2 vs 2.3 会假红）。
+5. **成本 ≠ 工作量**：`workRatio` 存在的唯一理由就是这条——supervisor 的 fail 态是 18 次分派 / 1 次模型调用，界面若只显示一个成本数，读者会以为"模型被调了 18 次"。
+6. **可追性**：页面上每个数字必须能追到是哪个 ratio（§3 的 `data-ratio` 契约），否则三种缺口混进一个数字，门照样绿。
 
 ```
 cost:
-  unit: char-ratio          # mock 阶段只能写 char-ratio；接真模型 usage 才可写 token-ratio
+  unit: char-ratio          # mock 阶段只能 char-ratio；接真模型 usage 才可 token-ratio
   measured: false
-  range: [3, 10]            # measured:false 时只准区间
-  source: pypi-metadata     # 或 URL；写 author-estimate 时页面横幅显示"作者估计，未经实测"
+  range: [3, 10]            # measured:false 只准区间
+  source: catalog-v1        # 或 URL；写 author-estimate 时横幅显示"作者估计，未经实测"
 ```
-
-- `measured: true` 才准单值 `value`；`measured: false` 只准区间且 `source` 必填。
-- **字符比 ≠ token 比**：CJK 与拉丁的 char→token 换算差一个量级，mock 阶段一律称"字符比"。
-- **分母钉死**：`costRatio` 的分母是本页第一次调用；不同分母的倍数不许横向比较。
-- 运行时镜像：事件里的 `cost_measured` 与本节 `measured` 同源，mock 阶段必须 `false`。
 
 ## 7. 门 7 · 范围守卫
 
-- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`；
-  计划 `vue-router`、`codemirror` 及其扩展、`marked`）。加包 = 改本文件 = PM 签。
-- `scope:no-server-runtime`：禁运行期依赖与产物出现 server 入口。dev 中间件允许，白名单只有 `vite.config.ts`。
-- `bundle:first-load-gzip` ≤ **150 KB**（基线 29.75）；`bundle:worker-gzip` ≤ **60 KB**（基线 47.15）。
-  20 页补齐后按实测重钉。
+- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`, `@langchain/langgraph`）。
+  加包 = 改本文件 = PM 签。
+- `scope:no-server-runtime`：禁运行期依赖与产物出现 server 入口。dev 中间件白名单只有 `vite.config.ts`。
+- `bundle:first-load-gzip` ≤ **150 KB**（基线 31.4）
+- `bundle:worker-gzip` ≤ **60 KB**（基线 47.25）
+- `bundle:framework-chunk-gzip` ≤ **380 KB**（基线 311.4，余量 22%）—— 采纳 TM 的实测重钉，原 420 作废。
+- `bundle:handwritten-pages-exclude-framework`：由 §3 的 `e2e:no-framework-chunk-on-handwritten` 兑现。
+  **加载面与体积分开立门**：前者防"改回动态 import 让所有页背负框架"，后者防"框架自己发胖"。
+
+20 页补齐后按实测重钉，改数须改本文件。
 
 ### 7.1 条件门（预登记，未生效）
 
-**触发条件**：一旦本站公开部署且服务端执行任何外部可控输入，`scope:no-server-runtime` 作废，
-替换为下面五条。它们现在是"预登记的欠条"，不是生效的门：
+触发条件：本站公开部署且服务端执行任何外部可控输入 → `scope:no-server-runtime` 作废，替换为：
 
 | 断言 | 触发 | 期望 |
 |---|---|---|
-| `sandbox:no-net-egress` | 代码尝试连 8.8.8.8:53 | 失败且错误可读 |
+| `sandbox:no-net-egress` | 连 8.8.8.8:53 | 失败且错误可读 |
 | `sandbox:no-fs-escape` | `open("/etc/passwd")` | 失败 |
 | `sandbox:no-proc-spawn` | `os.system("id")` | 失败 |
 | `sandbox:resource-cap` | 8 GB 分配 / 死循环 | 被 kill，`terminatedBy` 确定 |
-| `sandbox:run-isolated` | 第一轮写文件，第二轮读 | 读不到 |
-
-这样改架构时**不用重签门**，只换宿主实现 + 让欠条生效。
+| `sandbox:run-isolated` | 第一轮写，第二轮读 | 读不到 |
 
 ## 8. 授权边界（/yolo）
 
-自主执行：切片推进、测试补齐、依赖白名单内加包、路由与页面骨架、文档源采集、`docs/` 下设计文档、
-**页面交互（含"跑失效态"按钮）只要同时配上门**。
+自主执行：切片推进、测试补齐、依赖白名单内加包、路由与页面骨架、文档源采集、`docs/` 设计文档、
+页面交互（只要同时配上门）。
 仍须确认：**对外发布/公开 URL**、**引入后端或数据库**、**超白名单运行期依赖**。
 
 ## 9. 变更记录
 
 | 版本 | 变更 | 依据 |
 |---|---|---|
-| v1 | 首次冻结 7 组门 | 讨论线裁定 |
-| v2 | 门 1 加状态栏；新增门 2b；门 4 双宿主；门 5 重写；门 6 加可机检字段 | QA 三态实验 + PM 复核 |
-| v3 | 门 5 定名差分门 + `no-error-exit`；门 1 增 `limit-overridden`、`Trace.limit`；门 2b ok/fail；成本区间三口径 | QA 实测 + TM 实现 + AIM 词表 |
-| v4 | 门 4/5 改写为**宿主契约/注入契约**（换架构不用重签门）；门 7 增 §7.1 预登记条件门（五条隔离欠条）；门 1 拆 `limit-override-rejected`（API）+ `no-maxsteps-in-source`（静态，且绑定 registry）；门 2b 增 `fail_kind` 与"两态共同契约"；门 3 增 `run-fail-button` 与 `cost-render-matches-events`；门 6 成本改元组 `{value\|[lo,hi], unit, measured, source}` | QA 的宿主耦合批评 + 五条隔离门、TM `6440639` 实现、AIM §7/§8 裁定、PM 复核静态门只断 `>0` 的静默失效口 |
+| v1–v3 | 见历史提交 | — |
+| v4 | 门 4/5 改宿主契约；§7.1 预登记五条隔离门；`limit` 拆两条；门 2b 加 `fail_kind`；成本改元组 | QA 宿主耦合批评、TM 实现、AIM §7/§8 |
+| v5 | 新增 `schema:budget-exhaustion-typed`（预算耗尽必须类型化，不改 enum）；门 2b 禁子串匹配；门 3 增 `no-framework-chunk-on-handwritten` 与 `data-ratio` 契约；成本拆 `step/premium/work` 三数 + `task_id` 可比性 + 取整规则；体积门补 `framework-chunk ≤380`；白名单加 `@langchain/langgraph` | TM `bd581a7`（3′ 落地、双 worker 入口）、AIM 的分母/空转/取整实测、PM 复核 `core.ts:59` 把预算耗尽混进 `error` |
