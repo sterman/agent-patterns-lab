@@ -140,6 +140,21 @@
         }
       }
     },
+    "memory": {
+      "runtime": "hand-written",
+      "tags": {
+        "no_eviction_policy": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "写入永远追加、读取固定取最旧 2 条：长会话里旧记忆把读窗口占满，当下需要的第 4 条 hit=false，答案落在旧偏好上 —— completed 却答错",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:stale-memory" },
+            { "kind": "note", "contains": "marker:记忆未命中 7 天" }
+          ]
+        }
+      }
+    },
     "supervisor": {
       "runtime": "framework",
       "tags": {

@@ -23,6 +23,9 @@ import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixture
 import soCode from './scenarios/quality/structured-output/scenario.ts?raw'
 import soDoc from './scenarios/quality/structured-output/doc.md?raw'
 import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
+import memCode from './scenarios/base/memory/scenario.ts?raw'
+import memDoc from './scenarios/base/memory/doc.md?raw'
+import { failSilent as memFailSilent, ok as memOk } from './scenarios/base/memory/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
@@ -109,6 +112,15 @@ export const scenarios: Scenario[] = [
     doc: soDoc,
     runtime: 'hand-written',
     fixtures: { ok: soOk, fail: soFail },
+  },
+  {
+    id: 'memory',
+    title: '记忆（写/读）',
+    section: '基础构建块',
+    code: memCode,
+    doc: memDoc,
+    runtime: 'hand-written',
+    fixtures: { ok: memOk, fail: memFailSilent },
   },
   {
     id: 'supervisor',
