@@ -22,6 +22,7 @@
 > 本版基线：**v5.19 = worktree `wt/t_3214a364`（master `3ad7c14`）**；上一版 v5.18 = `wt/t_8aa3560a`（master `fb5d896`）。两者 `now=2026-11-08`。
 > **v5.18.1 补记（`t_084aa322`，master `a13a075`）**：本表唯一改动是「测试基线」行 **416 → 418**（原因见该行）；其余各行未重跑、数字未动。该卡在 master `a13a075` 上复核：`npx vitest run` → `Tests 418 passed (418)`，`node scripts/verify-docs.mjs --now 2026-11-08` 汇总行与 v5.18 记录**逐字相同**（EXIT=0）。
 > **v5.19 补记（`t_3214a364`，master `3ad7c14`）**：① 「门 4」行 **0/5 → 5/5**（最小实现，`3ad7c14`；五类判决与边界见 §4.2 / §4.3）；② 「测试基线」行 **21 文件 / 418 条 → 22 文件 / 425 条**（原因见该行）；③ 「门 2 快照」行把陈旧哈希 `28d03f1c…f214`（`1fbd32d` 时的值）更正为 **`012888db…b627`**（原因见该行）；④ 其余各行（门 1 / 2 / 2b / 3 / 5 / 6 / 7）本版**逐组重跑**，命令与输出末行与 v5.18 相同（本轮零 `src/**` 改动）；三份 gz 与 `bundle-report` 三个数**逐字节未变**（原因见「测试基线」行）。
+> **v6-C1 补记（`t_b2777cce`，worktree `wt/t_b2777cce`，基线 master `210a9bb`；未合并，数字以本分支实跑为准）**：① 「测试基线」行 **22 文件 / 428 条 → 24 文件 / 453 条**（新增 `tests/doc-panel.test.ts` 11 条 + `tests/ui-shell.test.ts` 14 条；其余文件条数不变。实测 `npx vitest run` → `Test Files 24 passed (24)` / `Tests 453 passed (453)`）；② 「门 3」行与「门 7」行的**体积数字被本版重钉**：首屏 **68,565 → 116,086 B**（+47,521，其中 markdown-it 闭包 42,288 B 为对照实验实测）、新增异步 chunk `CodeEditor-*.js` **165,831 B gzip（不参与首屏）**，原值→新值与原因逐项见 §7「v6-C1 重钉」表；③ 门 7 白名单 **+4 个包**（`markdown-it` / `codemirror` / `@codemirror/lang-javascript` / `@codemirror/theme-one-dark`，见 §7 首条）；④ 门 1 / 2 / 2b / 4 / 5 / 6 **本轮零改动**（本卡不碰 `src/scenarios/**`、`src/runtime/**`、`src/registry.ts`、`.snap`），门 6 汇总行与三份 gz 中的 worker / framework 两个数逐字未变。
 
 | 组 | 状态（含实测命令与输出） |
 |---|---|
@@ -534,7 +535,14 @@ cost:
 
 **本门 6 条断言，v5.16 实况：3 条有断言守、3 条体积门为「报告制」**（用户裁定 2026-11-08）。
 
-- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`, `@langchain/langgraph`）。加包 = 改本文件 = PM 签。
+- `scope:deps-allowlist`：`dependencies` 必须是白名单**集合**（当前 `vue`, `sucrase`, `@langchain/langgraph`, `markdown-it`, `codemirror`, `@codemirror/lang-javascript`, `@codemirror/theme-one-dark`）。加包 = 改本文件 = PM 签。
+
+  v6-C1 扩容（+4，在 v6 proposal §3 的预授权额度内）：markdown-it = 说明面板渲染器；
+  codemirror = basicSetup（行号 / 历史 / 括号匹配 / 默认高亮）并再导出 EditorView；@codemirror/lang-javascript = TS 语法；
+  @codemirror/theme-one-dark = 深色主题高亮。**为什么不按 5 个散包拼**：行号在 @codemirror/view、括号匹配与默认高亮在
+  @codemirror/language、自建双主题还要 @lezer/highlight 的 tags —— 散拼至少 7 个包，超额度；basicSetup 恰好把它们都带上。
+  另外 @types/markdown-it 在 devDependencies（只供 tsc，不进包、不进本白名单；见 §7.2 的基线不变）。
+  （本节续行里不许出现反引号包名：白名单就是靠上面那一行的反引号解析出来的。）
 
   状态 ✅（`781cf3f`）：`tests/gate7-scope.test.ts` 三条 —— 白名单解析非空且形状合法（解析失败即红，不许退化成「空集合 = 全放行」）/ `dependencies` 集合严格相等 / 加包必红变异。
 
@@ -542,7 +550,8 @@ cost:
 
   状态 ✅（`781cf3f`）：同文件三层 —— 源码层扫 `src/**` 与 `index.html`（分母护栏：扫不到 10 个文件不算通过）、dev 中间件钩子只许出现在白名单文件、产物层扫构建后的 js/html 字节（`node:http` / `createServer(` / `.listen(` 等标记）。
 
-- `bundle:first-load-gzip`（**报告制**）：只打印实测值，不设上限。本版实测 **68,565 B（66.96 KiB）** = `index.html` 242 + 入口 JS 67,750 + 入口 CSS 573。原口径 `≤150 KB` 作废（见本节末「体积门现行口径」）。
+- `bundle:first-load-gzip`（**报告制**）：只打印实测值，不设上限。本版（v6-C1）实测 **116,086 B（113.37 KiB）** = `index.html` 242 + 入口 JS 113,561 + 入口 CSS 2,283。原口径 `≤150 KB` 作废（见本节末「体积门现行口径」）。
+  **高亮库不在首屏**：CodeMirror 全在异步 chunk `CodeEditor-*.js`（503,933 B 原始 / 165,831 B gzip），不参与首屏口径；`tests/ui-shell.test.ts` 两侧 fail-closed 断言（入口 chunk 搜不到高亮库特征串 + 那个 chunk 里必须搜得到）。
 
 - `bundle:worker-gzip`（**报告制**）：本版实测 **51,059 B（49.86 KiB）**（含 sucrase 的手写页宿主）。原口径 `≤60 KB` 作废。
 
@@ -580,6 +589,20 @@ cost:
 
 入口 JS 原始体积同时记一份（门 3 行同源）：**186,583 B**（`index-C0FguD9D.js`），比 v5.17 的 185,345 B 增 **+1,238 B**，来源同上。
 
+**v6-C1 重钉（原值 → 新值 + 原因）**：
+
+| 项 | 原值（v5.18 记录，master `fb5d896`） | 新值（v6-C1 实测，本卡分支） | 原因 |
+|---|---|---|---|
+| 首屏 gzip | 68,565 B | **116,086 B（113.37 KiB）**（+47,521 B）= `index.html` 242 + 入口 JS 113,561 + 入口 CSS 2,283 | 两笔，**分开量过**（对照实验：把 DocPanel 换成不调 markdown-it 的桩再真构建一次，首屏落到 73,798 B）：① **markdown-it 及其依赖闭包（linkify-it / mdurl / entities / uc.micro / punycode）42,288 B** —— 说明面板要渲染 doc.md，按 C1 要求必须用 markdown-it 且内容来自 registry 的 `?raw`，无法外移；② **组件化模板 + 布局样式 5,233 B**（入口 JS +3,522、入口 CSS +1,710、index.html ±0）。注意 `linkify:false` 实测**省不了字节**（markdown-it 静态 import linkify-it），故保留默认 linkify |
+| 入口 JS 原始体积 | 186,583 B | **294,521 B** | 同上（+107,938 B 原始，其中 markdown-it 闭包约 119 kB 原始） |
+| 异步 chunk（新口径，不参与首屏） | 无 | **503,933 B 原始 / 165,831 B gzip**（`CodeEditor-*.js` + 151 B CSS） | CodeMirror basicSetup + lang-javascript + theme-one-dark，经 `defineAsyncComponent` 切到独立 chunk；首屏不下载，首帧显示纯文本 textarea 占位 |
+| worker gzip | 51,059 B | **51,059 B**（未变） | 本卡不动 `src/runtime/**` |
+| framework chunk gzip | 314,648 B | **314,648 B**（未变） | 同上 |
+| `gzip -9 -c dist/assets/*.js` 合计 | 433,457 B | **645,099 B**（+211,642 B） | 入口 +45,811 B、新增异步 chunk +165,831 B（两笔之和 = 211,642）。口径是逐文件 `gzip -9` 的三（现四）件之和 |
+
+**体积判读**：首屏 +69% 全部来自「说明面板要用 markdown-it」这一条功能需求，按 §7 现行口径**报告制、不阻塞、也不许为此改结构**；
+真正需要防的「高亮库撑大首屏」没有发生 —— CodeMirror 503 kB 原始体积在异步 chunk 里，`tests/ui-shell.test.ts` 双向断言（入口无特征串 / chunk 内有特征串）守着。
+
 ### 7.1 条件门（预登记，未生效）
 
 触发条件：本站公开部署且服务端执行任何外部可控输入 → `scope:no-server-runtime` 作废，替换为：
@@ -600,6 +623,11 @@ cost:
 
 **所以门不生效**：`type:no-new-errors` 的触发条件之一"清零后才允许从预登记改成生效"没有达成 ——
 基线没清零，把 `tsc` 接进 `pnpm verify` 只会让红变成常态。**本版维持预登记，登记值仍为 8**（不是 0，也不假装是 0）。
+
+**v6-C1 复测（`t_b2777cce`）**：`npx tsc -p tsconfig.json --noEmit` → **仍是 8 个错误 / EXIT=1**，逐文件与上表**完全相同**
+（`src/main.ts` ×1、`src/runtime/core.ts` ×1、`src/scenarios/orchestration/supervisor/scenario.ts` ×4、`tests/spine.test.ts` ×2）。
+本卡新增 5 个组件 + 3 个渲染/切块模块 + 2 个测试文件，**零新增类型错误**；这也是 `@types/markdown-it` 进 devDependencies 的原因 ——
+不加它，`src/render/docRender.ts` 会多出一条 `TS7016`，基线就从 8 变 9（那等于偷偷抬了基线）。
 
 **入口也还没建**：`package.json` 里没有 `typecheck` 脚本（实测）。预登记形态（基线清零后才做）：
 
