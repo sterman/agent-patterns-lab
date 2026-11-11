@@ -32,28 +32,42 @@ export function mockTool(name: string, args: Record<string, unknown>): string {
   return `[${name}] ${JSON.stringify(args)}`
 }
 
+/**
+ * mock 档的「答案」：fixture 命中就用它，没命中才落兜底，并留下 FALLBACK_MARKER。
+ * 单独导出是因为 live 档回落时要用**同一份**兜底口径（fixture 优先、缺档才落关键词桩）：
+ * 回落的答案与 mock 档不一致，页面就会在 live/mock 之间给出两份语义不同的输出。
+ */
+export function mockAnswer(emit: (e: Ev) => void, fixture: Fixture, prompt: string): string {
+  const call = fixture.llm
+  if (call) return call(prompt)
+  emit({ type: 'note', text: FALLBACK_MARKER })
+  return mockLlm(prompt)
+}
+
+/**
+ * mock 档的 llm 实现。provider 的 mock 分支与 live 回落都复用它 ——
+ * 三处各写一份事件流就会漂移（快照门只钉得住其中一条）。
+ */
+export function createMockLlm(emit: (e: Ev) => void, fixture: Fixture = {}) {
+  return async (prompt: string) => {
+    // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
+    // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
+    emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
+    const out = mockAnswer(emit, fixture, prompt)
+    // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
+    emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
+    if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
+    return out
+  }
+}
+
 export function createMockContext(
   emit: (e: Ev) => void,
   fixture: Fixture = {},
 ): Record<string, unknown> {
-  const call = fixture.llm
-  const answer = (prompt: string) => {
-    if (call) return call(prompt)
-    emit({ type: 'note', text: FALLBACK_MARKER })
-    return mockLlm(prompt)
-  }
   return {
     emit,
-    llm: async (prompt: string) => {
-      // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
-      // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
-      emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
-      const out = answer(prompt)
-      // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
-      emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
-      if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
-      return out
-    },
+    llm: createMockLlm(emit, fixture),
     tool: async (name: string, args: Record<string, unknown>) => {
       emit({ type: 'tool.call', tool: name, argsShape: Object.keys(args).sort().join(',') })
       emit({ type: 'tool.result', tool: name, ok: true })

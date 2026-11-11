@@ -1,12 +1,19 @@
 // 框架页的 ctx：在手写 ctx 之上只加一个 node() 包装器。
 // 它负责把「框架内部的节点流转」翻成我们的事件契约 —— 这是适配层全部的代码。
+import type { DemoConfig } from '../config'
+import { createScenarioContext } from '../llm/provider'
 import type { Ev } from './schema'
 import { createMockContext, type Fixture } from './mock'
 
 export type NodeFn<S> = (state: S) => Promise<Partial<S>> | Partial<S>
 
-export function createFrameworkContext(emit: (e: Ev) => void, fixture: Fixture = {}) {
-  const base = createMockContext(emit, fixture) as Record<string, unknown>
+export function createFrameworkContext(emit: (e: Ev) => void, fixture: Fixture = {}, config?: DemoConfig) {
+  // 配置缺省 = 老调用点（测试、mock 档），走原封不动的 createMockContext；
+  // 给了配置就由 provider 决定 llm（mock 档仍是同一个实现，事件流不变）。
+  const base = (config ? createScenarioContext(emit, fixture, config) : createMockContext(emit, fixture)) as Record<
+    string,
+    unknown
+  >
   let last: string | null = null
   return {
     ...base,
