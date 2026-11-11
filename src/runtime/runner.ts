@@ -28,6 +28,8 @@ export function createRunner(timeoutMs = 5000): Runner {
         { type: 'run.end', terminatedBy },
       ],
       terminatedBy,
+      // 终局桩没有 provider 参与，消息域为空数组（不是 undefined）：UI 侧不必区分「没有消息」与「字段缺失」。
+      messages: [],
     }
   }
 

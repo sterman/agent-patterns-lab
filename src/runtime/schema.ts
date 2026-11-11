@@ -9,11 +9,50 @@ export interface Declared {
   tools?: string[]
 }
 
+// ---- 消息域（v6 C2a）----
+// 持久化消息数组的元素。role 枚举与 tool_calls 形状都登记在 events.schema.json 的 closures 里，
+// 这里只做类型镜像 —— 校验时仍以 schema 为真源，不在代码里再写一份枚举。
+export type Role = 'system' | 'user' | 'assistant' | 'tool'
+
+export interface ToolCall {
+  // 调用 id：tool 角色的消息靠它指回是哪一次调用（形状固定，不许自由加点）
+  id: string
+  name: string
+  // 参数形状（排序后的键名，逗号分隔）—— 与 tool.call.argsShape 同一口径，不存原文参数
+  argsShape: string
+}
+
+/** provider 层交给 runtime 的消息（seq 由 runtime 分配，页面的投影事件走另一条通道）。 */
+export interface MessageRecord {
+  role: Role
+  content: string
+  tool_calls?: ToolCall[]
+  tool_call_id?: string
+  name?: string
+}
+
+/** 落库形态：消息事件 + 归一化后的关联字段（eventIndex 指回事件流，parentSeq 指回父消息）。 */
+export interface Msg extends MessageRecord {
+  seq: number
+  eventIndex: number
+  parentSeq: number | null
+}
+
+export type Recorder = (m: MessageRecord) => void
+/**
+ * 事件通道。`record` 是 runtime 侧的第二条通道（只发给 provider：mock / live）：
+ * 走它的消息事件不占用户步数；页面拿到的 `ctx.emit` 上没有这条通道，
+ * 且 emit 会拒绝投影类型（见 core.ts 的 projection-not-emittable）。
+ */
+export type Emit = ((e: Ev) => void) & { record?: Recorder }
+
 export interface Trace {
   runId: number
   // 本次运行实际使用的步数上限；validate 比它，不比常量（常量比对是死断言）
   limit?: number
   events: Ev[]
+  // 归一化后的消息数组（同一 Trace 里与 events 可互相定位：Msg.eventIndex ↔ 事件下标）
+  messages?: Msg[]
   terminatedBy: TerminatedBy
   declared?: Declared
 }
@@ -22,9 +61,64 @@ const TYPES = Object.keys(raw.types)
 const FIELDS = raw.types as Record<string, string[] | undefined>
 export const MAX_STEPS: number = raw.maxSteps
 export const TERMINATORS: string[] = raw.terminatedBy
+// 投影事件：由 runtime/provider 产出、不占用户步数的事件类型（schema.json 是真源）。
+// 步数计数与 emit 限流都排除它们 —— 否则 40 步预算会被投影提前吃光。
+export const PROJECTIONS: string[] = (raw as { projections?: string[] }).projections ?? []
 // 步数预算耗尽的唯一标识：runtime 用它发 guard.block、写错误消息，validate 用它判定 §1.1。
 // 定义只此一处 —— 三处各写一份字符串，改一处就会静默半生效。
 export const BUDGET_RULE = 'steps-over-max'
+
+interface Closure {
+  optional?: string[]
+  roles?: string[]
+  toolCallFields?: string[]
+}
+// 字段闭集只对**登记在 closures 里**的类型生效：老类型一字未改（v6 C2a 的向后兼容约束）。
+const CLOSURES = (raw as { closures?: Record<string, Closure> }).closures ?? {}
+export const MESSAGE_ROLES: string[] = CLOSURES.message?.roles ?? []
+const MESSAGE_OPTIONAL: string[] = CLOSURES.message?.optional ?? []
+const TOOL_CALL_FIELDS: string[] = CLOSURES.message?.toolCallFields ?? []
+
+/** message 事件 / Msg 共用的一份形状校验（返回违规码清单）。 */
+export function messageShapeFails(e: Record<string, unknown>): string[] {
+  const fails: string[] = []
+  if (typeof e.seq !== 'number' || !Number.isInteger(e.seq)) fails.push('message-seq-number')
+  if (!MESSAGE_ROLES.includes(String(e.role))) fails.push(`message-role-enum:${String(e.role)}`)
+  if (typeof e.content !== 'string') fails.push('message-content-string')
+  if (e.tool_calls !== undefined) {
+    if (!Array.isArray(e.tool_calls)) fails.push('tool-calls-shape')
+    else
+      for (const tc of e.tool_calls as Record<string, unknown>[]) {
+        const call = tc ?? {}
+        for (const k of Object.keys(call)) if (!TOOL_CALL_FIELDS.includes(k)) fails.push(`tool-call-field-closed:${k}`)
+        for (const f of TOOL_CALL_FIELDS) {
+          if (!(f in call)) fails.push(`tool-call-field-required:${f}`)
+          else if (typeof call[f] !== 'string') fails.push(`tool-call-field-string:${f}`)
+        }
+      }
+  }
+  return fails
+}
+
+/**
+ * 消息数组 ↔ 事件流的互相定位不变量（只对带 messages 的 trace 生效）。
+ * 判据：条数相同、seq 稠密递增、每条消息都能按 eventIndex 取到**同一个** message 事件。
+ */
+export function validateMessages(events: Ev[], messages: Msg[]): string[] {
+  const fails: string[] = []
+  const allowed = new Set([...(FIELDS.message ?? []), ...MESSAGE_OPTIONAL])
+  const msgEvents = events.filter((e) => e.type === 'message')
+  if (messages.length !== msgEvents.length) fails.push(`message-event-count:${messages.length}/${msgEvents.length}`)
+  messages.forEach((m, i) => {
+    for (const k of Object.keys(m)) if (!allowed.has(k)) fails.push(`message-field-closed:${k}`)
+    fails.push(...messageShapeFails(m as unknown as Record<string, unknown>))
+    if (m.seq !== i) fails.push(`message-seq-dense:${m.seq}!=${i}`)
+    const ev = events[m.eventIndex]
+    if (!ev || ev.type !== 'message') fails.push(`message-event-link:${i}`)
+    else if (ev.seq !== m.seq || ev.role !== m.role || ev.content !== m.content) fails.push(`message-event-mismatch:${i}`)
+  })
+  return fails
+}
 
 // 返回违规清单；空数组 = 通过。断言名与 dt-qa 的勾选表同名。
 // declared 来自场景模块的 `export const agents/tools`，缺声明即视为「没有可用的目标」。
@@ -40,6 +134,17 @@ export function validate(trace: Trace, declared: Declared = {}): string[] {
     for (const f of FIELDS[e.type] ?? []) {
       if (!(f in e)) fails.push(`field-required:${e.type}.${f}`)
     }
+  }
+  // 新类型的字段闭集（v6 C2a）：未登记的可选字段一律红 —— 「多存一点」不能靠随手加字段实现。
+  for (const e of events) {
+    const closure = CLOSURES[e.type]
+    if (!closure) continue
+    const allowed = new Set(['type', ...(FIELDS[e.type] ?? []), ...(closure.optional ?? [])])
+    for (const k of Object.keys(e)) if (!allowed.has(k)) fails.push(`field-closed:${e.type}.${k}`)
+  }
+  for (const e of events) {
+    if (e.type === 'message') fails.push(...messageShapeFails(e))
+    if (e.type === 'state.snapshot' && !Array.isArray(e.memory)) fails.push('state-snapshot:memory-array')
   }
   if (events[0]?.type !== 'run.start') fails.push('first-start-last-end:head')
   if (events.at(-1)?.type !== 'run.end') fails.push('first-start-last-end:tail')
@@ -57,7 +162,9 @@ export function validate(trace: Trace, declared: Declared = {}): string[] {
     const next = events[i + 1]
     return next?.type === 'note' && String(next.text).startsWith(`error: ${BUDGET_RULE}`)
   }
-  const counted = events.filter((e, i) => !isRuntimeTail(e, i))
+  // 投影事件（message / state.snapshot）是 runtime 对已有的调用事实做的落库投影，
+  // 不是用户又走了一步：它们不进步数，否则 40 步预算会被消息域提前吃光（见 §1.3）。
+  const counted = events.filter((e, i) => !isRuntimeTail(e, i) && !PROJECTIONS.includes(e.type))
   if (counted.length > limit) fails.push('steps-under-max')
   // §1.1 schema:budget-exhaustion-typed：因步数上限终止的 trace 必须留下类型化证据。
   // 判据绑「预算耗尽」这件事（runtime 的 error note 点明 steps-over-max），不绑 terminatedBy=error：
@@ -77,5 +184,6 @@ export function validate(trace: Trace, declared: Declared = {}): string[] {
       fails.push(`tool-name-declared:${String(e.tool)}`)
     }
   }
+  if (trace.messages) fails.push(...validateMessages(events, trace.messages))
   return fails
 }

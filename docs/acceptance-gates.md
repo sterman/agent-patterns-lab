@@ -53,6 +53,8 @@
 | `schema:budget-exhaustion-typed`（**v5 新增**） | ✅ 已实现（`19d01ad`，变异可红，见 §1.1） |
 | `schema:prompt-hash`（**v5.16 新增，U11 的落地**） | ✅ 已实现（`781cf3f`）：`llm.call` 必须有 `promptHash`（`src/runtime/events.schema.json` 的必填字段，`mock.ts:50` 按 `src/runtime/hash.ts` 的裸 SHA-256 填），同输入相等、改一字必变；`tests/prompt-hash.test.ts` **12 条**（①自实现 SHA-256 == `node:crypto` ②真 `execute` 契约 ③schema 真源 ④调用点钉死）。**可红证据（v5.17，G5 收口，`e6f1f5f`）**：④ 三条分别断言「调用点收到的 prompt == 原文且 `event.promptHash == promptHash(整条)`」「长 prompt 且差异落在第 10 字符之后 → 两指纹必不同（专治 `slice(0,10)`）」「真 16 页 × ok/fail 每条 `llm.call` 的指纹 == 该次调用实参的哈希（按索引对齐）」；变异 `src/runtime/mock.ts:50` 改 `promptHash(prompt.slice(0, 10))` → **3 failed / 9 passed**，恢复后 12 passed（QA 卡 `t_feba5cdb` 复核） |
 | `schema:steps-under-max` | ⚠️ 降级为一致性检查，不计入门数 |
+| `schema:message-closed`（**v6 C2a 新增**） | ✅ 已实现：`message` 的必填字段 = `seq/role/content`；闭集 = 必填 + `closures.message.optional`（`eventIndex/parentSeq/tool_calls/tool_call_id/name`），真源是 `src/runtime/events.schema.json`。未知字段报 `field-closed:message.<k>`、role 非枚举报 `message-role-enum:<v>`、`tool_calls` 形状不符报 `tool-call-field-{closed,required,string}`。**闭集只对新类型生效**，老类型一字未改。用例 `tests/messages.test.ts` |
+| `schema:message-link`（**v6 C2a 新增**） | ✅ 已实现：`Trace.messages` 与 `message` 事件一一互链 —— 条数相等（`message-event-count`）、`seq` 稠密 0..n-1（`message-seq-dense`）、`Msg.eventIndex` 必须取到**同一条** message 事件且 seq/role/content 一致（`message-event-link` / `message-event-mismatch`）。16 页 ok 档全量 `validate` 为空；用例 `tests/messages.test.ts`（16 条，含 3 场景的 `llm.call ↔ assistant` 窗口断言） |
 
 ### 1.1 `schema:budget-exhaustion-typed`（v5 新增，已实现 `19d01ad`）
 
@@ -89,6 +91,20 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 另有期望表与 registry 的页面集合不等（16 项 vs 15 项）；恢复后 `tests/scenario-gates.test.ts` **36/36** 绿。
 （v5.14 同一变异在 12 页基线报 `expected 12 to be 11`；形态相同，N 仍由 registry 决定，不由扫描器自己报。）
 
+### 1.3 消息域（v6 C2a）：`message` / `state.snapshot` 与「投影不占步数」
+
+用户要的「开发者视角」是「由 N 个 message 组成的 message 数组，展示实际持久化存储的消息结构」。落地口径：
+
+- **两个新事件类型**（老类型一字未改，向后兼容）：`message{seq,role,content}` 与 `state.snapshot{seq,memory}`。`role` 枚举 = `system/user/assistant/tool`；`tool_calls` 形状固定为 `{id,name,argsShape}[]`（mock 档暂时产不出来，契约先立、C4 的 live provider 落）。
+- **产出通道唯一**：只有 provider（mock / live）能落消息 —— `execute` 给 ctx 工厂的 `emit` 上挂第二条通道 `record`，走它的事件不占用户步数。`state.snapshot` 由 runtime 在**每条 `memory.write` 之后**派生（页面自己 emit `memory.write` 也算）。
+- **页面不能自己发投影事件**：`ctx.emit({type:'message'|'state.snapshot'})` 直接抛 `projection-not-emittable:<type>` 并收敛为 `terminatedBy=error`；页面拿到的 `ctx.emit` 还是不挂 `record` 通道的薄包装（`typeof ctx.emit.record === 'undefined'`，有用例）。否则「投影不占步数」就成了页面绕开 `maxSteps` 的后门。
+- **投影不占步数**（`events.schema.json` 的 `projections` 是真源）：`steps-under-max` 的计数与 `emit` 的限流都排除它们。理由是实测出来的（E2）：`reflection` 的 fail 档当前**恰好用满 40 步**（43 条事件 = 40 条用户事件 + 预算证据 3 条），消息域若计入步数，页面会在拿到自己的失效证据之前先被预算拦住 —— 那会把「这一页怎么坏」变成「沙箱没预算」。用例：`tests/messages.test.ts` 的「19 次 llm 调用仍 completed（39 步 < 40，总事件 77 条）」。
+- **页面 emit 仍按次数计步**：限流器数的是 `emit` 调用次数（不是 `events.length`），所以页面直发的事件照样吃预算；`run.start` 与旧口径一样占一格。
+- **消息 ↔ 事件互链**：`Msg.eventIndex` 指回事件流下标，`validate` 强制两边 seq/role/content 一致；`Msg.seq` 由 runtime 分配（稠密 0..n-1），页面没有分配权。`parentSeq` 是树边：assistant 挂最近一条 user（就是这次请求）、tool 挂最近一条 assistant、人工通道的 user 决定挂那条 system 问句。
+- **单次 llm 调用 = 一次单轮请求**：先落 `user`（prompt 原文）再落 `assistant`（回复原文），于是「assistant 消息 ⇔ `llm.call`」双向一对一。抛异常的调用没有回复，也就没有 assistant 消息（例：`routing` 的 `fixture:unmatched-prompt` 档）。
+- **人工通道**：`ctx.human` 落 `system`（问句，`name:'human-gate'`）+ `user`（决定，`name:'human'`）；assistant 角色只留给模型输出，这样上面的双向一对一才成立。
+- **体积**（`pnpm build` + `node scripts/bundle-report.mjs` 实测，master `210a9bb` ↔ 本卡 worktree）：首屏 gzip **68,565 → 69,250 B（+685）**、worker **51,059 → 51,702 B（+643）**、framework chunk **314,648 → 315,293 B（+645）**；增量全部是 `src/runtime/{messages,schema,core,mock}.ts` 的消息域与校验分支，无新依赖（门 7 白名单未动）。
+
 ## 2. 门 2 · 快照（钉死，不许 `-u`）
 
 `snapshot.update: 'none'` + `.snap` 入库；`snapshot:no-obsolete`。快照只证明"没变"，必须配门 1。
@@ -100,6 +116,8 @@ supervisor 的典型坏法就是**零成本地烧预算**（AIM 实测：18 次 
 **更新入口（唯一）**：`SNAPSHOT_UPDATE=1 npx vitest run -u`。这是门 2 的代价，必须照付：
 **任何页面文案改动都会红**，`.snap` 的 diff 必须**单独提交审阅**，不许混在业务改动里顺手消化掉。
 实测（本版）：直接 `npx vitest run -u` → EXIT=1，`.snap` sha256 前后一致。
+
+**消息域结构快照（v6 C2a）**：`.snap` 增 **16 条**（`门 2 · 消息域结构（每页 messages 摘要）`），每条钉一页的消息数组**结构**：`seq|role|eventIndex|parentSeq|content 长度|tool_calls 数|tool_call_id|name`。**不钉正文** —— 正文是 prompt 与 fixture 的产物，C5 的文案改写会成批改它；这里守的是「少一条 / 角色错位 / 互链断掉」，那才是双视角面板的地基。`snapshot:no-obsolete` 的期望键集合同步 +16。实测（本卡）：`npx vitest run -u`（**不带** `SNAPSHOT_UPDATE=1`）→ **EXIT=1** 且 `.snap` sha256 前后一致；`SNAPSHOT_UPDATE=1 npx vitest run -u` → `Snapshots 16 written`，diff **+184 行 / 0 删除 / 新增 16 条**。
 
 **跨机器常量归本门管**：`performance.timeOrigin`、`process.pid`、`navigator.*` 在进程内稳定，
 差分门永远看不见，只有换机器跑同一份 `.snap` 才会红。

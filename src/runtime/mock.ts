@@ -1,7 +1,7 @@
 // 默认 provider：确定性、零成本、离线。
 // 关键词分支只是兜底——每页必须自带 fixture 表（见 scenarios/*/fixtures.ts），
 // 否则 20 页的绿会全来自同一个 fallback，跟页面代码无关。
-import type { Ev } from './schema'
+import type { Emit } from './schema'
 import { promptHash } from './hash'
 
 export interface Fixture {
@@ -32,23 +32,40 @@ export function mockTool(name: string, args: Record<string, unknown>): string {
   return `[${name}] ${JSON.stringify(args)}`
 }
 
-export function createMockContext(
-  emit: (e: Ev) => void,
-  fixture: Fixture = {},
-): Record<string, unknown> {
+/**
+ * mock provider 的 ctx。
+ *
+ * 消息域（v6 C2a）：provider 是唯一知道「请求文本 / 回复文本 / 工具输出」的一方，
+ * 所以由它把消息交给 runtime 的 record 通道（`emit.record`）落库。这条通道不占用户步数；
+ * 直接拿裸 emit 调本函数的测试（例如只验注入物的探针页）没有 record，消息就不落库 ——
+ * 这是有意的：消息域只属于真跑过的 provider 路径，不靠页面自述。
+ *
+ * 单次 llm 调用 = 一次单轮请求：先落 user（请求文本），再落 assistant（回复文本），
+ * 这样「assistant 消息 ⇔ llm.call」双向都是一对一（抛异常的调用没有回复，也就没有 assistant 消息）。
+ */
+export function createMockContext(emit: Emit, fixture: Fixture = {}): Record<string, unknown> {
+  const record = emit.record ?? (() => {})
+  // 页面拿到的 emit 必须是**不带 record 通道**的薄包装：record 走的是「不占步数」的通道，
+  // 露给页面就等于给了一条绕开 maxSteps 的后门（ctx.emit.record 无限落消息）。
+  const pageEmit = (e: Parameters<Emit>[0]) => emit(e)
   const call = fixture.llm
   const answer = (prompt: string) => {
     if (call) return call(prompt)
     emit({ type: 'note', text: FALLBACK_MARKER })
     return mockLlm(prompt)
   }
+  // 记忆是 provider 侧的真实存储：写进去的读得回来（旧实现永远 hit:false，与页 8 的事件语义打架）。
+  const store = new Map<string, unknown>()
+  let toolCalls = 0
   return {
-    emit,
+    emit: pageEmit,
     llm: async (prompt: string) => {
       // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
       // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
       emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
+      record({ role: 'user', content: prompt })
       const out = answer(prompt)
+      record({ role: 'assistant', content: out })
       // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
       emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
       if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
@@ -56,26 +73,35 @@ export function createMockContext(
     },
     tool: async (name: string, args: Record<string, unknown>) => {
       emit({ type: 'tool.call', tool: name, argsShape: Object.keys(args).sort().join(',') })
+      const out = mockTool(name, args)
+      // tool 消息靠 tool_call_id 指回调用；mock 里没有模型侧 tool_calls，id 只需在本次 run 内唯一。
+      toolCalls += 1
+      record({ role: 'tool', name, tool_call_id: `tool-${toolCalls}`, content: out })
       emit({ type: 'tool.result', tool: name, ok: true })
-      return mockTool(name, args)
+      return out
     },
     // 人工通道：ask/answer 成对发出；决定来自 fixture.human（没有档就落兜底并留 fallback 标记）。
+    // 消息域用 system 记「问到人的那句话」（它不是模型输出，assistant 角色留给 llm），user 记人的决定。
     human: async (question: string) => {
       emit({ type: 'hitl.ask', question })
+      record({ role: 'system', name: 'human-gate', content: question })
       const decide = fixture.human
       if (!decide) emit({ type: 'note', text: FALLBACK_MARKER })
       const approved = decide ? Boolean(decide(question)) : true
+      record({ role: 'user', name: 'human', content: approved ? '批准' : '拒绝' })
       emit({ type: 'hitl.answer', approved })
       return approved
     },
     memory: {
-      write: async (key: string) => {
+      write: async (key: string, value: unknown = true) => {
+        store.set(key, value)
         emit({ type: 'memory.write', key })
         return true
       },
       read: async (key: string) => {
-        emit({ type: 'memory.read', key, hit: false })
-        return null
+        const hit = store.has(key)
+        emit({ type: 'memory.read', key, hit })
+        return hit ? store.get(key) : null
       },
     },
   }
