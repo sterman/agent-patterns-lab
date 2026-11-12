@@ -7,6 +7,35 @@
     "error",
     "aborted"
   ],
+  "projections": [
+    "message",
+    "state.snapshot"
+  ],
+  "closures": {
+    "message": {
+      "optional": [
+        "eventIndex",
+        "parentSeq",
+        "tool_calls",
+        "tool_call_id",
+        "name"
+      ],
+      "roles": [
+        "system",
+        "user",
+        "assistant",
+        "tool"
+      ],
+      "toolCallFields": [
+        "id",
+        "name",
+        "argsShape"
+      ]
+    },
+    "state.snapshot": {
+      "optional": []
+    }
+  },
   "types": {
     "run.start": [
       "runId"
@@ -57,6 +86,15 @@
       "model",
       "outputChars",
       "cost_measured"
+    ],
+    "message": [
+      "seq",
+      "role",
+      "content"
+    ],
+    "state.snapshot": [
+      "seq",
+      "memory"
     ]
   }
 }

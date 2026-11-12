@@ -1,9 +1,21 @@
 // 浏览器沙箱与 node 测试共用同一份执行核心：转译 + 注入 ctx + 收事件。
 import { transform } from 'sucrase'
-import { BUDGET_RULE, MAX_STEPS, type Declared, type Ev, type TerminatedBy, type Trace } from './schema'
+import { toMessages } from './messages'
+import {
+  BUDGET_RULE,
+  MAX_STEPS,
+  PROJECTIONS,
+  type Declared,
+  type Emit,
+  type Ev,
+  type MessageRecord,
+  type TerminatedBy,
+  type Trace,
+} from './schema'
 
-export { validate, MAX_STEPS, BUDGET_RULE, TERMINATORS } from './schema'
-export type { Declared, Ev, TerminatedBy, Trace } from './schema'
+export { validate, MAX_STEPS, BUDGET_RULE, TERMINATORS, PROJECTIONS, validateMessages, MESSAGE_ROLES } from './schema'
+export { toMessages, serializeMessages } from './messages'
+export type { Declared, Ev, TerminatedBy, Trace, Msg, MessageRecord, Recorder, Role, ToolCall } from './schema'
 
 export const DEFAULT_NOW = 1700000000000
 export const DEFAULT_SEED = 42
@@ -42,7 +54,7 @@ export function transpile(src: string): string {
 export async function execute(opts: {
   code: string
   runId?: number
-  createContext: (emit: (e: Ev) => void) => Record<string, unknown>
+  createContext: (emit: Emit) => Record<string, unknown>
   now?: number
   seed?: number
   maxSteps?: number
@@ -55,13 +67,22 @@ export async function execute(opts: {
   const fakeNow = opts.now ?? DEFAULT_NOW
   const seed = opts.seed ?? DEFAULT_SEED
   const events: Ev[] = []
+  const projectionTypes = new Set(PROJECTIONS)
+  // 用户步数：只数经过 emit 的事件（投影事件不占预算，§1.3）。run.start 与旧口径一样占一格。
+  let steps = 0
+  // 消息域：seq 由 runtime 分配（页面拿不到分配权），保证「稠密且与事件顺序一致」。
+  let msgSeq = 0
+  let snapSeq = 0
+  const memoryKeys = new Set<string>()
   // §1.1 schema:budget-exhaustion-typed：预算耗尽必须留类型化证据，且只留一条。
   // 用标志位而不是「反正 throw 一次」——页面若把 emit 包在 try/catch 里继续跑，
   // 每次再 emit 都会重新走到这里，没有标志位就会重复记账。
   let budgetBlocked = false
-  const emit = (e: Ev) => {
-    if (events.length >= limit) {
-      // 这一行的 emit **本身就是限流器**：此刻 events.length == limit，经 emit 发证据会立刻再抛一次，
+  const emit = ((e: Ev) => {
+    // 投影事件只能由 runtime 产出：页面用 emit 发它们就等于给自己开一条不计步数的通道。
+    if (projectionTypes.has(e.type)) throw new Error(`projection-not-emittable:${e.type}`)
+    if (steps >= limit) {
+      // 这一行的 emit **本身就是限流器**：此刻步数已到上限，经 emit 发证据会立刻再抛一次，
       // 所以证据必须直接 push 进 events（与 catch 分支写 note 同一先例）。
       if (!budgetBlocked) {
         budgetBlocked = true
@@ -69,9 +90,20 @@ export async function execute(opts: {
       }
       throw new Error(`${BUDGET_RULE}:${limit}`)
     }
+    steps += 1
     events.push(e)
+    // 记忆写入的副作用由 runtime 记账：页面自己 emit memory.write 也照样派生快照。
+    if (e.type === 'memory.write') {
+      memoryKeys.add(String(e.key))
+      events.push({ type: 'state.snapshot', seq: snapSeq++, memory: [...memoryKeys] })
+    }
+  }) as Emit
+  // provider 侧的落库通道：只交给 ctx 工厂（mock / live），不挂在页面能拿到的 ctx 上。
+  emit.record = (m: MessageRecord) => {
+    events.push({ type: 'message', seq: msgSeq++, ...m })
   }
   events.push({ type: 'run.start', runId })
+  steps = 1
 
   let terminatedBy: TerminatedBy = 'completed'
   const declared: Declared = {}
@@ -112,5 +144,7 @@ export async function execute(opts: {
   }
 
   events.push({ type: 'run.end', terminatedBy })
-  return { runId, limit, events, terminatedBy, declared }
+  // 消息域归一化放在收尾之后：事件流已定稿，messages 与 events 的下标一一可查。
+  const messages = toMessages(events)
+  return { runId, limit, events, messages, terminatedBy, declared }
 }

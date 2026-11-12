@@ -12,17 +12,40 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_NOW, DEFAULT_SEED, execute } from '../src/runtime/core'
+import type { Msg } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
+import { runScenario } from './helpers'
 
 const SNAPSHOT_FILE = join(import.meta.dirname, '__snapshots__', 'snapshot.test.ts.snap')
 const DOC_SUITE = '门 2 · 页面文案快照（doc.md 原文）'
 const ENV_SUITE = '门 2 · 沙箱注入物（跨机器常量）'
 const ENV_CASE = '默认 now/seed：Date / performance / Math.random'
+const MSG_SUITE = '门 2 · 消息域结构（每页 messages 摘要）'
 
 describe(DOC_SUITE, () => {
   for (const s of scenarios) {
     it(`${s.id} doc.md`, () => {
       expect(s.doc).toMatchSnapshot()
+    })
+  }
+})
+
+// 消息域（v6 C2a）：只钉**结构**（角色 / 序号 / 事件下标 / 父指针 / 长度 / 工具调用数），
+// 不钉正文 —— 正文是 prompt 与 fixture 的产物，C5 文案改写会成批改它；门 2 在这里守的是
+// 「消息数组的形状没被悄悄改掉」（少一条、角色错位、互链断掉），那是双视角面板的地基。
+const digest = (messages: Msg[]) =>
+  messages.map(
+    (m) =>
+      `${m.seq}|${m.role}|${m.eventIndex}|${m.parentSeq ?? '-'}|${m.content.length}|${m.tool_calls?.length ?? 0}|${
+        m.tool_call_id ?? '-'
+      }|${m.name ?? '-'}`,
+  )
+
+describe(MSG_SUITE, () => {
+  for (const s of scenarios) {
+    it(`${s.id} messages`, async () => {
+      const trace = await runScenario(s, 'ok')
+      expect(digest(trace.messages ?? [])).toMatchSnapshot()
     })
   }
 })
@@ -70,6 +93,7 @@ describe('门 2 · snapshot:no-obsolete（无孤立快照）', () => {
     expect(keys.length, '.snap 为空 = 门 2 没有内容可守').toBeGreaterThan(0)
     const expected = [
       ...scenarios.map((s) => `${DOC_SUITE} > ${s.id} doc.md 1`),
+      ...scenarios.map((s) => `${MSG_SUITE} > ${s.id} messages 1`),
       `${ENV_SUITE} > ${ENV_CASE} 1`,
     ]
     expect([...keys].sort()).toEqual([...expected].sort())

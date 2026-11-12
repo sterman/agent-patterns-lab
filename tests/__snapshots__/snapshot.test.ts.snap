@@ -13,6 +13,190 @@ exports[`门 2 · 沙箱注入物（跨机器常量） > 默认 now/seed：Date 
 }
 `;
 
+exports[`门 2 · 消息域结构（每页 messages 摘要） > cost-budget messages 1`] = `
+[
+  "0|user|2|-|17|0|-|-",
+  "1|assistant|3|0|13|0|-|-",
+  "2|user|7|1|17|0|-|-",
+  "3|assistant|8|2|10|0|-|-",
+  "4|user|12|3|17|0|-|-",
+  "5|assistant|13|4|10|0|-|-",
+  "6|user|17|5|17|0|-|-",
+  "7|assistant|18|6|11|0|-|-",
+  "8|user|22|7|18|0|-|-",
+  "9|assistant|23|8|10|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > durable-run messages 1`] = `
+[
+  "0|user|3|-|18|0|-|-",
+  "1|assistant|4|0|33|0|-|-",
+  "2|user|8|1|12|0|-|-",
+  "3|assistant|9|2|16|0|-|-",
+  "4|user|14|3|12|0|-|-",
+  "5|assistant|15|4|16|0|-|-",
+  "6|user|18|5|29|0|-|-",
+  "7|assistant|19|6|42|0|-|-",
+  "8|user|23|7|14|0|-|-",
+  "9|assistant|24|8|4|0|-|-",
+  "10|user|27|9|36|0|-|-",
+  "11|assistant|28|10|48|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > evaluator-optimizer messages 1`] = `
+[
+  "0|user|2|-|3|0|-|-",
+  "1|assistant|3|0|9|0|-|-",
+  "2|user|6|1|12|0|-|-",
+  "3|assistant|7|2|7|0|-|-",
+  "4|user|11|3|12|0|-|-",
+  "5|assistant|12|4|14|0|-|-",
+  "6|user|15|5|17|0|-|-",
+  "7|assistant|16|6|8|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > guardrails messages 1`] = `
+[
+  "0|user|2|-|13|0|-|-",
+  "1|assistant|3|0|17|0|-|-",
+  "2|user|8|1|13|0|-|-",
+  "3|assistant|9|2|3|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > hitl messages 1`] = `
+[
+  "0|system|2|-|13|0|-|human-gate",
+  "1|user|3|0|2|0|-|human",
+  "2|system|7|-|21|0|-|human-gate",
+  "3|user|8|2|2|0|-|human",
+  "4|system|12|-|18|0|-|human-gate",
+  "5|user|13|4|2|0|-|human",
+  "6|system|17|-|28|0|-|human-gate",
+  "7|user|18|6|2|0|-|human",
+  "8|system|22|-|15|0|-|human-gate",
+  "9|user|23|8|2|0|-|human",
+  "10|user|27|-|13|0|-|-",
+  "11|assistant|28|10|12|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > memory messages 1`] = `
+[
+  "0|user|2|-|6|0|-|-",
+  "1|assistant|3|0|32|0|-|-",
+  "2|user|8|1|18|0|-|-",
+  "3|assistant|9|2|8|0|-|-",
+  "4|user|15|3|23|0|-|-",
+  "5|assistant|16|4|11|0|-|-",
+  "6|user|25|5|38|0|-|-",
+  "7|assistant|26|6|12|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > orchestrator-workers messages 1`] = `
+[
+  "0|user|2|-|10|0|-|-",
+  "1|assistant|3|0|8|0|-|-",
+  "2|user|10|1|21|0|-|-",
+  "3|assistant|11|2|8|0|-|-",
+  "4|user|17|3|21|0|-|-",
+  "5|assistant|18|4|3|0|-|-",
+  "6|user|24|5|21|0|-|-",
+  "7|assistant|25|6|7|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > parallelization messages 1`] = `
+[
+  "0|user|3|-|4|0|-|-",
+  "1|assistant|4|0|12|0|-|-",
+  "2|user|8|1|3|0|-|-",
+  "3|assistant|9|2|20|0|-|-",
+  "4|user|13|3|5|0|-|-",
+  "5|assistant|14|4|17|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > prompt-chaining messages 1`] = `
+[
+  "0|user|2|-|8|0|-|-",
+  "1|assistant|3|0|8|0|-|-",
+  "2|user|8|1|5|0|-|-",
+  "3|assistant|9|2|8|0|-|-",
+  "4|user|14|3|5|0|-|-",
+  "5|assistant|15|4|8|0|-|-",
+  "6|user|20|5|5|0|-|-",
+  "7|assistant|21|6|8|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > rag messages 1`] = `
+[
+  "0|user|2|-|23|0|-|-",
+  "1|assistant|3|0|14|0|-|-",
+  "2|tool|7|1|38|0|tool-1|search_kb",
+  "3|user|11|1|47|0|-|-",
+  "4|assistant|12|3|11|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > react messages 1`] = `
+[
+  "0|user|2|-|56|0|-|-",
+  "1|assistant|3|0|6|0|-|-",
+  "2|tool|6|1|59|0|tool-1|lookup",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > reflection messages 1`] = `
+[
+  "0|user|2|-|50|0|-|-",
+  "1|assistant|3|0|1|0|-|-",
+  "2|user|7|1|28|0|-|-",
+  "3|assistant|8|2|9|0|-|-",
+  "4|user|12|3|12|0|-|-",
+  "5|assistant|13|4|14|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > routing messages 1`] = `
+[
+  "0|user|2|-|20|0|-|-",
+  "1|assistant|3|0|7|0|-|-",
+  "2|user|8|1|8|0|-|-",
+  "3|assistant|9|2|20|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > self-consistency messages 1`] = `
+[
+  "0|user|2|-|43|0|-|-",
+  "1|assistant|3|0|2|0|-|-",
+  "2|user|7|1|43|0|-|-",
+  "3|assistant|8|2|2|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > structured-output messages 1`] = `
+[
+  "0|user|2|-|54|0|-|-",
+  "1|assistant|3|0|41|0|-|-",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > supervisor messages 1`] = `
+[
+  "0|user|3|-|4|0|-|-",
+  "1|assistant|4|0|13|0|-|-",
+  "2|user|11|1|19|0|-|-",
+  "3|assistant|12|2|2|0|-|-",
+]
+`;
+
 exports[`门 2 · 页面文案快照（doc.md 原文） > cost-budget doc.md 1`] = `
 "---
 title: 成本预算 cost-budget
