@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
-import { validate, type Ev } from './runtime/schema'
+import { validate, type Ev, type Msg } from './runtime/schema'
 import { costBreakdown, type CostBreakdown } from './runtime/cost'
 import { bannersFor, frontOfDoc } from './render/banners'
 import AppShell from './components/AppShell.vue'
@@ -15,7 +15,10 @@ import ScenarioTree from './components/ScenarioTree.vue'
 import SplitHandle from './components/SplitHandle.vue'
 import DocPanel from './components/DocPanel.vue'
 import CodePane from './components/CodePane.vue'
+import ChatPane from './components/ChatPane.vue'
+import MessagePane from './components/MessagePane.vue'
 import RunPane from './components/RunPane.vue'
+import { createLinkHighlight, linkTargetOf } from './ui/linkHighlight'
 import {
   DEFAULTS,
   SPLIT_A,
@@ -42,6 +45,20 @@ const runId = ref(0)
 const violations = ref<string[]>([])
 const errorText = ref<string | null>(null)
 const cost = ref<CostBreakdown | null>(null)
+// ── 双视角面板（C2b）：message 数组 + 三向联动的两个「谁高亮」指针 ─────────────
+// messages 只来自 trace.messages（与事件流同源），ran 区分「没跑过」与「跑过但这页没有消息」。
+const messages = ref<Msg[]>([])
+const ran = ref(false)
+const linkedSeq = ref<number | null>(null)
+const linkedEventIndex = ref<number | null>(null)
+// 高亮 2s 后自动熄灭（连点会重置计时）。归属本文件：三处视图共享同一个「现在高亮谁」。
+const link = createLinkHighlight(2000, () => {
+  linkedSeq.value = null
+  linkedEventIndex.value = null
+})
+// 代码格的外层（#code 槽里的 .code-stack）。注意：它是 display:grid + overflow:hidden，**自身永不滚动**，
+// 真正的滚动器在 CodePane 内部（CodeMirror 的滚动层 / 占位 textarea），见 scrollCodeTop()。
+const codeStackRef = ref<HTMLElement | null>(null)
 // [PM 临时补丁 2026-11-12] live 档每步 0.7–3s、一页多次调用，5s 上限必然超时。
 // 正式实现由 C4-fix 卡交付（按 demo.config.json 的 timeoutMs 派生，mock 档仍收紧到 5s）。
 const runner = createRunner(60_000)
@@ -68,6 +85,10 @@ const navItems = computed(() => scenarios.map((s) => ({ id: s.id, title: s.title
 async function run(tone: 'ok' | 'fail' = 'ok') {
   status.value = 'running'
   events.value = []
+  // 运行中不显示上一轮的旧数据：先清消息与联动，跑完再一起换上（避免「半新半旧」的两份视图）。
+  messages.value = []
+  ran.value = false
+  clearLink()
   violations.value = []
   errorText.value = null
   terminatedBy.value = null
@@ -75,6 +96,9 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   const trace = await runner.run(code.value, scenario.value.id, tone, scenario.value.runtime === 'framework')
   runId.value = trace.runId
   events.value = trace.events
+  // 消息数组与事件流同源：trace.messages 就是本轮的持久化形态（缺字段 = 这轮没有消息域产出）。
+  messages.value = trace.messages ?? []
+  ran.value = true
   terminatedBy.value = trace.terminatedBy
   status.value = trace.terminatedBy === 'completed' ? 'idle' : trace.terminatedBy === 'error' ? 'error' : 'terminated'
   violations.value = validate(trace, trace.declared)
@@ -93,6 +117,10 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
 function reset() {
   code.value = initialCode.value
   events.value = []
+  messages.value = []
+  ran.value = false
+  // 复位 = 本轮结论作废：高亮与自动熄灭的计时器都必须一起清掉，否则 2s 后旧回调又改状态。
+  clearLink()
   violations.value = []
   errorText.value = null
   terminatedBy.value = null
@@ -105,6 +133,65 @@ function selectScenario(index: number) {
   if (index < 0 || index >= scenarios.length || index === current.value) return
   current.value = index
   reset()
+}
+
+// ── 三向联动（chat ⇄ message 树 ⇄ 事件日志） ─────────────────────────────────
+// 一条消息在三处都有落点：Msg.eventIndex 指回事件流，所以「点消息」只需一次查表就能同时点亮另外两处。
+// 指针只存「谁高亮」，不存副本：三处视图各自按自己的 props 渲染，数据仍只有一份（messages / events）。
+
+/** 清高亮 + 取消自动熄灭计时（复位 / 重跑 / 切页都走这里）。 */
+function clearLink() {
+  linkedSeq.value = null
+  linkedEventIndex.value = null
+  link.clear()
+}
+
+/**
+ * 点消息后把代码区滚回顶部：先看这段代码，再看它在对话里留下了什么。
+ *
+ * 滚的不是 codeStackRef 自己 —— `.code-stack` 是 grid + `overflow:hidden`，scrollTop 永远是 0（旧实现 = 死代码）。
+ * 会滚的是 CodePane 内部那几个元素：CodeMirror 的滚动层 / 异步 chunk 未到时的占位 textarea / `.code-body`。
+ *
+ * 这里**不写死 CodeMirror 的类名**：那串字节一旦进入口 chunk，tests/ui-shell.test.ts 的门 ②
+ * （首屏不背高亮库）就会红 —— 门是按字节搜 CM 特征串的，不区分「选择器里的字符串」和「库代码」。
+ * 所以改成扫编辑区子树、把「确实滚过」的元素逐个归零：谁在滚谁就被清，与编辑器实现细节解耦。
+ */
+function scrollCodeTop() {
+  if (typeof window === 'undefined') return
+  const stack = codeStackRef.value
+  if (!stack) return
+  // 只扫代码栏（.code-pane）：事件日志可能很长，没必要陪跑。
+  const pane = stack.querySelector<HTMLElement>('.code-pane') ?? stack
+  pane.querySelectorAll<HTMLElement>('*').forEach((el) => {
+    if (el.scrollTop !== 0) el.scrollTop = 0
+  })
+}
+
+/** 右栏 message 树 / 中栏 chat 点一条 → 定位事件日志里那条 message 事件。 */
+function onSelectMessage(seq: number) {
+  linkedSeq.value = seq
+  linkedEventIndex.value = messages.value.find((m) => m.seq === seq)?.eventIndex ?? null
+  link.set()
+  scrollCodeTop()
+}
+
+/** 中栏聊天点一条：与右栏点消息同义（两边都是「一条消息」，落点一致才叫联动）。 */
+function onSelectChat(seq: number) {
+  onSelectMessage(seq)
+}
+
+/**
+ * 事件日志 / state 日志点一行 → 联动到这一行。
+ * 判据在 linkTargetOf（纯函数，可单测）：任何事件都高亮它自己那行；只有 message 事件才带 seq，
+ * 所以点 run.start 之类只亮事件日志，chat 与 message 树不动 —— 「点了没反应」与「点错了」都不该有。
+ */
+function onSelectEvent(index: number) {
+  const target = linkTargetOf(events.value, index)
+  if (!target) return
+  linkedEventIndex.value = target.eventIndex
+  // 非 message 事件：seq 为 null，chat / 树不点亮（它们按 seq 索引，没有可指的条目）
+  linkedSeq.value = target.seq
+  link.set()
 }
 
 // ── 布局尺寸（四条分割线） ────────────────────────────────────────────────────
@@ -240,6 +327,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize)
+  // 联动计时器必须跟着卸载一起销毁：否则 2s 后的回调会写进已卸载组件的 ref。
+  link.dispose()
   runner.dispose()
 })
 </script>
@@ -296,7 +385,7 @@ onBeforeUnmount(() => {
 
     <!-- 代码栏：编辑区 + 运行结果上下叠放（与旧版「代码 / 结果」两栏的信息层级一致，只是挪进同一格）。 -->
     <template #code>
-      <div class="code-stack">
+      <div ref="codeStackRef" class="code-stack">
         <CodePane
           :code="code"
           :running="status === 'running'"
@@ -313,6 +402,8 @@ onBeforeUnmount(() => {
           :error-text="errorText"
           :run-id="runId"
           :task-id="scenario.taskId"
+          :linked-event-index="linkedEventIndex"
+          @select-event="onSelectEvent"
         />
       </div>
     </template>
@@ -328,9 +419,9 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <!-- chat / message 是 C2b 的交付面，这里只放占位（本卡不实现聊天，也不伪造数据）。 -->
+    <!-- 中栏 chat 视图 / 右栏 message 树 + state 日志（C2b）：数据只从本文件的 messages / events 派生。 -->
     <template #chat>
-      <div class="placeholder" data-testid="chat-placeholder">聊天视图由 C2b 填充</div>
+      <ChatPane :messages="messages" :has-run="ran" :linked-seq="linkedSeq" @select="onSelectChat" />
     </template>
 
     <template #split-d>
@@ -345,7 +436,14 @@ onBeforeUnmount(() => {
     </template>
 
     <template #msg>
-      <div class="placeholder" data-testid="message-placeholder">message 树 / state / 日志由 C2b 填充</div>
+      <MessagePane
+        :messages="messages"
+        :events="events"
+        :has-run="ran"
+        :linked-seq="linkedSeq"
+        @select="onSelectMessage"
+        @select-event="onSelectEvent"
+      />
     </template>
   </AppShell>
 </template>
@@ -562,19 +660,7 @@ body {
   overflow: hidden;
 }
 
-/* chat / message 占位（C2b 才填入真视图）：居中灰字，不假装有内容。 */
-.placeholder {
-  color: var(--muted);
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  text-align: center;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
+/* chat / message 两条占位样式随 C2b 的真视图一起删除：占位 div 已不存在，留着就是死样式。 */
 
 /* 横幅（U6 stale / U7 author-estimate）：两类同为页面级提示，用底色区分「过期」与「估计」。 */
 .banner {

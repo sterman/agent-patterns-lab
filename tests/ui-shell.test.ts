@@ -6,7 +6,7 @@
 // **互斥**，所以整段替换（不是放宽），并补上原来没有的三类判据：分组/页号、SSR 结构、拖拽换算与持久化。
 //
 // 覆盖十条：
-//   ① 20 个 data-testid 全在**入口 chunk**里（11 个既有 + 9 个本轮新增），一个不许少、不许掉进异步 chunk；
+//   ① 22 个 data-testid 全在**入口 chunk**里（11 个既有 + 11 个布局/双视角新增），一个不许少、不许掉进异步 chunk；
 //   ② 高亮库只在异步 chunk（判据不变：入口搜不到 CodeMirror 特征串）；
 //   ③ 场景树分组：组数 = section 种数、组内 pageNo 严格升序、总条目 16、pageNo = 下标 + 1；
 //   ④ SSR：树渲染出 3 个组头 + 16 个页节点且每组升序；外壳 + 四条 SplitHandle 恰好 4 个 separator，
@@ -59,8 +59,8 @@ const DIST = join(REPO, '.uishell-dist')
 const MANIFEST = join(DIST, '.vite/manifest.json')
 
 /**
- * 卡里点名的 20 个 data-testid：11 个既有（一个都不许少）+ 9 个本轮新增
- * （树、四条分割线、两个占位、抽屉开关、说明面板）。
+ * 卡里点名的 data-testid：11 个既有（一个都不许少）+ 11 个布局重构 / 双视角面板新增
+ * （树、四条分割线、抽屉开关、说明面板、chat 视图、message 数组、复制按钮、state 日志）。
  */
 const TESTIDS = [
   // —— 既有（v6-C1 起的接线上限，逐个都不许删）——
@@ -75,7 +75,7 @@ const TESTIDS = [
   'error-banner',
   'stale-banner',
   'author-estimate-banner',
-  // —— 本轮新增（布局重构）——
+  // —— 布局重构（C1fix）——
   'scenario-tree',
   'tree-toggle',
   'doc-panel',
@@ -83,8 +83,11 @@ const TESTIDS = [
   'split-b',
   'split-c',
   'split-d',
-  'chat-placeholder',
-  'message-placeholder',
+  // —— 双视角面板（C2b）：占位 div 已换成真视图 ——
+  'chat-log',
+  'message-json',
+  'copy-messages',
+  'state-log',
 ] as const
 
 /** CodeMirror 的特征串：入口 chunk 里出现任何一个，就说明高亮库被打进了首屏。 */
@@ -155,7 +158,7 @@ describe('C1fix · 构建与入口分母护栏', () => {
   })
 })
 
-describe('C1fix · ① 20 个 data-testid 全在入口 chunk 里', () => {
+describe('C1fix · ① 22 个 data-testid 全在入口 chunk 里', () => {
   it('Vue 把静态 testid 编译成模板字面量 —— 逐个在入口 chunk 里找得到', () => {
     const missing = TESTIDS.filter((id) => !entryText.includes('`' + id + '`') && !entryText.includes('"' + id + '"'))
     expect(missing, `入口 chunk ${entryFile} 里找不到这些 testid：${missing.join(', ')}`).toEqual([])
@@ -163,7 +166,7 @@ describe('C1fix · ① 20 个 data-testid 全在入口 chunk 里', () => {
 
   it('没有 testid 被挪进异步 chunk（挪进去 = 首屏 DOM 里根本没有它）', () => {
     // `code-editor` 是唯一允许两处都有的：占位态是入口里的 textarea，chunk 到达后换成编辑器宿主，
-    // 两个分支各带一个同名 testid（同一时刻只有一个在 DOM 里）。其余 19 个只许在入口 chunk。
+    // 两个分支各带一个同名 testid（同一时刻只有一个在 DOM 里）。其余 21 个只许在入口 chunk。
     const allowedAsync = new Set<string>(['code-editor'])
     const stray: string[] = []
     for (const [key, chunk] of Object.entries(manifest)) {
@@ -596,9 +599,22 @@ describe('C1fix · ⑩ 结构分离与组件接线（源码层）', () => {
     expect(docPanel, 'DocPanel 里出现了 markdown-it 直连').not.toMatch(/from ['"]markdown-it['"]/)
   })
 
-  it('占位文案照卡面（C2b 才实现聊天，这里不许假装有内容）', () => {
-    expect(app).toContain('聊天视图由 C2b 填充')
-    expect(app).toContain('message 树 / state / 日志由 C2b 填充')
+  it('双视角面板真接线（C2b）：App.vue 导入并渲染 ChatPane / MessagePane，两个占位 div 已不存在', () => {
+    // 判据从「占位文案照卡面」改成「真组件接入 + 占位退场」：占位文案还在，就等于聊天视图没交付。
+    for (const name of ['ChatPane', 'MessagePane']) {
+      expect(app, `App.vue 没有 import ${name}`).toMatch(new RegExp(`import ${name} from './components/${name}\\.vue'`))
+      expect(existsSync(join(REPO, `src/components/${name}.vue`)), `src/components/${name}.vue 不存在`).toBe(true)
+      // 只 import 不渲染 = 视图根本没上屏（照旧红）
+      expect(app, `App.vue 模板里没有 <${name}`).toContain(`<${name}`)
+      // 槽位逐个对：chat 槽放聊天视图，msg 槽放 message 数组 / state 日志
+      expect(app, `App.vue 没有把 ${name} 接进对应槽位`).toMatch(new RegExp(`<template #${name === 'ChatPane' ? 'chat' : 'msg'}>[\\s\\S]*?<${name}`))
+    }
+    // 占位 div 的两个 testid 用拼接判：仓库里不许再出现这两个字面量
+    // （验收口径就是 grep 这两个 id 无命中，写死字面量会把门自己弄红）。
+    const deadTestid = (role: string) => [role, 'placeholder'].join('-')
+    expect(app, '聊天视图的占位 div 还在').not.toContain(deadTestid('chat'))
+    expect(app, 'message 树的占位 div 还在').not.toContain(deadTestid('message'))
+    expect(app, '占位文案没删干净').not.toContain('由 C2b 填充')
   })
 })
 
