@@ -60,6 +60,16 @@ function fields(event: Ev): string {
 </template>
 
 <style scoped>
+.run-pane {
+  /* 结果栏：标题/比值/横幅固定，事件日志在自己的滚动区里增长。
+     面板本身也允许纵向滚动，窄屏（堆叠）下不至于把内容切掉。 */
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
 .run-head {
   display: flex;
   align-items: baseline;
@@ -73,7 +83,7 @@ function fields(event: Ev): string {
   font-weight: 700;
 }
 .run-count {
-  font: 12px ui-monospace, monospace;
+  font: 13px ui-monospace, monospace;
   color: var(--muted);
 }
 .ratios {
@@ -83,13 +93,13 @@ function fields(event: Ev): string {
   gap: 4px 14px;
 }
 .ratio {
-  font: 12px ui-monospace, monospace;
+  font: 13px ui-monospace, monospace;
   color: var(--muted);
 }
 .error-banner {
   margin: 0 0 8px;
   color: #b3261e;
-  font: 12px/1.6 ui-monospace, monospace;
+  font: 13px/1.6 ui-monospace, monospace;
   overflow-wrap: anywhere;
 }
 .run-empty {
@@ -118,9 +128,5 @@ function fields(event: Ev): string {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-@media (min-width: 1100px) {
-  .event-log {
-    padding-bottom: 0;
-  }
-}
+/* 旧的三栏断点（1100px）随布局重构删除：现在栅格断点只有 1280px 一处（见 App.vue）。 */
 </style>

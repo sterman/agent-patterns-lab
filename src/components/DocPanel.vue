@@ -79,6 +79,16 @@ function jumpTo(id: string) {
 </template>
 
 <style scoped>
+/* 面板填满 .doc-area：根是 flex column，标题/锚点固定、正文自己滚 —— 
+   这样 B 线（说明区高度）拖动时是「容器变高/变矮」，而不是整页跟着长。 */
+.doc-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
 .doc-head {
   display: flex;
   align-items: baseline;
@@ -98,7 +108,7 @@ function jumpTo(id: string) {
   border-radius: 999px;
   background: transparent;
   color: var(--fg);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 .doc-expand:disabled {
@@ -117,7 +127,7 @@ function jumpTo(id: string) {
   border-radius: 999px;
   background: transparent;
   color: var(--fg);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   cursor: pointer;
   max-width: 100%;
@@ -154,6 +164,13 @@ function jumpTo(id: string) {
   color: var(--muted);
 }
 /* 正文排版：15px 起、行高 1.7（宽屏长文读得住）；代码块自带横向滚动，绝不撑破栏宽。 */
+/* 正文区：面板内唯一滚动容器（锚点 scrollIntoView 也滚这一层）。 */
+.doc-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
 .doc-md {
   font-size: 15px;
   line-height: 1.7;
@@ -190,6 +207,29 @@ function jumpTo(id: string) {
 .doc-md :deep(pre code) {
   background: transparent;
   padding: 0;
+}
+/* 表格的横向滚动容器（内联代码之外唯一允许横向滚的东西）：表格自己不会滚，
+   src/render/docRender.ts 把每个 <table> 包进来看起来像 .md-table 的 div，滚动发生在那层。 */
+.doc-md :deep(.md-table) {
+  overflow-x: auto;
+  max-width: 100%;
+}
+/* 列宽跟内容走（table-layout:auto），不强制压缩到容器宽：宽表在浮层里横滚，而不是把词劈成两半。 */
+.doc-md :deep(table) {
+  border-collapse: collapse;
+  table-layout: auto;
+  min-width: max-content;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.doc-md :deep(th),
+.doc-md :deep(td) {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  word-break: normal;
+  overflow-wrap: normal;
+  vertical-align: top;
 }
 .doc-md :deep(a) {
   color: inherit;

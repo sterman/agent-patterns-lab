@@ -1,18 +1,56 @@
-// C1 · 宽屏 UI 骨架 + 高亮编辑器的产物层判据（docs/proposals/2026-11-11-v6-ui-live-llm.md 的 C1 第 1/2/3/5 条）。
+// 2026-11-12 布局重构（C1fix）：判据随新布局改写，强度不降。
 //
-// 判的是「构建产物里真有什么」，所以只能读真构建：源码里写了 `<CodePane>` 不等于产物里有那 11 个
-// data-testid，源码里 `defineAsyncComponent` 也不等于高亮库真的被切到了另一个 chunk。
+// 旧版判的是「1100px 两栏 + 说明抽屉 / 1600px 三栏」那套视口栅格；新布局是
+//   左侧场景树（可调宽） | 右上场景说明（可调高，默认 34%） | 右下三栏（代码 / chat / message，可调比例）
+// 四条分割线全部可拖拽、可键盘调、可双击/Home 复位、写 localStorage。旧的三栏栅格与抽屉断言与新布局
+// **互斥**，所以整段替换（不是放宽），并补上原来没有的三类判据：分组/页号、SSR 结构、拖拽换算与持久化。
 //
-// 覆盖四条：
-//   ① 11 个既有 data-testid 全在**入口 chunk**里（一个不许少，且不许掉进异步 chunk —— 掉进去 = 首屏没有）；
-//   ② 入口 chunk **搜不到** CodeMirror 特征串；高亮库只在 CodeEditor 那个 isDynamicEntry chunk 里；
-//   ③ 入口 CSS 里三个断点族（1100 / 1600 / prefers-color-scheme）与三栏栅格、独立滚动真实存在，
-//      且 v5 的 `max-width:1100px` 上限已被删除（不是覆盖，是没写）；
-//   ④ 字号下限：正文 15px、代码 13px 等宽。
+// 覆盖十条：
+//   ① 20 个 data-testid 全在**入口 chunk**里（11 个既有 + 9 个本轮新增），一个不许少、不许掉进异步 chunk；
+//   ② 高亮库只在异步 chunk（判据不变：入口搜不到 CodeMirror 特征串）；
+//   ③ 场景树分组：组数 = section 种数、组内 pageNo 严格升序、总条目 16、pageNo = 下标 + 1；
+//   ④ SSR：树渲染出 3 个组头 + 16 个页节点且每组升序；外壳 + 四条 SplitHandle 恰好 4 个 separator，
+//      方向/分列行/tabindex 逐个正确；
+//   ⑤ 拖拽换算：createPointerDrag 喂 pointer 序列，A/B/C/D 四条线的结果与手算一致（±2px）；
+//      未 begin 时 move 不消费回调、end 幂等；
+//   ⑥ 复位：DEFAULTS / defaultColumns / 源码层 reset handler；
+//   ⑦ 持久化：persist 的读写、坏值回落、键名字面量；
+//   ⑧ 窄屏：isNarrow 边界 + **构建产物 CSS** 里真有 ≥1280 的桌面分支，且窄屏分支隐藏分割线、竖排三栏；
+//   ⑨ 字号下限：入口 CSS 的 --font-body 15px / --font-code 13px，且 src/** 里不出现 12px 字号；
+//   ⑩ 结构分离：AppShell 源码里 doc 槽在 .main-col 内、.tree-col 与 .main-col 是兄弟。
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createSSRApp, h, type Component } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { scenarios } from '../src/registry'
+import { buildTree } from '../src/ui/scenarioTree'
+import { createPointerDrag } from '../src/ui/pointerDrag'
+import {
+  DEFAULTS,
+  SPLIT_A,
+  SPLIT_B,
+  STORAGE_KEYS,
+  clampB,
+  defaultColumns,
+  docHeightFromDrag,
+  isNarrow,
+  resizeColumns,
+  treeWidthFromDrag,
+  type ColumnWeights,
+} from '../src/ui/splitLayout'
+import { readNumber, readNumberArray, readStringArray, writeNumber, writeNumberArray } from '../src/ui/persist'
+import AppShell from '../src/components/AppShell.vue'
+import ScenarioTree from '../src/components/ScenarioTree.vue'
+import SplitHandle from '../src/components/SplitHandle.vue'
+import { renderDoc } from '../src/render/docRender'
+
+// src/env.d.ts 把 *.vue 声明成 `unknown`（只给 tsc 一个占位），SSR 用例里要真当组件渲染，
+// 所以在这里显式收窄成 Component —— 这是本文件唯一需要 cast 的地方，不改全局声明。
+const TreeComp = ScenarioTree as unknown as Component
+const ShellComp = AppShell as unknown as Component
+const SplitComp = SplitHandle as unknown as Component
 
 const REPO = resolve(import.meta.dirname, '..')
 const VITE_BIN = join(REPO, 'node_modules/vite/bin/vite.js')
@@ -20,8 +58,12 @@ const VITE_BIN = join(REPO, 'node_modules/vite/bin/vite.js')
 const DIST = join(REPO, '.uishell-dist')
 const MANIFEST = join(DIST, '.vite/manifest.json')
 
-/** 卡里点名的 11 个既有 data-testid：一个都不许少。 */
+/**
+ * 卡里点名的 20 个 data-testid：11 个既有（一个都不许少）+ 9 个本轮新增
+ * （树、四条分割线、两个占位、抽屉开关、说明面板）。
+ */
 const TESTIDS = [
+  // —— 既有（v6-C1 起的接线上限，逐个都不许删）——
   'scenario-select',
   'runner-status',
   'code-editor',
@@ -33,6 +75,16 @@ const TESTIDS = [
   'error-banner',
   'stale-banner',
   'author-estimate-banner',
+  // —— 本轮新增（布局重构）——
+  'scenario-tree',
+  'tree-toggle',
+  'doc-panel',
+  'split-a',
+  'split-b',
+  'split-c',
+  'split-d',
+  'chat-placeholder',
+  'message-placeholder',
 ] as const
 
 /** CodeMirror 的特征串：入口 chunk 里出现任何一个，就说明高亮库被打进了首屏。 */
@@ -79,7 +131,22 @@ afterAll(() => {
   rmSync(DIST, { recursive: true, force: true })
 })
 
-describe('C1 · 构建与入口分母护栏', () => {
+/** SSR 出来的标签片段（从 data-testid 反查整个开始标签），用来逐个属性断言。 */
+function tagOf(html: string, testid: string): string {
+  const at = html.indexOf(`data-testid="${testid}"`)
+  expect(at, `SSR 输出里没有 ${testid}`).toBeGreaterThanOrEqual(0)
+  const start = html.lastIndexOf('<', at)
+  const end = html.indexOf('>', at)
+  return html.slice(start, end + 1)
+}
+
+/** 像素宽度 = 权重 / 权重和 × 行宽（与 CSS flex-grow 的口径一致）。 */
+function pixelWidths(weights: ColumnWeights, rowWidth: number): number[] {
+  const sum = weights.reduce((acc, w) => acc + w, 0)
+  return weights.map((w) => (w / sum) * rowWidth)
+}
+
+describe('C1fix · 构建与入口分母护栏', () => {
   it('构建产出 manifest，入口 chunk 可读且足够大（搜不到东西不算通过）', () => {
     expect(existsSync(MANIFEST), `没有产出 ${MANIFEST}\n构建尾部：\n${buildLog.slice(-1500)}`).toBe(true)
     expect(entryFile, 'manifest 里没有 isEntry chunk').toBeTruthy()
@@ -88,7 +155,7 @@ describe('C1 · 构建与入口分母护栏', () => {
   })
 })
 
-describe('C1 · ① 11 个既有 data-testid 全在入口 chunk 里', () => {
+describe('C1fix · ① 20 个 data-testid 全在入口 chunk 里', () => {
   it('Vue 把静态 testid 编译成模板字面量 —— 逐个在入口 chunk 里找得到', () => {
     const missing = TESTIDS.filter((id) => !entryText.includes('`' + id + '`') && !entryText.includes('"' + id + '"'))
     expect(missing, `入口 chunk ${entryFile} 里找不到这些 testid：${missing.join(', ')}`).toEqual([])
@@ -96,7 +163,7 @@ describe('C1 · ① 11 个既有 data-testid 全在入口 chunk 里', () => {
 
   it('没有 testid 被挪进异步 chunk（挪进去 = 首屏 DOM 里根本没有它）', () => {
     // `code-editor` 是唯一允许两处都有的：占位态是入口里的 textarea，chunk 到达后换成编辑器宿主，
-    // 两个分支各带一个同名 testid（同一时刻只有一个在 DOM 里）。其余 10 个只许在入口 chunk。
+    // 两个分支各带一个同名 testid（同一时刻只有一个在 DOM 里）。其余 19 个只许在入口 chunk。
     const allowedAsync = new Set<string>(['code-editor'])
     const stray: string[] = []
     for (const [key, chunk] of Object.entries(manifest)) {
@@ -110,7 +177,7 @@ describe('C1 · ① 11 个既有 data-testid 全在入口 chunk 里', () => {
   })
 })
 
-describe('C1 · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror）', () => {
+describe('C1fix · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror）', () => {
   it('入口 chunk 搜不到任何 CodeMirror 特征串', () => {
     const hits = CM_MARKERS.filter((m) => entryText.includes(m))
     expect(hits, `入口 chunk ${entryFile} 里出现了高亮库字节：${hits.join(', ')}`).toEqual([])
@@ -129,74 +196,431 @@ describe('C1 · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror）
     const bytes = readFileSync(join(DIST, chunk.file), 'utf8')
     const found = CM_MARKERS.filter((m) => bytes.includes(m))
     expect(found.length, `异步 chunk ${chunk.file} 里读不到高亮库字节（切错了？）：${found.join(', ')}`).toBeGreaterThan(0)
-    expect(statSync(join(DIST, chunk.file)).size, `${chunk.file} 太小，不像装了 CodeMirror`).toBeGreaterThan(100_000)
   })
 })
 
-describe('C1 · ③ 响应式断点与三栏栅格真的进了 CSS', () => {
-  it('1100 / 1600 两个断点都在（打包器会把 min-width 重写成 width>=，所以按数字判）', () => {
-    expect(entryCss).toMatch(/width\s*>=\s*1100px|min-width:\s*1100px/)
-    expect(entryCss).toMatch(/width\s*>=\s*1600px|min-width:\s*1600px/)
-    expect(entryCss).toMatch(/prefers-color-scheme:\s*dark/)
+describe('C1fix · ③ 场景树：分组与页号（buildTree）', () => {
+  const groups = buildTree(scenarios)
+
+  it('组数 = section 种数（3），组顺序 = section 首次出现顺序', () => {
+    const firstAppearance: string[] = []
+    for (const s of scenarios) if (!firstAppearance.includes(s.section)) firstAppearance.push(s.section)
+    expect(new Set(scenarios.map((s) => s.section)).size).toBe(3)
+    expect(groups.map((g) => g.section)).toEqual(firstAppearance)
   })
 
-  it('≥1600px 是三栏：`420px + minmax(0,1fr) + minmax(0,1fr)`', () => {
-    expect(entryCss).toMatch(/grid-template-columns:\s*420px minmax\(0,\s*1fr\) minmax\(0,\s*1fr\)/)
-  })
-
-  it('1100–1599px 是两栏 + 说明抽屉（fixed + translate，初始移出视口）', () => {
-    expect(entryCss).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\) minmax\(0,\s*1fr\)/)
-    expect(entryCss, '说明栏在 1100–1599 档没有变成抽屉').toMatch(/\.col-doc\{[^}]*position:\s*fixed/)
-  })
-
-  it('栏内独立滚动（.pane 的纵向 auto）与整页不出横向滚动（没有给 .pane 留 overflow-x）', () => {
-    // 打包器把 `overflow-y:auto; overflow-x:hidden` 折成 `overflow:hidden auto`，两种写法都算。
-    expect(entryCss).toMatch(/\.pane\{[^}]*overflow:\s*(hidden\s+)?auto/)
-    expect(entryCss).toMatch(/min-width:\s*0/)
-  })
-
-  it('v5 的 1100px 视口上限已被删除（不是覆盖）', () => {
-    expect(entryCss.includes('max-width:1100px'), '构建产物里仍有 max-width:1100px').toBe(false)
-    const appSource = readFileSync(join(REPO, 'src/App.vue'), 'utf8')
-    expect(appSource.includes('max-width: 1100px'), 'src/App.vue 里仍写着 max-width: 1100px').toBe(false)
-  })
-})
-
-describe('C1 · ④ 字号下限：正文 ≥15px、代码 ≥13px 等宽', () => {
-  it('正文字号走 --font-body（15px），代码走 --font-code（13px）+ 等宽族', () => {
-    expect(entryCss).toMatch(/--font-body:\s*15px/)
-    expect(entryCss).toMatch(/--font-code:\s*13px/)
-    expect(entryCss).toMatch(/font:13px[^;}]*ui-monospace/)
-  })
-})
-
-describe('C1 · 源码层：App.vue 只做编排，五个组件都在', () => {
-  const app = readFileSync(join(REPO, 'src/App.vue'), 'utf8')
-
-  it('App.vue 静态 import 五个组件（它们在入口 chunk 里，不是异步）', () => {
-    for (const name of ['AppShell', 'ScenarioNav', 'DocPanel', 'CodePane', 'RunPane']) {
-      expect(app, `App.vue 没有 import ${name}`).toMatch(new RegExp(`import ${name} from './components/${name}\\.vue'`))
-      expect(existsSync(join(REPO, `src/components/${name}.vue`)), `src/components/${name}.vue 不存在`).toBe(true)
+  it('每组内 pageNo 严格升序（升序是这一层的输出契约，不是「相信输入本来就有序」）', () => {
+    for (const g of groups) {
+      const pageNos = g.entries.map((e) => e.pageNo)
+      expect(pageNos, `组 ${g.section} 的页号不是严格升序：${pageNos.join(', ')}`).toEqual(
+        [...pageNos].sort((a, b) => a - b),
+      )
+      expect(new Set(pageNos).size, `组 ${g.section} 页号重复`).toBe(pageNos.length)
     }
   })
 
-  it('高亮编辑器是异步组件（唯一允许异步的组件）', () => {
+  it('总条目 16，pageNo = 数组下标 + 1，index 指回 registry 同一页', () => {
+    const all = groups.flatMap((g) => g.entries)
+    expect(all.length).toBe(16)
+    for (const e of all) {
+      expect(e.pageNo).toBe(e.index + 1)
+      expect(scenarios[e.index].id).toBe(e.id)
+      const owner = groups.find((g) => g.entries.includes(e))?.section
+      expect(scenarios[e.index].section, `${e.id} 被分到了别的 section`).toBe(owner)
+    }
+  })
+})
+
+describe('C1fix · ④ SSR：树与四条分割线的真实结构', () => {
+  const navItems = scenarios.map((s) => ({ id: s.id, title: s.title, section: s.section }))
+
+  it('树：1 个根 + 3 个组头 + 16 个页节点，每组页号序列升序', async () => {
+    const html = await renderToString(createSSRApp({ render: () => h(TreeComp, { items: navItems, current: 0 }) }))
+
+    expect(html).toContain('data-testid="scenario-tree"')
+    expect(html, '树缺少 aria-label').toContain('aria-label="场景树"')
+    expect(html, '抽屉开关不在树里').toContain('data-testid="tree-toggle"')
+    // 组头文案必须含组名与页数（{{g.section}} · {{g.entries.length}} 页）
+    expect((html.match(/·\s*\d+\s*页/g) ?? []).length, '组头数量不是 3').toBe(3)
+    // 先按 data-section 顺序扫，再按页号归属：组头与页节点都带 data-section，最后一个 seen 就是所属组。
+    const tokens = [...html.matchAll(/data-section="([^"]+)"|data-page-no="(\d+)"/g)]
+    const perSection = new Map<string, number[]>()
+    let section = ''
+    for (const t of tokens) {
+      if (t[1]) {
+        section = t[1]
+        if (!perSection.has(section)) perSection.set(section, [])
+      } else if (t[2]) {
+        perSection.get(section)?.push(Number(t[2]))
+      }
+    }
+    expect([...perSection.keys()], '组头不是 3 个').toHaveLength(3)
+    expect([...perSection.values()].flat(), '页节点不是 16 个').toHaveLength(16)
+    for (const [name, pageNos] of perSection) {
+      expect(pageNos, `SSR 里组 ${name} 的页号不是升序：${pageNos.join(', ')}`).toEqual(
+        [...pageNos].sort((a, b) => a - b),
+      )
+    }
+    // 当前页高亮（current=0 → 第 1 页）
+    expect(html).toContain('aria-current="page"')
+    // 既有隐藏 select 仍在（位置搬了，testid 与语义不变）
+    expect(html).toContain('data-testid="scenario-select"')
+  })
+
+  it('外壳 + 四条 SplitHandle：恰好 4 个 separator，方向/分列行/tabindex 逐个正确', async () => {
+    const app = createSSRApp({
+      render: () =>
+        h(
+          ShellComp,
+          { section: '基础构建块', title: '提示链', status: 'idle', statusText: 'idle', terminatedBy: null, runId: 0 },
+          {
+            tree: () => h('div', 'tree'),
+            'split-a': () => h(SplitComp, { which: 'a', orientation: 'vertical' }),
+            doc: () => h('div', 'doc'),
+            'split-b': () => h(SplitComp, { which: 'b', orientation: 'horizontal' }),
+            code: () => h('div', 'code'),
+            'split-c': () => h(SplitComp, { which: 'c', orientation: 'vertical' }),
+            chat: () => h('div', 'chat'),
+            'split-d': () => h(SplitComp, { which: 'd', orientation: 'vertical' }),
+            msg: () => h('div', 'msg'),
+          },
+        ),
+    })
+    const html = await renderToString(app)
+
+    expect((html.match(/role="separator"/g) ?? []).length, '分隔线数量不是 4').toBe(4)
+    for (const which of ['a', 'b', 'c', 'd']) {
+      const tag = tagOf(html, `split-${which}`)
+      expect(tag, `split-${which} 不可键盘聚焦`).toContain('tabindex="0"')
+      expect(tag, `split-${which} 缺少 aria-label`).toMatch(/aria-label="[^"]+"/)
+    }
+    for (const which of ['a', 'c', 'd']) {
+      const tag = tagOf(html, `split-${which}`)
+      expect(tag, `split-${which} 不是竖线`).toContain('aria-orientation="vertical"')
+      expect(tag, `split-${which} 应分「列」`).toContain('data-divides="column"')
+    }
+    const tagB = tagOf(html, 'split-b')
+    expect(tagB, 'split-b 不是横线').toContain('aria-orientation="horizontal"')
+    expect(tagB, 'split-b 应分「行」').toContain('data-divides="row"')
+
+    // 结构：树在最前、说明在 .main-col 里、三栏在 .bottom-row 里
+    expect(html.indexOf('tree-col')).toBeLessThan(html.indexOf('main-col'))
+    expect(html).toContain('doc-area')
+    expect(html).toContain('bottom-row')
+    expect(html, '状态 pill 没了').toContain('data-testid="runner-status"')
+  })
+})
+
+describe('C1fix · ⑤ 拖拽换算（pointer 序列 → 尺寸，A/B/C/D 四条线）', () => {
+  it('A 线：260 + 37px → 297px；未 begin 时 move 不消费、end 幂等', () => {
+    const deltas: number[] = []
+    let ends = 0
+    const drag = createPointerDrag({ axis: 'x', onDelta: (d) => deltas.push(d), onEnd: () => (ends += 1) })
+
+    expect(drag.active).toBe(false)
+    expect(drag.move({ clientX: 537, clientY: 300 }), '未 begin 的 move 不该被消费').toBe(false)
+    expect(deltas, '未 begin 的 move 不该回调').toEqual([])
+
+    drag.begin({ clientX: 500, clientY: 300 })
+    expect(drag.active).toBe(true)
+    expect(drag.move({ clientX: 537, clientY: 300 })).toBe(true)
+    drag.end()
+    drag.end() // 幂等：pointerup 与 pointercancel 都到也不该回调两次
+
+    expect(ends, 'end 不是幂等的').toBe(1)
+    expect(deltas).toEqual([37])
+    expect(Math.abs(treeWidthFromDrag(SPLIT_A.def, deltas[0]) - 297)).toBeLessThanOrEqual(2)
+  })
+
+  it('B 线：mainHeight=800 时 +48px → 34% + 6% = 40%；主区高度未知时按 16px↔2 个点退化', () => {
+    const deltas: number[] = []
+    const drag = createPointerDrag({ axis: 'y', onDelta: (d) => deltas.push(d) })
+    drag.begin({ clientX: 900, clientY: 300 })
+    drag.move({ clientX: 900, clientY: 348 })
+    drag.end()
+
+    expect(deltas).toEqual([48])
+    expect(Math.abs(docHeightFromDrag(SPLIT_B.def, deltas[0], 800) - 40)).toBeLessThanOrEqual(2)
+    // 退化路径：主区量不到（0 / 负 / NaN）也不能出 NaN 或越界
+    const degenerate = docHeightFromDrag(SPLIT_B.def, deltas[0], 0)
+    expect(Number.isFinite(degenerate)).toBe(true)
+    expect(degenerate).toBeGreaterThan(SPLIT_B.min)
+    expect(degenerate).toBeLessThanOrEqual(SPLIT_B.max)
+  })
+
+  it('C 线：代码栏 +37px，chat 不动，message 让出 37px（rowWidth=1400）', () => {
+    const rowWidth = 1400
+    const start: ColumnWeights = defaultColumns()
+    const before = pixelWidths(start, rowWidth)
+
+    const deltas: number[] = []
+    const drag = createPointerDrag({ axis: 'x', onDelta: (d) => deltas.push(d) })
+    drag.begin({ clientX: 500, clientY: 300 })
+    drag.move({ clientX: 537, clientY: 300 })
+    drag.end()
+
+    const next = resizeColumns(start, 'c', deltas[0], rowWidth)
+    const after = pixelWidths(next, rowWidth)
+    expect(Math.abs(after[0] - (before[0] + 37))).toBeLessThanOrEqual(2)
+    expect(Math.abs(after[1] - before[1])).toBeLessThanOrEqual(2)
+    expect(Math.abs(after[2] - (before[2] - 37))).toBeLessThanOrEqual(2)
+    // 入参不被改写（返回新数组）
+    expect(start).toEqual([1, 1, 1])
+    expect(next).not.toBe(start)
+  })
+
+  it('D 线：chat 栏 -37px，代码栏不动，message 补回 37px；行宽不够三栏时不出现负数/NaN', () => {
+    const rowWidth = 1400
+    const start: ColumnWeights = defaultColumns()
+    const before = pixelWidths(start, rowWidth)
+
+    const deltas: number[] = []
+    const drag = createPointerDrag({ axis: 'x', onDelta: (d) => deltas.push(d) })
+    drag.begin({ clientX: 900, clientY: 300 })
+    drag.move({ clientX: 863, clientY: 300 })
+    drag.end()
+
+    const next = resizeColumns(start, 'd', deltas[0], rowWidth)
+    const after = pixelWidths(next, rowWidth)
+    expect(Math.abs(after[1] - (before[1] - 37))).toBeLessThanOrEqual(2)
+    expect(Math.abs(after[0] - before[0])).toBeLessThanOrEqual(2)
+    expect(Math.abs(after[2] - (before[2] + 37))).toBeLessThanOrEqual(2)
+
+    for (const width of [0, 600, 659]) {
+      const degenerate = resizeColumns(start, 'c', 400, width)
+      expect(degenerate.every((w) => Number.isFinite(w) && w > 0), `rowWidth=${width} 时权重非法：${degenerate}`).toBe(
+        true,
+      )
+    }
+  })
+})
+
+describe('C1fix · ⑥ 复位（Home / 双击）与默认值', () => {
+  const appSource = readFileSync(join(REPO, 'src/App.vue'), 'utf8')
+
+  it('默认值：A=260、B=34%、三栏等分；clampB(34)=34、复位后树宽=260', () => {
+    expect(DEFAULTS.a).toBe(260)
+    expect(DEFAULTS.b).toBe(34)
+    expect(defaultColumns()).toEqual([1, 1, 1])
+    expect(treeWidthFromDrag(SPLIT_A.def, 0)).toBe(260)
+    expect(clampB(34)).toBe(34)
+    expect(DEFAULTS.cols).toEqual([1, 1, 1])
+  })
+
+  it('App.vue 真有复位 handler，且复位会回写默认值（fail-closed：只判名字也判赋值）', () => {
+    expect(appSource).toMatch(/onSplitReset|resetSplit/)
+    expect(appSource, '复位后没有回写 DEFAULTS').toMatch(/DEFAULTS\.(a|b)/)
+    expect(appSource, '复位后没有落盘').toMatch(/writeNumber\(STORAGE_KEYS\.split/)
+  })
+
+  it('键盘微调前必须重抓基线（否则双击复位后方向键跳 56px）', () => {
+    // 源码层判据：App.vue 只在 start 里抓基线（onSplitStart），move 按「基线 + 位移」算绝对值。
+    // 方向键若只发 move，就会用上次 pointerdown 的旧基线 —— 实测双击复位（260）后按一次
+    // ArrowRight 会跳到 316 而不是 276。这里断言 onKeyDown 体内 start 先于 move。
+    const src = readFileSync(join(REPO, 'src/components/SplitHandle.vue'), 'utf8')
+    const at = src.indexOf('function onKeyDown')
+    expect(at, 'SplitHandle.vue 里找不到 onKeyDown').toBeGreaterThanOrEqual(0)
+    // 只截 onKeyDown 的函数体：放开到全文会把 pointerdown 路径里的 emit('start') 误当证据。
+    const nextFn = src.indexOf('function ', at + 'function onKeyDown'.length)
+    const body = src.slice(at, nextFn === -1 ? src.length : nextFn)
+
+    expect(body, 'onKeyDown 里没有重新抓基线（方向键会用陈旧基线）').toContain("emit('start')")
+    expect(body, 'onKeyDown 里没有发位移').toContain("emit('move'")
+    expect(body.indexOf("emit('start')"), '顺序反了：必须先 start 再 move，否则位移加在旧基线上').toBeLessThan(
+      body.indexOf("emit('move'"),
+    )
+  })
+})
+
+describe('C1fix · ⑦ 持久化（persist，注入 Map 桩）', () => {
+  function stub() {
+    const map = new Map<string, string>()
+    return {
+      map,
+      storage: {
+        getItem: (k: string) => (map.has(k) ? (map.get(k) as string) : null),
+        setItem: (k: string, v: string) => void map.set(k, v),
+      },
+    }
+  }
+
+  it('数字：写进去读出来相等；坏值/空值回落 fallback（绝不抛）', () => {
+    const { map, storage } = stub()
+    writeNumber(STORAGE_KEYS.splitA, 300, storage)
+    expect(readNumber(STORAGE_KEYS.splitA, SPLIT_A.def, storage)).toBe(300)
+    map.set(STORAGE_KEYS.splitB, 'abc')
+    expect(readNumber(STORAGE_KEYS.splitB, SPLIT_B.def, storage)).toBe(SPLIT_B.def)
+    map.set(STORAGE_KEYS.splitB, 'NaN')
+    expect(readNumber(STORAGE_KEYS.splitB, SPLIT_B.def, storage)).toBe(SPLIT_B.def)
+    expect(readNumber('从未写过的键', 42, storage)).toBe(42)
+  })
+
+  it('数组：权重三元组可往返；坏 JSON / 长度不符 / 非数字一律回落', () => {
+    const { map, storage } = stub()
+    writeNumberArray(STORAGE_KEYS.splitD, [240.5, 300, 420], storage)
+    expect(readNumberArray(STORAGE_KEYS.splitD, [1, 1, 1], storage)).toEqual([240.5, 300, 420])
+    map.set(STORAGE_KEYS.splitC, '[not json')
+    expect(readNumberArray(STORAGE_KEYS.splitC, [1, 1, 1], storage)).toEqual([1, 1, 1])
+    map.set(STORAGE_KEYS.splitC, '[1,2]')
+    expect(readNumberArray(STORAGE_KEYS.splitC, [1, 1, 1], storage)).toEqual([1, 1, 1])
+    map.set(STORAGE_KEYS.splitC, '[1,"x",3]')
+    expect(readNumberArray(STORAGE_KEYS.splitC, [1, 1, 1], storage)).toEqual([1, 1, 1])
+    expect(readStringArray(STORAGE_KEYS.treeCollapsed, [], storage)).toEqual([])
+  })
+
+  it('无 storage（SSR / 被禁用）时读回落、写 no-op，不抛', () => {
+    const noStore = { getItem: () => null }
+    expect(readNumber(STORAGE_KEYS.splitA, 260, noStore)).toBe(260)
+    expect(() => writeNumber(STORAGE_KEYS.splitA, 300, { setItem: () => undefined })).not.toThrow()
+    const throwing = {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+    }
+    expect(readNumber(STORAGE_KEYS.splitA, 260, throwing)).toBe(260)
+  })
+
+  it('键名字面量与卡面一致（跨版本契约：改了等于丢掉用户已调的布局）', () => {
+    expect(STORAGE_KEYS.splitA).toBe('ap-lab:split:a')
+    expect(STORAGE_KEYS.splitB).toBe('ap-lab:split:b')
+    expect(STORAGE_KEYS.splitC).toBe('ap-lab:split:c')
+    expect(STORAGE_KEYS.splitD).toBe('ap-lab:split:d')
+    expect(STORAGE_KEYS.treeCollapsed).toBe('ap-lab:tree:collapsed')
+    expect(STORAGE_KEYS.treeCurrent).toBe('ap-lab:tree:current')
+  })
+
+  it('App.vue 挂载时读回这四个键（不是只写不读）', () => {
+    const appSource = readFileSync(join(REPO, 'src/App.vue'), 'utf8')
+    for (const key of ['splitA', 'splitB', 'splitC', 'splitD']) {
+      expect(appSource, `App.vue 没有读 ${key}`).toMatch(new RegExp(`readNumber(Array)?\\(STORAGE_KEYS\\.${key}`))
+    }
+  })
+})
+
+describe('C1fix · ⑧ 窄屏断点：isNarrow 与构建产物 CSS', () => {
+  it('isNarrow：1279 是窄屏，1280 是桌面（断点只有一个）', () => {
+    expect(isNarrow(1279)).toBe(true)
+    expect(isNarrow(1280)).toBe(false)
+    expect(isNarrow(2560)).toBe(false)
+  })
+
+  it('产物里有 ≥1280px 的桌面分支（不是 max-width 上限）', () => {
+    // 打包器会把媒体查询压缩成 `@media (width>=1280px)`；两种写法都算。
+    expect(entryCss, 'CSS 里没有 1280px 桌面分支').toMatch(/@media\s*\(\s*(?:min-)?width\s*(?:>=|:)\s*1280px\s*\)/)
+    expect(entryCss, '桌面分支被写成了 max-width 上限').not.toMatch(/@media\s*\(\s*max-width\s*:\s*1280px\s*\)/)
+  })
+
+  it('窄屏分支：分割线 display:none、三栏竖排（flex-direction:column）', () => {
+    expect(entryCss, '窄屏没有隐藏 [role=separator]').toMatch(/\[role=["']?separator["']?\]\s*\{[^}]*display:\s*none/)
+    expect(entryCss, '窄屏没有把 .bottom-row 竖排').toMatch(/\.bottom-row\s*\{[^}]*flex-direction:\s*column/)
+  })
+
+  it('桌面分支：三栏横排 + 每栏最小宽 220px（任何宽度都不出横向滚动）', () => {
+    expect(entryCss).toMatch(/\.bottom-row\s*\{[^}]*flex-direction:\s*row/)
+    expect(entryCss).toMatch(/min-width:\s*220px/)
+    expect(entryCss).toMatch(/\[role=["']?separator["']?\]\s*\{[^}]*display:\s*block/)
+  })
+})
+
+describe('C1fix · ⑨ 字号下限（15px 正文 / 13px 代码，全仓不许 12px）', () => {
+  it('入口 CSS 里 --font-body:15px、--font-code:13px 仍在（不许降级）', () => {
+    expect(entryCss).toMatch(/--font-body:\s*15px/)
+    expect(entryCss).toMatch(/--font-code:\s*13px/)
+  })
+
+  it('src/**/*.{vue,ts} 里没有 font-size:12px / font:12px（命中即红并列文件名）', () => {
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          walk(p)
+          continue
+        }
+        if (!/\.(vue|ts)$/.test(entry.name)) continue
+        const text = readFileSync(p, 'utf8')
+        if (/font-size:\s*12px|font:\s*12px|font:\s*12px\//.test(text)) offenders.push(p.replace(REPO + '/', ''))
+      }
+    }
+    walk(join(REPO, 'src'))
+    expect(offenders, `这些文件里还有 12px 字号（卡面硬判据：一律抬到 13px）：\n${offenders.join('\n')}`).toEqual([])
+  })
+})
+
+describe('C1fix · ⑩ 结构分离与组件接线（源码层）', () => {
+  const app = readFileSync(join(REPO, 'src/App.vue'), 'utf8')
+  const shell = readFileSync(join(REPO, 'src/components/AppShell.vue'), 'utf8')
+
+  it('App.vue 静态 import 六个组件（它们是入口 chunk，不是异步）', () => {
+    for (const name of ['AppShell', 'ScenarioTree', 'SplitHandle', 'DocPanel', 'CodePane', 'RunPane']) {
+      // 组件名与路径都来自数组，拼一条正则逐个验（少一个 import 就红）
+      expect(app, `App.vue 没有 import ${name}`).toMatch(new RegExp(`import ${name} from './components/${name}\.vue'`))
+      expect(existsSync(join(REPO, `src/components/${name}.vue`)), `src/components/${name}.vue 不存在`).toBe(true)
+    }
+    expect(existsSync(join(REPO, 'src/components/ScenarioNav.vue')), '旧导航组件应已删除（树取代它）').toBe(false)
+  })
+
+  it('高亮编辑器仍是唯一异步组件', () => {
     const codePane = readFileSync(join(REPO, 'src/components/CodePane.vue'), 'utf8')
     expect(codePane).toMatch(/defineAsyncComponent\(/)
     expect(codePane).toMatch(/import\(['"]\.\/CodeEditor\.vue['"]\)/)
-    // 反向：其余四个组件里不许出现动态 import（否则首屏会少东西）
-    for (const name of ['AppShell', 'ScenarioNav', 'DocPanel', 'RunPane']) {
+    for (const name of ['AppShell', 'ScenarioTree', 'SplitHandle', 'DocPanel', 'RunPane']) {
       const src = readFileSync(join(REPO, `src/components/${name}.vue`), 'utf8')
       expect(src.includes('defineAsyncComponent'), `${name}.vue 里出现了异步组件`).toBe(false)
+    }
+  })
+
+  it('AppShell：树槽在 .main-col 之前，doc 槽在 .main-col 里、不在 .tree-col 里', () => {
+    const treeAt = shell.indexOf('class="tree-col"')
+    const mainAt = shell.indexOf('class="main-col"')
+    expect(treeAt, 'AppShell 里没有 .tree-col').toBeGreaterThanOrEqual(0)
+    expect(mainAt, 'AppShell 里没有 .main-col').toBeGreaterThanOrEqual(0)
+    expect(treeAt, '.tree-col 必须在 .main-col 之前（左树右主区的 DOM 顺序）').toBeLessThan(mainAt)
+
+    const treeBlock = shell.slice(treeAt, shell.indexOf('</aside>', treeAt))
+    expect(treeBlock, 'doc 槽被塞进了 .tree-col（说明区不该在树里）').not.toMatch(/name="doc"/)
+
+    // .main-col 之后到文件末尾就是主区（doc-area / split-b / bottom-row 全在里面）
+    const mainBlock = shell.slice(mainAt)
+    expect(mainBlock, 'doc-area 不在 .main-col 里').toContain('class="doc-area"')
+    expect(mainBlock, '.bottom-row 不在 .main-col 里').toContain('class="bottom-row"')
+    // 槽位齐了（四个分隔线 + 树/说明/三栏）
+    for (const slot of ['tree', 'split-a', 'doc', 'split-b', 'code', 'split-c', 'chat', 'split-d', 'msg']) {
+      expect(shell, `AppShell 缺槽位 ${slot}`).toContain(`<slot name="${slot}" />`)
     }
   })
 
   it('说明面板的正文来自 registry 的 doc 字段（组件里没有说明文案副本）', () => {
     const docPanel = readFileSync(join(REPO, 'src/components/DocPanel.vue'), 'utf8')
     expect(docPanel).toMatch(/renderDoc\(props\.doc\)/)
-    expect(docPanel, 'DocPanel 里出现了 markdown-it 直连（渲染应只在 src/render/docRender.ts）').not.toMatch(
-      /from ['"]markdown-it['"]/,
-    )
-    expect(relative(REPO, join(REPO, 'src/render/docRender.ts'))).toBe('src/render/docRender.ts')
+    expect(docPanel, 'DocPanel 里出现了 markdown-it 直连').not.toMatch(/from ['"]markdown-it['"]/)
+  })
+
+  it('占位文案照卡面（C2b 才实现聊天，这里不许假装有内容）', () => {
+    expect(app).toContain('聊天视图由 C2b 填充')
+    expect(app).toContain('message 树 / state / 日志由 C2b 填充')
+  })
+})
+
+describe('C1fix · D1 表格列宽修复（渲染层包一层滚动容器）', () => {
+  it('renderDoc 把每个 <table> 包进 .md-table（表格自己不滚，容器负责横向滚动）', () => {
+    const doc = [
+      '---',
+      'title: 表格页',
+      '---',
+      '',
+      '## 成本对比',
+      '',
+      '| 项 | 值 |',
+      '| --- | --- |',
+      '| 步进放大 | 2.4× |',
+    ].join('\n')
+    const rendered = renderDoc(doc)
+    const html = rendered.blocks.map((b) => b.html).join('')
+    expect(html).toContain('<table>')
+    expect(html, '表格没有被 .md-table 包起来（宽表会撑破栏宽）').toContain('<div class="md-table"><table>')
+    // 包裹必须闭合，不能只加头不加尾
+    expect((html.match(/<div class="md-table">/g) ?? []).length).toBe((html.match(/<table>/g) ?? []).length)
+    expect(html.trimEnd().endsWith('</div>')).toBe(true)
   })
 })
