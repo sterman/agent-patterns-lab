@@ -22,16 +22,23 @@ export interface RenderedDoc {
 
 const md = new MarkdownIt({ html: false, linkify: true })
 
+// 表格自己不会横向滚动：宽表要么把栏撑宽（页面出现横向滚动条），要么把单元格文字劈成两半。
+// 所以渲染后统一给每个 <table> 套一层 .md-table 容器，横向滚动发生在容器上（样式在 DocPanel.vue 的 :deep）。
+// 只做纯字符串替换意味着 markdown-it 的输出形状一旦变了（比如加了属性）这里会静默失效 ——
+// 所以 tests/doc-panel.test.ts 之外，tests/ui-shell.test.ts 也断言产物里真有 md-table 这层包裹。
+const wrapTables = (html: string) =>
+  html.replace(/<table>/g, '<div class="md-table"><table>').replace(/<\/table>/g, '</table></div>')
+
 /** doc.md 原文 → 分块 + HTML。front-matter 在 splitDocSections 里就被剥掉了。 */
 export function renderDoc(doc: string): RenderedDoc {
   const parts = splitDocSections(doc)
   return {
     parts,
-    preambleHtml: parts.preamble.trim() ? md.render(parts.preamble) : '',
+    preambleHtml: parts.preamble.trim() ? wrapTables(md.render(parts.preamble)) : '',
     blocks: parts.blocks.map((block) => {
       const firstBreak = block.markdown.indexOf('\n')
       const body = firstBreak < 0 ? '' : block.markdown.slice(firstBreak + 1)
-      return { ...block, html: md.render(body) }
+      return { ...block, html: wrapTables(md.render(body)) }
     }),
   }
 }

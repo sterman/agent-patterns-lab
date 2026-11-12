@@ -73,7 +73,12 @@ function onPlainInput(event: Event) {
 
 <style scoped>
 .code-pane {
-  /* 编辑区自己管滚动（CodeMirror 内部滚动），栏本身不再滚：两套滚动条会互相打架。 */
+  /* 编辑区自己管滚动（CodeMirror 内部滚动），栏本身不再滚：两套滚动条会互相打架。
+     flex column + height:100%：父格（.code-stack 的 grid 行）给多高就占多高，不再用视口高度硬算。 */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
 }
 .code-head {
@@ -88,7 +93,7 @@ function onPlainInput(event: Event) {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--muted);
 }
 .code-mode[data-mode='highlight'] {
@@ -126,8 +131,11 @@ function onPlainInput(event: Event) {
   cursor: default;
 }
 .code-body {
+  /* 窄屏兜底（父级高度不定时也有可用高度）；桌面由 grid 行 + flex:1 接管，见下面的断点。 */
   height: min(64vh, 520px);
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
 }
 .code-plain {
   display: block;
@@ -142,11 +150,10 @@ function onPlainInput(event: Event) {
   resize: none;
   tab-size: 2;
 }
-@media (min-width: 1100px) {
+/* 与全局栅格同一个断点（App.vue 的 @media (min-width: 1280px)）：桌面上高度由栅格决定。 */
+@media (min-width: 1280px) {
   .code-body {
     height: auto;
-    flex: 1;
-    min-height: 0;
   }
 }
 </style>
