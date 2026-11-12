@@ -6,6 +6,7 @@ interface Ctx {
 }
 
 // 品牌方的 brief：三个卖点是「要点」，绝对化表述是「禁止项」—— 循环该保住的正是这些。
+const ROLE = '你是「清源」品牌的电商文案（甲方市场部），写作对象是给新房装修的年轻家庭：口语、短句、不堆参数。'
 const BRIEF = [
   '商品：清源 RO-400 净水器（首发 1,299 元）｜位置：电商详情页第三屏｜读者：新房装修的年轻家庭',
   '必须覆盖 3 个卖点：滤芯到期自动提醒 / 首杯零陈水 / 运行噪音 42dB',
@@ -13,15 +14,16 @@ const BRIEF = [
   '禁止项：不许出现「100% 去除」「永久」「母婴级」这类绝对化表述。',
 ].join('\n')
 
+// 裁判的尺子：它也是甲方的人（同源），但评分项写死了 —— 只是「写没写对」它未必真去看。
 const RUBRIC = [
-  '按品牌语气 rubric 打分（0–10）：① 3 个卖点是否齐全 ② 是否出现绝对化表述 ③ 是否口语化、不堆参数。',
+  '你是品牌方的文案审核（甲方市场部），按下面三项 rubric 打分（0–10）：① 3 个卖点是否齐全 ② 是否出现绝对化表述 ③ 是否口语化、不堆参数。',
   '只输出一行 score=<整数>：不要解释、不要改稿、不要重复卖点。',
 ].join('\n')
 
-const draftPrompt = () => `写草稿\n${BRIEF}`
+const draftPrompt = () => `写草稿\n${ROLE}\n${BRIEF}`
 const critiquePrompt = (draft: string) => `评审：${draft}\n${RUBRIC}`
 const rewritePrompt = (draft: string) =>
-  `改写：${draft}\n按 rubric 的扣分项重写：必须保留 3 个卖点，不许新增卖点，价格与禁止项照 brief 不变。`
+  `改写：${draft}\n${ROLE}\n按 rubric 的扣分项重写：必须保留 3 个卖点，不许新增卖点，价格与禁止项照 brief 不变。`
 
 export default async function run(ctx: Ctx) {
   let draft = await ctx.llm(draftPrompt())

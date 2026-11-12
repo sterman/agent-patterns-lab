@@ -7,7 +7,7 @@ injected_globals: [] # 本页不用 Date / Math
 cost:
   unit: char-ratio
   measured: false
-  range: [2.7, 8.9] # mock 实跑三档：ok 2.8 / failSilent 2.7 / fail 8.9，区间取 [min, max] —— 下界是 failSilent 不是 ok（D4 补正；可复算依据见「成本口径」一节的字符数表）
+  range: [2.7, 9.3] # mock 实跑三档：ok 2.8 / failSilent 2.7 / fail 9.3，区间取 [min, max] —— 下界是 failSilent 不是 ok（D4 补正；可复算依据见「成本口径」一节的字符数表）
   source: mock-fixtures
 sources:
   - url: https://www.anthropic.com/engineering/building-effective-agents
@@ -90,15 +90,15 @@ supervisor 等子 agent 说「足够」，本页等裁判给够分。区别只�
 
 口径是**步进放大（字符比）**：分母钉死为本页第一次调用（`写草稿`）的字符和，分子是整轮 run 的字符和总和，
 由 `costRatio(events)` 唯一实现、可由事件流复算：把 `llm.call.promptChars` 与 `llm.result.outputChars` 各自求和，
-再除以「首次 `promptChars 165` + 首次 `outputChars 14` = **179**」。三档 mock 实跑与复算过程如下（一位小数，`measured: false`）：
+再除以「首次 `promptChars 214` + 首次 `outputChars 14` = **228**」。三档 mock 实跑与复算过程如下（一位小数，`measured: false`）：
 
-| 档 | 调用数 | promptChars | outputChars | 合计 | 字符比 = 合计 ÷ 179 |
+| 档 | 调用数 | promptChars | outputChars | 合计 | 字符比 = 合计 ÷ 228 |
 |---|---|---|---|---|---|
-| ok | 4 | 458 | 43 | 501 | 2.8 |
-| failSilent | 4 | 452 | 37 | 489 | 2.7 |
-| fail | 16 | 1466 | 126 | 1592 | 8.9 |
+| ok | 4 | 592 | 43 | 635 | 2.8 |
+| failSilent | 4 | 586 | 37 | 623 | 2.7 |
+| fail | 16 | 2002 | 126 | 2128 | 9.3 |
 
-区间写 `[2.7, 8.9]`：取三档的最小到最大，**不是 ok 到 fail** —— `failSilent` 的改写更短，比 ok 反而便宜，
+区间写 `[2.7, 9.3]`：取三档的最小到最大，**不是 ok 到 fail** —— `failSilent` 的改写更短，比 ok 反而便宜，
 拿 ok 当下界会漏掉本页最便宜的那一档（D4）。
 它回答的问题只有一个：**这一页内部越走越贵吗** —— 每多一轮评审 + 改写就多两次调用，16 次调用是「没停下来」的直接后果。
 它不回答「比单次直调贵几倍」：那需要 `oneshot` 基线，本页没有，所以不做任何跨页、跨模式的倍数比较。
