@@ -18,6 +18,23 @@ export interface Fixture {
   oneshot?: { promptChars: number; outputChars: number }
 }
 
+/**
+ * 教学断言（`ctx.expect`）失败时的处理方式（v6 C4-fix）。
+ *
+ *   strict: true（mock 档，默认）= 断言失败即抛错终止整页。
+ *     这是改动前的行为，必须逐字节保留：快照、门 2b（ok/fail 精确金值）、
+ *     fail-fixtures 的 mechanism 证据全都建立在「坏档真的 error」上。
+ *   strict: false（live 档）= 断言失败降级成 `note{text:'live-drift: …'}`，流程继续收尾。
+ *     真实模型的输出本来就不会与 fixture 的固定输出逐字相同（实测扩写 324 字符，
+ *     固定 fixture 是 8 字符），拿固定输出当判据就会把**正常的 live 运行**判成 error。
+ */
+export interface ContextOptions {
+  strict?: boolean
+}
+
+/** live 档降级事件的文本前缀：页面按它一眼认出「哪里与 fixture 的预期不同」。 */
+export const LIVE_DRIFT_PREFIX = 'live-drift: '
+
 // 兜底被用到 = 该页 fixture 没命中。以事件形式暴露，测试断言事件而不是猜文案。
 export const FALLBACK_MARKER = 'fallback:used'
 
@@ -76,8 +93,16 @@ export function createMockLlm(emit: Emit, fixture: Fixture = {}) {
  * mock provider 的 ctx。`emit` 上可能挂着 runtime 的 record 通道（见我上面那段）；
  * 露给页面的 emit 必须是**不带 record** 的薄包装 —— record 走的是「不占步数」的通道，
  * 露给页面就等于给了一条绕开 maxSteps 的后门（ctx.emit.record 无限落消息）。
+ *
+ * 第二个参数之后是 provider 派生的行为开关（`strict`）：mock 档缺省就够用，
+ * live 档由 provider.ts 传 `{ strict: false }`（见 ContextOptions 的注释）。
  */
-export function createMockContext(emit: Emit, fixture: Fixture = {}): Record<string, unknown> {
+export function createMockContext(
+  emit: Emit,
+  fixture: Fixture = {},
+  opts: ContextOptions = {},
+): Record<string, unknown> {
+  const strict = opts.strict ?? true
   const record = emit.record ?? (() => {})
   const pageEmit = (e: Parameters<Emit>[0]) => emit(e)
   // 记忆是 provider 侧的真实存储：写进去的读得回来（旧实现永远 hit:false，与页 8 的事件语义打架）。
@@ -86,6 +111,22 @@ export function createMockContext(emit: Emit, fixture: Fixture = {}): Record<str
   return {
     emit: pageEmit,
     llm: createMockLlm(emit, fixture),
+    /**
+     * 教学断言的唯一入口：`cond` 不成立时
+     *   strict（mock）→ 抛 `Error('<code>: <detail>')`，与旧代码里手写的 throw 逐字节同形；
+     *   live        → 发 `note{text:'live-drift: <code>: <detail>'}` 并返回 false，让页面自己决定怎么收尾。
+     * 返回布尔值是为了让调用点能写成 `if (!ctx.expect(...)) return`（不谎称「检查通过」）。
+     *
+     * 只有**页面自己声明的教学断言**能走这里。语法错误 / 网络错误 / 未捕获的 TypeError
+     * 根本不经过 ctx.expect，所以 live 档也照样是 error —— 降级不是「吞异常」。
+     */
+    expect(cond: boolean, code: string, detail?: string): boolean {
+      if (cond) return true
+      const message = detail ? `${code}: ${detail}` : code
+      if (strict) throw new Error(message)
+      emit({ type: 'note', text: `${LIVE_DRIFT_PREFIX}${message}` })
+      return false
+    },
     tool: async (name: string, args: Record<string, unknown>) => {
       emit({ type: 'tool.call', tool: name, argsShape: Object.keys(args).sort().join(',') })
       const out = mockTool(name, args)

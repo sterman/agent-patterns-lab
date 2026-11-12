@@ -146,16 +146,23 @@ export function createProvider(config: DemoConfig, opts: ProviderOptions): LlmPr
 }
 
 /**
- * worker 侧的上下文工厂：mock 档走**原封不动的** createMockContext；
+ * worker 侧的上下文工厂：mock 档走**原封不动的** createMockContext（strict 缺省 true）；
  * live 档只替换 `llm`，tool / human / memory 的桩行为不变。
+ *
+ * `strict` 只跟 provider 走（v6 C4-fix）：mock 档的教学断言失败即 error，live 档降级成
+ * `note{live-drift: …}`。真实模型输出与 fixture 的固定输出不同**不是缺陷**，不该判 error；
+ * 但真实异常（语法 / 网络 / TypeError）不经过 ctx.expect，两档都照样 error。
+ *
+ * `deps.fetchImpl` 是测试注入点（不起真 HTTP 就能验 live 档的降级路径）。
  */
 export function createScenarioContext(
   emit: Emit,
   fixture: Fixture | undefined,
   config: DemoConfig,
+  deps: { fetchImpl?: FetchLike } = {},
 ): Record<string, unknown> {
-  const base = createMockContext(emit, fixture)
+  const base = createMockContext(emit, fixture, { strict: config.provider === 'mock' })
   if (config.provider === 'mock') return base
-  const provider = createProvider(config, { emit, fixture })
+  const provider = createProvider(config, { emit, fixture, fetchImpl: deps.fetchImpl })
   return { ...base, llm: (prompt: string) => provider.llm(prompt) }
 }

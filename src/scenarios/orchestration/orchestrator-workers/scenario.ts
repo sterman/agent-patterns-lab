@@ -10,6 +10,8 @@ import { StateGraph, Annotation, START, END } from '@langchain/langgraph'
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
+  // 教学断言：mock 档失败即致命错误；live 档降级成 note{live-drift}（见 src/runtime/mock.ts）
+  expect: (cond: boolean, code: string, detail?: string) => boolean
 }
 
 const S = Annotation.Root({
@@ -47,10 +49,15 @@ export default async function run(ctx: Ctx) {
       const action = s.parts.find((p) => p.startsWith('行动：')) ?? ''
       // 归并契约：行动段必须建立在此次原因段的结论上。
       // 分派前拆不清「行动要不要用原因」→ 三个 worker 各写各的，只能在归并处返工。
-      if (!cause || !action.includes(cause)) {
+      // mock 档（固定 fixture）契约破 = 本页教学点，致命错误；live 档归并文本来自模型，
+      // 「行动段没引用原因段」是输出差异 → 记 live-drift 后按契约破收尾（不谎称「归并通过」）。
+      const merged = cause !== '' && action.includes(cause)
+      if (!merged) {
         ctx.emit({ type: 'note', text: `marker:返工 1 个子任务（行动段拿不到原因段 ${cause || '?'} 的输出）` })
         ctx.emit({ type: 'guard.block', rule: 'unplannable-subtasks' })
-        throw new Error('unplannable-subtasks: 「行动」子任务依赖「原因」的输出，分派前拆不清，只能在归并处返工')
+      }
+      if (!ctx.expect(merged, 'unplannable-subtasks', '「行动」子任务依赖「原因」的输出，分派前拆不清，只能在归并处返工')) {
+        return {}
       }
       ctx.emit({ type: 'note', text: `marker:归并通过 ${s.parts.length} 个子任务` })
       return {}
