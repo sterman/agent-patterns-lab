@@ -3,6 +3,9 @@
 // 采样多样性**只能由 prompt 内容决定**：采样序号写进 prompt（各档共用同一份代码与同一份输入模板）。
 // 不许用 fixture 闭包里的计数器 —— 导出的 fixture 对象在 worker 里跨 run 复用，计数器会让
 // 「同一个 fixture 跑两次」不同，直接撞门 5 的等值断言。
+//
+// 业务形态：区域补货看板的「库存告警日」估算 —— 计划员按这个数字排补货工单，
+// 所以同一个问题要独立采样几次投票，票一分裂就转人工，不许拿先到的那一票当结论。
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
@@ -22,7 +25,15 @@ function firstDayBelow(): number {
   return -1
 }
 
-const samplePrompt = (i: number) => `采样 #${i}/${SAMPLES}：${QUESTION}`
+// 每次采样共用的业务上下文：字段与取值范围写死，避免模型自己换数。
+const BRIEF = [
+  '你是区域补货看板的库存推算助手（岗位：需求计划员），产物直接进补货工单（计划员照这个数字排单）。',
+  '输入：{sku=10086, warehouse=华东-2 号仓, available=120 件, avg_daily_sales=7 件/天, threshold=10 件}。',
+  '输出硬约束：只写一个阿拉伯数字（第几天），不带单位、不带算式、不带解释。',
+  '禁止项：不许改 120 / 7 / 10 这三个数、不许把结果写成「约两周」这类估算、不许输出 JSON。',
+].join('\n')
+
+const samplePrompt = (i: number) => [`采样 #${i}/${SAMPLES}：${QUESTION}`, BRIEF].join('\n')
 
 export default async function run(ctx: Ctx) {
   const votes: string[] = []

@@ -123,7 +123,7 @@ const EXPECTED: Record<string, Expected> = {
     fail: { terminatedBy: 'error', evidence: { type: 'note', text: 'marker:durable-run 检查点不可解析 重跑 3 步' } },
   },
   'cost-budget': {
-    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5' } },
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:成本口径 输入=1298 输出=54 合计=1352 预算=1500 段=5' } },
     fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:unmeasured-cost' } },
   },
 }

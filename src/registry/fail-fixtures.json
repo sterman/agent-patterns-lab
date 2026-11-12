@@ -258,11 +258,11 @@
         "unmeasured_cost": {
           "fixture": "failSilent",
           "fail_kind": "silent",
-          "why": "记账只记输入字符、漏掉 llm.result.outputChars：刹车从来没撞线，五段跑完才由审计看到 468 > 300（超支 168 字符），流程 completed",
+          "why": "记账只记输入字符、漏掉 llm.result.outputChars：刹车从来没撞线（输入 1298 < 预算 1500），五段跑完才由审计看到 1680 > 1500（超支 180 字符），流程 completed",
           "evidence": [
             { "kind": "terminatedBy", "equals": "completed" },
             { "kind": "guard.block", "rule": "quality-gate:unmeasured-cost" },
-            { "kind": "note", "contains": "marker:成本口径 输入=86 输出=382 合计=468 预算=300" }
+            { "kind": "note", "contains": "marker:成本口径 输入=1298 输出=382 合计=1680 预算=1500" }
           ]
         }
       }

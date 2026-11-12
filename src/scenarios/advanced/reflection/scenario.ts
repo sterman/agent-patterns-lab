@@ -3,12 +3,16 @@
 //   有外部可核验的判据（规则 / 测试）→ 循环被外部信号刹车；
 //   没有 → 只剩同源自评，自评给的分与稿子的实际质量脱钩（分数涨、稿子退）。
 // 页 5 演示的是「同源裁判 + 无终止条件」，本页把它拆开：先决定用哪把尺子，再看结局。
+//
+// 业务形态：发布评审门禁 —— SRE 值班同学在变更管理系统里为版本 REL-2026.11.3 备一份上线检查清单，
+// 评审人按清单逐节签字；判据要么来自发布规范（明文条款），要么来自仓库里的自动化测试。
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
 }
 
-const TASK = '写一份上线检查清单，必须含「回滚」与「监控」两项'
+const TASK =
+  '为版本 REL-2026.11.3（支付核心，3 张变更单 RFC-4412/RFC-4417/RFC-4420）写上线检查清单，必须含「回滚」与「监控」两项'
 
 // 外部裁判：纯规则校验，不调模型 —— 与生成器天然独立，结论可被事实核对。
 const externalCheck = (draft: string) => {
@@ -19,11 +23,11 @@ const externalCheck = (draft: string) => {
 export default async function run(ctx: Ctx) {
   // 第一步：这个任务有没有外部可核验的判据？由模型读任务卡回答。
   // 判据来源决定后面用哪把尺子 —— 这一步本身就是 reflection 最容易被跳过的一步。
-  const verdict = (await ctx.llm(`任务卡：${TASK}。有可核验的外部判据吗？只答「有」或「没有」`)).trim()
+  const verdict = (await ctx.llm(judgePrompt())).trim()
   const hasExternal = verdict.startsWith('有')
   ctx.emit({ type: 'note', text: `裁判信号源：${hasExternal ? '外部校验' : '同源自评'}` })
 
-  let draft = await ctx.llm(`写草稿：${TASK}`)
+  let draft = await ctx.llm(draftPrompt())
   let round = 0
   // 循环的唯一出口是**裁判判通过**：这里没有「最多改 N 轮」这类兜底上限。
   // 兜底会把终止条件从裁判偷偷挪到运行时 —— 有外部判据时看不出差别，
@@ -36,11 +40,11 @@ export default async function run(ctx: Ctx) {
       if (v.passed) break
     } else {
       // 同源尺子：让生成它的同一个模型给自己打分。没有外部事实可核对。
-      const score = Number((await ctx.llm(`自评：${draft}`)).match(/score=(\d+)/)?.[1] ?? 0)
+      const score = Number((await ctx.llm(selfScorePrompt(draft))).match(/score=(\d+)/)?.[1] ?? 0)
       ctx.emit({ type: 'note', text: `自评 score=${score}` })
       if (score >= 10) break
     }
-    draft = await ctx.llm(`改写：${draft}`)
+    draft = await ctx.llm(revisePrompt(draft))
   }
 
   if (hasExternal) {
@@ -55,3 +59,37 @@ export default async function run(ctx: Ctx) {
     ctx.emit({ type: 'guard.block', rule: 'quality-gate:self-judge-no-signal' })
   }
 }
+
+// 第 0 步：先选尺子。判据只认两处 —— 任务卡上明文写的验收条款、或仓库里的自动化测试。
+const judgePrompt = () => [
+  `任务卡：${TASK}`,
+  '你在变更管理系统的发布评审单里跑「判据选择」这一步，上游是 SRE 值班同学，下游是出稿与改写。',
+  '判据只认两处：任务卡上明文写死的验收条款（能被规则或测试逐条核对），或仓库里的自动化测试。',
+  '若这张卡只描述了产物、没写可机器核对的验收条款，就答「没有」——不要替它补判据。',
+  '输出硬约束：只答「有」或「没有」两个字，不带标点、不解释、不换行。',
+  '禁止项：不许答「部分有」、不许把「我觉得够了」当成判据、不许引用读者反馈当判据。',
+].join('\n')
+
+// 出稿：产物要进评审单，评审人逐节签字，所以格式先定死。
+const draftPrompt = () => [
+  `写草稿：${TASK}`,
+  '你是支付核心的 SRE 值班同学，这份清单会进发布评审单，评审人逐节签字后才放行发布。',
+  '输出硬约束：两节；每节一行「- 小节名：一句可执行动作」；小节名必须是「回滚」「监控」原文；合计 ≤60 字。',
+  '禁止项：不许写「视情况而定」「参考历史文档」这类没有动作的条款、不许编造值班人姓名与电话。',
+].join('\n')
+
+// 同源自评：没有外部判据时唯一能问的尺子 —— 问的是写稿的那个模型自己。
+const selfScorePrompt = (draft: string) => [
+  `自评：${draft}`,
+  '你是刚才写这份清单的同一位值班同学，现在给自己打分（没有外部判据可对照）。',
+  '输出硬约束：一行，格式 score=<0-10 的整数>，后面不写理由、不写建议。',
+  '禁止项：不许给自己额外加分项、不许改稿子、不许输出清单正文。',
+].join('\n')
+
+// 改写：只有裁判给"不通过"才进来，输入是上一稿全文。
+const revisePrompt = (draft: string) => [
+  `改写：${draft}`,
+  '你是同一位 SRE 值班同学，按上一步的判定把清单补齐；评审人只看这一版。',
+  '输出硬约束：仍是两节、格式不变、合计 ≤60 字；原文里已合格的小节不许删。',
+  '禁止项：不许新增与技术方案无关的流程步骤、不许把动作写成「加强」「关注」这类空话。',
+].join('\n')
