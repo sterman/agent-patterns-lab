@@ -108,24 +108,40 @@ function onPointerDown(e: PointerEvent) {
 
 function onKeyDown(e: KeyboardEvent) {
   const vertical = props.orientation === 'vertical'
+
+  /**
+   * 方向键微调要「先重抓基线、再发位移」，所以这里两步一起做，绝不能只发 move。
+   *
+   * 为什么：App.vue 的基线只在 start 事件里抓（onSplitStart 记下当时的尺寸），
+   * 而 move 给的位移是**相对本次起点**的累计量，App.vue 永远按「基线 + 位移」算绝对值。
+   * 只发 move 就会沿用上一次 pointerdown 时抓的旧基线 —— 实测双击复位把树宽拉回 260 之后
+   * 按一次 ArrowRight，旧基线还停在 300，于是算出 300 + 16 = 316 而不是 260 + 16 = 276（跳 56）。
+   * 每次按键先 start，基线就等于当前尺寸，微调才是可靠的 ±STEP。
+   */
+  const nudge = (delta: number) => {
+    emit('start')
+    emit('move', delta)
+  }
+
   if (e.key === 'Home') {
     e.preventDefault()
+    // 复位是绝对赋值（回默认值），不经过基线，所以这里**不能**发 start。
     emit('reset')
     return
   }
   // 竖线用左右键、横线用上下键：方向与线的可见位移一致（左/上 = 变小）。
   if (vertical && e.key === 'ArrowLeft') {
     e.preventDefault()
-    emit('move', -STEP)
+    nudge(-STEP)
   } else if (vertical && e.key === 'ArrowRight') {
     e.preventDefault()
-    emit('move', STEP)
+    nudge(STEP)
   } else if (!vertical && e.key === 'ArrowUp') {
     e.preventDefault()
-    emit('move', -STEP)
+    nudge(-STEP)
   } else if (!vertical && e.key === 'ArrowDown') {
     e.preventDefault()
-    emit('move', STEP)
+    nudge(STEP)
   }
 }
 

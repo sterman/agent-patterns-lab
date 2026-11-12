@@ -412,6 +412,24 @@ describe('C1fix · ⑥ 复位（Home / 双击）与默认值', () => {
     expect(appSource, '复位后没有回写 DEFAULTS').toMatch(/DEFAULTS\.(a|b)/)
     expect(appSource, '复位后没有落盘').toMatch(/writeNumber\(STORAGE_KEYS\.split/)
   })
+
+  it('键盘微调前必须重抓基线（否则双击复位后方向键跳 56px）', () => {
+    // 源码层判据：App.vue 只在 start 里抓基线（onSplitStart），move 按「基线 + 位移」算绝对值。
+    // 方向键若只发 move，就会用上次 pointerdown 的旧基线 —— 实测双击复位（260）后按一次
+    // ArrowRight 会跳到 316 而不是 276。这里断言 onKeyDown 体内 start 先于 move。
+    const src = readFileSync(join(REPO, 'src/components/SplitHandle.vue'), 'utf8')
+    const at = src.indexOf('function onKeyDown')
+    expect(at, 'SplitHandle.vue 里找不到 onKeyDown').toBeGreaterThanOrEqual(0)
+    // 只截 onKeyDown 的函数体：放开到全文会把 pointerdown 路径里的 emit('start') 误当证据。
+    const nextFn = src.indexOf('function ', at + 'function onKeyDown'.length)
+    const body = src.slice(at, nextFn === -1 ? src.length : nextFn)
+
+    expect(body, 'onKeyDown 里没有重新抓基线（方向键会用陈旧基线）').toContain("emit('start')")
+    expect(body, 'onKeyDown 里没有发位移').toContain("emit('move'")
+    expect(body.indexOf("emit('start')"), '顺序反了：必须先 start 再 move，否则位移加在旧基线上').toBeLessThan(
+      body.indexOf("emit('move'"),
+    )
+  })
 })
 
 describe('C1fix · ⑦ 持久化（persist，注入 Map 桩）', () => {
