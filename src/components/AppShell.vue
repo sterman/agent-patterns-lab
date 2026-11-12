@@ -1,13 +1,19 @@
 <script setup lang="ts">
-// 应用外壳：头部（页名 / 状态 pill）+ 导航槽 + 横幅槽 + 三栏主体（说明 / 代码 / 运行结果）。
+// 应用外壳：只摆**结构与槽位**，不持业务状态。
 //
-// 这里只摆**结构与槽位**，不持有业务状态：页名、状态、事件、代码都由 App.vue 传下来。
-// 唯一的本地状态是窄屏（1100–1599px）下「说明抽屉」的开合。
+// 布局（栅格与断点的唯一真源在 src/App.vue 的全局 <style>）：
+//   header              页名 + 状态 pill
+//   .shell-banners      页级横幅（U6 / U7）
+//   .shell-main         ≥1280px 横向：树 | A线 | 主区；窄屏纵向（树变抽屉）
+//     aside.tree-col           左侧场景树（slot: tree）
+//     SplitHandle which="a"    竖线（slot: split-a）
+//     .main-col
+//       section.doc-area       场景说明，默认高 34%（slot: doc）
+//       SplitHandle which="b"  横线（slot: split-b）
+//       .bottom-row            三栏等分（slot: code / chat / msg，线是 split-c / split-d）
 //
-// 栅格与断点写在 src/App.vue 的全局 <style> 里（单一真源，见那边的注释）：
-//   ≥1600px 三栏 / 1100–1599px 两栏 + 说明抽屉 / <1100px 单栏堆叠。
-import { ref } from 'vue'
-
+// 槽位全是空的占位容器：尺寸由 App.vue 通过 CSS 变量（--tree-w / --doc-h / --w-code…）驱动，
+// 组件本身不测量、不监听，也不藏任何「说明抽屉」的开合状态（抽屉状态在 ScenarioTree 内部）。
 defineProps<{
   section: string
   title: string
@@ -16,8 +22,6 @@ defineProps<{
   terminatedBy: string | null
   runId: number
 }>()
-
-const docOpen = ref(false)
 </script>
 
 <template>
@@ -27,15 +31,6 @@ const docOpen = ref(false)
         <span class="shell-section">{{ section }}</span>
         <h1>{{ title }}</h1>
       </div>
-      <button
-        type="button"
-        class="doc-toggle"
-        :aria-expanded="docOpen"
-        aria-controls="doc-column"
-        @click="docOpen = !docOpen"
-      >
-        {{ docOpen ? '收起说明' : '说明' }}
-      </button>
       <!-- 既有测试钩子：状态语义与属性一字不改（data-state / data-terminated-by / data-run-id）。 -->
       <span
         data-testid="runner-status"
@@ -46,24 +41,25 @@ const docOpen = ref(false)
       >
     </header>
 
-    <div class="shell-nav">
-      <slot name="nav" />
-    </div>
-
+    <!-- 横幅槽必须在主体之前：两条横幅是「页面级告警」，滚到三栏上面才看得见。 -->
     <div class="shell-banners">
       <slot name="banners" />
     </div>
 
-    <div class="shell-body">
-      <aside id="doc-column" class="col col-doc" :class="{ 'is-open': docOpen }">
-        <slot name="doc" />
-      </aside>
-      <section class="col col-code">
-        <slot name="code" />
-      </section>
-      <section class="col col-run">
-        <slot name="run" />
-      </section>
+    <div class="shell-main">
+      <aside class="tree-col"><slot name="tree" /></aside>
+      <slot name="split-a" />
+      <div class="main-col">
+        <section class="doc-area"><slot name="doc" /></section>
+        <slot name="split-b" />
+        <div class="bottom-row">
+          <section class="cell cell-code"><slot name="code" /></section>
+          <slot name="split-c" />
+          <section class="cell cell-chat"><slot name="chat" /></section>
+          <slot name="split-d" />
+          <section class="cell cell-msg"><slot name="msg" /></section>
+        </div>
+      </div>
     </div>
   </div>
 </template>

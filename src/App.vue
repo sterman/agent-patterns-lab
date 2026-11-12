@@ -1,17 +1,35 @@
 <script setup lang="ts">
-// 编排层：持有全部业务状态（当前页 / 代码 / 事件 / 状态 / 成本），把槽位分给五个组件。
+// 编排层：持有全部业务状态（当前页 / 代码 / 事件 / 状态 / 成本）+ 四条分割线的尺寸。
 // 组件只负责呈现，判据都在 src/runtime/** 与 src/render/**（本卡不改这两个目录的既有语义）。
-import { computed, onBeforeUnmount, ref } from 'vue'
+//
+// 布局尺寸只在这里：树宽 treeW / 说明区高度 docPct / 三栏权重 cols。
+// 换算（钳位、退化、px↔百分比）全在 src/ui/splitLayout.ts 的纯函数里，本文件只做「谁在拖、拖到哪」的接线。
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
 import { costBreakdown, type CostBreakdown } from './runtime/cost'
 import { bannersFor, frontOfDoc } from './render/banners'
 import AppShell from './components/AppShell.vue'
-import ScenarioNav from './components/ScenarioNav.vue'
+import ScenarioTree from './components/ScenarioTree.vue'
+import SplitHandle from './components/SplitHandle.vue'
 import DocPanel from './components/DocPanel.vue'
 import CodePane from './components/CodePane.vue'
 import RunPane from './components/RunPane.vue'
+import {
+  DEFAULTS,
+  SPLIT_A,
+  SPLIT_B,
+  STORAGE_KEYS,
+  clampA,
+  clampB,
+  defaultColumns,
+  docHeightFromDrag,
+  resizeColumns,
+  treeWidthFromDrag,
+  type ColumnWeights,
+} from './ui/splitLayout'
+import { readNumber, readNumberArray, writeNumber, writeNumberArray } from './ui/persist'
 
 const current = ref(0)
 const scenario = computed(() => scenarios[current.value])
@@ -89,11 +107,147 @@ function selectScenario(index: number) {
   reset()
 }
 
-onBeforeUnmount(() => runner.dispose())
+// ── 布局尺寸（四条分割线） ────────────────────────────────────────────────────
+type SplitWhich = 'a' | 'b' | 'c' | 'd'
+
+/** 树宽（px） / 说明区高度（占主区百分比） / 三栏 px 比例权重 */
+const treeW = ref(SPLIT_A.def)
+const docPct = ref(SPLIT_B.def)
+const cols = ref<ColumnWeights>([...DEFAULTS.cols])
+/** 主区实测高度（px）。B 线要把像素位移换成百分比，必须知道分母；测不到时由换算函数自己退化。 */
+const mainH = ref(0)
+
+// 拖拽基线：SplitHandle 给的是**相对本次按下点**的累计位移，不是增量，
+// 所以每次 start 都记下当时的尺寸，move 时用「基线 + 位移」重算，而不是在上一帧结果上累加。
+let baseA = SPLIT_A.def
+let baseB = SPLIT_B.def
+let baseCols: ColumnWeights = [...DEFAULTS.cols]
+
+/** 外壳组件实例（用来量 .main-col / .bottom-row 的真实尺寸，而不是另存一份数字）。 */
+const shellRef = ref<{ $el?: unknown } | null>(null)
+
+function shellRoot(): HTMLElement | null {
+  const el = shellRef.value?.$el
+  return el instanceof HTMLElement ? el : null
+}
+
+function mainColEl(): HTMLElement | null {
+  return shellRoot()?.querySelector('.main-col') ?? null
+}
+
+function bottomRowEl(): HTMLElement | null {
+  return shellRoot()?.querySelector('.bottom-row') ?? null
+}
+
+/**
+ * 右下三栏的实测总宽。取不到（SSR / 首帧未布局 / 元素隐藏）时用 900 兜底：
+ * 900 比「三栏最小宽度之和」660 仍有 240px 余量，换算出的比例不会让某一栏瞬间贴到下限。
+ */
+function rowWidth(): number {
+  const el = bottomRowEl()
+  const width = el?.clientWidth ?? 0
+  return width > 0 ? width : 900
+}
+
+function measureMain() {
+  mainH.value = mainColEl()?.clientHeight ?? 0
+}
+
+const onWindowResize = () => measureMain()
+
+function onSplitStart(which: SplitWhich) {
+  if (which === 'a') {
+    baseA = treeW.value
+  } else if (which === 'b') {
+    // B 线的分母就是主区高度：按下时重新量一次，避免窗口改过大小、百分比换算出错。
+    measureMain()
+    baseB = docPct.value
+  } else {
+    baseCols = [...cols.value]
+  }
+}
+
+function onSplitMove(which: SplitWhich, delta: number) {
+  if (which === 'a') {
+    treeW.value = treeWidthFromDrag(baseA, delta)
+  } else if (which === 'b') {
+    docPct.value = docHeightFromDrag(baseB, delta, mainH.value)
+  } else {
+    cols.value = resizeColumns(baseCols, which, delta, rowWidth())
+  }
+}
+
+/**
+ * C / D 是同一份三栏权重的两个快照：三条权重是一个整体（改一栏必动两栏），
+ * 所以任何一次 C/D 拖拽结束都把**整份**权重同时写给 ap-lab:split:c 与 ap-lab:split:d。
+ * 读取时以 d 优先（见 onMounted 的注释），c 只是旧版本 / d 坏值时的兜底。
+ */
+function persistColumns() {
+  writeNumberArray(STORAGE_KEYS.splitC, [...cols.value])
+  writeNumberArray(STORAGE_KEYS.splitD, [...cols.value])
+}
+
+function onSplitEnd(which: SplitWhich) {
+  if (which === 'a') writeNumber(STORAGE_KEYS.splitA, treeW.value)
+  else if (which === 'b') writeNumber(STORAGE_KEYS.splitB, docPct.value)
+  else persistColumns()
+}
+
+/** 复位（Home / 双击）：回到 DEFAULTS 并立刻落盘 —— 否则刷新后旧尺寸又回来了。 */
+function onSplitReset(which: SplitWhich) {
+  if (which === 'a') {
+    treeW.value = DEFAULTS.a
+    writeNumber(STORAGE_KEYS.splitA, treeW.value)
+  } else if (which === 'b') {
+    docPct.value = DEFAULTS.b
+    writeNumber(STORAGE_KEYS.splitB, docPct.value)
+  } else {
+    cols.value = defaultColumns()
+    persistColumns()
+  }
+}
+
+/**
+ * 尺寸 → CSS 变量。绑在 AppShell 根节点上（单根组件，style 走 fallthrough），
+ * 于是 .shell 之下的所有面板都由这几个变量驱动，组件里不再各存一份宽度。
+ */
+const shellVars = computed(() => ({
+  '--tree-w': `${treeW.value}px`,
+  '--doc-h': `${docPct.value}%`,
+  '--w-code': String(cols.value[0]),
+  '--w-chat': String(cols.value[1]),
+  '--w-msg': String(cols.value[2]),
+}))
+
+/** 「这一格没存过」的哨兵：权重必须为正，负数不可能来自真实存储，用它区分「缺省」与「存了等分」。 */
+const ABSENT: ColumnWeights = [-1, -1, -1]
+
+onMounted(() => {
+  treeW.value = clampA(readNumber(STORAGE_KEYS.splitA, SPLIT_A.def))
+  docPct.value = clampB(readNumber(STORAGE_KEYS.splitB, SPLIT_B.def))
+
+  // c / d 都是「整份三栏权重」的快照；以 d 优先，因为 d 是最晚引入、也是 C/D 两条线共用写入的那份，
+  // c 只在旧版本（历史上只存 c）或 d 坏值时兜底 —— 两个都不可用时回默认等分。
+  const fromD = readNumberArray(STORAGE_KEYS.splitD, ABSENT)
+  const saved = fromD[0] > 0 ? fromD : readNumberArray(STORAGE_KEYS.splitC, ABSENT)
+  if (saved[0] > 0 && saved[1] > 0 && saved[2] > 0) {
+    cols.value = [saved[0], saved[1], saved[2]]
+  }
+
+  measureMain()
+  if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize)
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize)
+  runner.dispose()
+})
 </script>
 
 <template>
   <AppShell
+    ref="shellRef"
+    :style="shellVars"
     :section="scenario.section"
     :title="scenario.title"
     :status="status"
@@ -101,12 +255,8 @@ onBeforeUnmount(() => runner.dispose())
     :terminated-by="terminatedBy"
     :run-id="runId"
   >
-    <template #nav>
-      <ScenarioNav :items="navItems" :current="current" @select="selectScenario" />
-    </template>
-
     <!-- 页级横幅（U6 / U7）：文案真源在 src/render/banners.ts，模板只负责摆放与 testid。
-         位置在主体三栏之前；与运行结果栏里的 error-banner 同属「页面告警」一族。 -->
+         位置在主体之前；与运行结果栏里的 error-banner 同属「页面告警」一族。 -->
     <template #banners>
       <p v-if="staleBanner" data-testid="stale-banner" class="banner">{{ staleBanner.text }}</p>
       <p v-if="authorEstimateBanner" data-testid="author-estimate-banner" class="banner banner-note">
@@ -114,31 +264,88 @@ onBeforeUnmount(() => runner.dispose())
       </p>
     </template>
 
+    <template #tree>
+      <ScenarioTree :items="navItems" :current="current" @select="selectScenario" />
+    </template>
+
+    <template #split-a>
+      <SplitHandle
+        which="a"
+        orientation="vertical"
+        @start="onSplitStart('a')"
+        @move="onSplitMove('a', $event)"
+        @end="onSplitEnd('a')"
+        @reset="onSplitReset('a')"
+      />
+    </template>
+
     <template #doc>
       <DocPanel :doc="scenario.doc" :page-title="scenario.title" />
     </template>
 
-    <template #code>
-      <CodePane
-        :code="code"
-        :running="status === 'running'"
-        :runtime="scenario.runtime"
-        @update:code="code = $event"
-        @run="run('ok')"
-        @run-fail="run('fail')"
-        @reset="reset"
+    <template #split-b>
+      <SplitHandle
+        which="b"
+        orientation="horizontal"
+        @start="onSplitStart('b')"
+        @move="onSplitMove('b', $event)"
+        @end="onSplitEnd('b')"
+        @reset="onSplitReset('b')"
       />
     </template>
 
-    <template #run>
-      <RunPane
-        :events="events"
-        :cost="cost"
-        :violations="violations"
-        :error-text="errorText"
-        :run-id="runId"
-        :task-id="scenario.taskId"
+    <!-- 代码栏：编辑区 + 运行结果上下叠放（与旧版「代码 / 结果」两栏的信息层级一致，只是挪进同一格）。 -->
+    <template #code>
+      <div class="code-stack">
+        <CodePane
+          :code="code"
+          :running="status === 'running'"
+          :runtime="scenario.runtime"
+          @update:code="code = $event"
+          @run="run('ok')"
+          @run-fail="run('fail')"
+          @reset="reset"
+        />
+        <RunPane
+          :events="events"
+          :cost="cost"
+          :violations="violations"
+          :error-text="errorText"
+          :run-id="runId"
+          :task-id="scenario.taskId"
+        />
+      </div>
+    </template>
+
+    <template #split-c>
+      <SplitHandle
+        which="c"
+        orientation="vertical"
+        @start="onSplitStart('c')"
+        @move="onSplitMove('c', $event)"
+        @end="onSplitEnd('c')"
+        @reset="onSplitReset('c')"
       />
+    </template>
+
+    <!-- chat / message 是 C2b 的交付面，这里只放占位（本卡不实现聊天，也不伪造数据）。 -->
+    <template #chat>
+      <div class="placeholder" data-testid="chat-placeholder">聊天视图由 C2b 填充</div>
+    </template>
+
+    <template #split-d>
+      <SplitHandle
+        which="d"
+        orientation="vertical"
+        @start="onSplitStart('d')"
+        @move="onSplitMove('d', $event)"
+        @end="onSplitEnd('d')"
+        @reset="onSplitReset('d')"
+      />
+    </template>
+
+    <template #msg>
+      <div class="placeholder" data-testid="message-placeholder">message 树 / state / 日志由 C2b 填充</div>
     </template>
   </AppShell>
 </template>
@@ -146,11 +353,16 @@ onBeforeUnmount(() => runner.dispose())
 <style>
 /* ─────────────────────────────────────────────────────────────────────────────
    布局与断点（**单一真源**）：改栅格只改这一段。
-     <1100px         单栏堆叠，整页滚动
-     1100–1599px     两栏（代码 / 结果）；「说明」变成左侧抽屉，头部按钮开合
-     ≥1600px         三栏（说明 ≈420px / 代码 / 结果），三栏各自独立滚动
-   任何宽度都不许出现页面级横向滚动：栏一律 minmax(0,1fr) + min-width:0，
-   长内容靠 overflow-wrap / 内部 overflow-x 自行消化。
+
+     窄屏（<1280px）      主体纵向：树变成左侧抽屉（fixed，面板滑出/滑入）；三栏纵向堆叠；
+                          四条分割线隐藏（display:none）—— 手机上按像素调布局没有意义。
+     ≥1280px             树 | A线 | 主区（上：说明 34%；下：代码 | C线 | chat | D线 | message）
+
+   断点只有这一个：splitLayout.ts 的 isNarrow() 必须与这里的 1280 成对改。
+   桌面规则一律写在 @media (min-width: 1280px) 里（不用 max-width 写桌面：那样默认值一改就漏）。
+
+   任何宽度都不许出现页面级横向滚动：外层 overflow:hidden + 每个面板 min-width:0/min-height:0，
+   长内容（表格、代码、事件字段）由各自的内部 overflow 消化。
    ───────────────────────────────────────────────────────────────────────────── */
 :root {
   --bg: #ffffff;
@@ -159,8 +371,15 @@ onBeforeUnmount(() => runner.dispose())
   --line: #e3e3e8;
   --panel: #fbfbfd;
   --radius: 10px;
+  /* 字号下限（硬判据）：正文 15px、代码/标签 13px。全仓不许出现 12px 字号。 */
   --font-body: 15px;
   --font-code: 13px;
+  /* 四条分割线驱动的尺寸；运行期由 App.vue 的 shellVars 覆盖。 */
+  --tree-w: 260px;
+  --doc-h: 34%;
+  --w-code: 1;
+  --w-chat: 1;
+  --w-msg: 1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -187,21 +406,30 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* 拖拽分割线期间禁掉选区：否则拖过文字会选中一大片，松手后还留着高亮。
+   由 SplitHandle 在 <body> 上加/去这个类（组件里不该出现全局选择器）。 */
+.is-splitting {
+  user-select: none;
+}
+
 .shell {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .shell-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 18px;
+  padding: 10px 18px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
   min-width: 0;
+  flex: none;
 }
 
 .shell-title {
@@ -212,7 +440,7 @@ body {
 }
 
 .shell-section {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   letter-spacing: 0.05em;
 }
@@ -228,34 +456,17 @@ body {
 
 [data-testid='runner-status'] {
   margin-left: auto;
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   padding: 3px 10px;
   border-radius: 999px;
   background: rgba(127, 127, 127, 0.14);
   white-space: nowrap;
 }
 
-.doc-toggle {
-  display: none;
-  padding: 5px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--fg);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.shell-nav {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  min-width: 0;
-}
-
 .shell-banners {
   padding: 0 18px;
   min-width: 0;
+  flex: none;
 }
 
 /* 没有横幅时不留空行（16 页当前都没有 stale / author-estimate 声明）。 */
@@ -263,31 +474,106 @@ body {
   display: none;
 }
 
-.shell-body {
+/* ── 窄屏默认（<1280px）：纵向 + 树抽屉 ───────────────────────────────────── */
+.shell-main {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
-.col {
+/* 抽屉容器：fixed 覆盖层，本身不占栅格。面板的滑出/滑入与把手位置由 ScenarioTree 自己管
+   （把手必须留在视口里，所以 transform 不能挂在这一层，否则抽屉关着时就点不到开关）。 */
+.tree-col {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, 86vw);
+  z-index: 30;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-col {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.doc-area {
+  flex: 0 0 var(--doc-h);
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.bottom-row {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* 窄屏三栏叠起来放不下一屏：滚动发生在这一层（页面级滚动仍然是零）。 */
+  overflow-y: auto;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  /* 窄屏每格给一个可用下限（220px）——否则三栏平分 66% 视高，代码区只剩十几像素。 */
+  flex: 1 1 auto;
+  min-height: 220px;
+  min-width: 0;
+  overflow: hidden;
   border-top: 1px solid var(--line);
 }
 
-.col:first-child {
-  border-top: 0;
+/* 窄屏隐藏四条分割线：纵向堆叠下按像素调布局没有意义，键盘焦点也不该停在看不见的线上。 */
+[role='separator'] {
+  display: none;
 }
 
 .pane {
   min-width: 0;
+  min-height: 0;
   padding: 12px 16px;
 }
 
 /* 正文里的长 token（事件字段、URL）不许把栏撑宽。 */
 .pane :where(p, li, span, code) {
   overflow-wrap: anywhere;
+}
+
+/* 代码格：编辑区在上、运行结果在下（grid 给两行确定高度，子面板内部各自滚动）。 */
+.code-stack {
+  display: grid;
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* chat / message 占位（C2b 才填入真视图）：居中灰字，不假装有内容。 */
+.placeholder {
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* 横幅（U6 stale / U7 author-estimate）：两类同为页面级提示，用底色区分「过期」与「估计」。 */
@@ -298,7 +584,7 @@ body {
   border: 1px solid #f0d3a8;
   background: #fff4e5;
   color: #7a4b00;
-  font: 12px / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 13px / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .banner-note {
@@ -320,80 +606,60 @@ body {
   }
 }
 
-/* ── 1100px 起：两栏 + 说明抽屉 ───────────────────────────────────────────── */
-@media (min-width: 1100px) {
-  .shell {
-    height: 100dvh;
-    min-height: 0;
+/* ── 桌面（≥1280px）：树 | A线 | 主区（说明 34% + 三栏等分） ───────────────── */
+@media (min-width: 1280px) {
+  .shell-main {
+    flex-direction: row;
+  }
+
+  .tree-col {
+    position: static;
+    inset: auto;
+    flex: 0 0 var(--tree-w);
+    width: var(--tree-w);
+    min-width: 200px;
+    max-width: 420px;
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .doc-area {
+    border-bottom: 0;
+  }
+
+  .bottom-row {
+    flex-direction: row;
     overflow: hidden;
   }
 
-  .doc-toggle {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .shell-body {
-    flex: 1;
+  .cell {
+    /* 桌面上高度由 .bottom-row 决定，不需要下限（拖到极窄也是横向压缩，不是纵向）。 */
+    flex: 1 1 0;
     min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    overflow: hidden;
-  }
-
-  .col {
-    min-height: 0;
-    overflow: hidden;
     border-top: 0;
+  }
+
+  /* 三栏宽度 = 权重（px 比例）× 剩余空间；min-width 兜住「拖到极窄也不可读」。 */
+  .cell-code {
+    flex: var(--w-code) 1 0;
+    min-width: 220px;
+  }
+
+  .cell-chat {
+    flex: var(--w-chat) 1 0;
+    min-width: 220px;
     border-left: 1px solid var(--line);
   }
 
-  .col:first-child {
-    border-left: 0;
+  .cell-msg {
+    flex: var(--w-msg) 1 0;
+    min-width: 220px;
+    border-left: 1px solid var(--line);
   }
 
-  /* 三栏各自独立滚动：滚动发生在 .pane 上，栏本身不滚。 */
-  .pane {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-  }
-
-  /* 说明抽屉：脱离栅格（position:fixed），所以下面两栏各自占满半屏。 */
-  .col-doc {
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: min(420px, 86vw);
-    z-index: 30;
-    background: var(--bg);
-    border-left: 0;
-    box-shadow: 0 0 0 1px var(--line);
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
-  }
-
-  .col-doc.is-open {
-    transform: none;
-  }
-}
-
-/* ── 1600px 起：三栏（说明回到栅格第一列，抽屉按钮隐藏） ──────────────────── */
-@media (min-width: 1600px) {
-  .shell-body {
-    grid-template-columns: 420px minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .doc-toggle {
-    display: none;
-  }
-
-  .col-doc {
-    position: static;
-    transform: none;
-    width: auto;
-    box-shadow: none;
-    border-right: 1px solid var(--line);
+  /* 桌面恢复四条分割线（display 由这里统一给：组件里写 display 会压过窄屏的 display:none）。 */
+  [role='separator'] {
+    display: block;
   }
 }
 </style>
