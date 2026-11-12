@@ -5,19 +5,17 @@ import { execute } from './core'
 import { createFrameworkContext } from './framework'
 import type { Fixture } from './mock'
 import { fixtureSets } from '../fixtures'
+import { configOrThrow, readyConfig, type WorkerRequest } from './worker-boot'
 
 self.onmessage = async (ev: MessageEvent) => {
-  const { code, runId, fixtureKey, tone } = ev.data as {
-    code: string
-    runId: number
-    fixtureKey?: string
-    tone?: 'ok' | 'fail'
-  }
+  // 只收字符串 key：fixture 里是函数，过不了 structured clone
+  const { code, runId, fixtureKey, tone } = ev.data as WorkerRequest
   const fixture: Fixture | undefined = fixtureKey ? fixtureSets[fixtureKey]?.[tone === 'fail' ? 'fail' : 'ok'] : undefined
+  const loaded = await readyConfig()
   const trace = await execute({
     code,
     runId,
-    createContext: (emit) => createFrameworkContext(emit, fixture),
+    createContext: (emit) => createFrameworkContext(emit, fixture, configOrThrow(loaded)),
     modules: { '@langchain/langgraph': lg as unknown as Record<string, unknown> },
   })
   ;(self as unknown as { postMessage: (m: unknown) => void }).postMessage(trace)

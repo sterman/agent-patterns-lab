@@ -33,44 +33,59 @@ export function mockTool(name: string, args: Record<string, unknown>): string {
 }
 
 /**
- * mock provider 的 ctx。
+ * mock 档的「答案」：fixture 命中就用它，没命中才落兜底，并留下 FALLBACK_MARKER。
+ * 单独导出是因为 live 档回落时要用**同一份**兜底口径（fixture 优先、缺档才落关键词桩）：
+ * 回落的答案与 mock 档不一致，页面就会在 live/mock 之间给出两份语义不同的输出。
+ */
+export function mockAnswer(emit: Emit, fixture: Fixture, prompt: string): string {
+  const call = fixture.llm
+  if (call) return call(prompt)
+  emit({ type: 'note', text: FALLBACK_MARKER })
+  return mockLlm(prompt)
+}
+
+/**
+ * mock 档的 llm 实现。provider 的 mock 分支与 live 回落都复用它 ——
+ * 三处各写一份事件流就会漂移（快照门只钉得住其中一条）。
  *
- * 消息域（v6 C2a）：provider 是唯一知道「请求文本 / 回复文本 / 工具输出」的一方，
- * 所以由它把消息交给 runtime 的 record 通道（`emit.record`）落库。这条通道不占用户步数；
+ * 消息域（v6 C2a）：provider 是唯一知道「请求文本 / 回复文本」的一方，所以由它把消息
+ * 交给 runtime 的 record 通道（`emit.record`）落库。这条通道不占用户步数；
  * 直接拿裸 emit 调本函数的测试（例如只验注入物的探针页）没有 record，消息就不落库 ——
  * 这是有意的：消息域只属于真跑过的 provider 路径，不靠页面自述。
  *
  * 单次 llm 调用 = 一次单轮请求：先落 user（请求文本），再落 assistant（回复文本），
  * 这样「assistant 消息 ⇔ llm.call」双向都是一对一（抛异常的调用没有回复，也就没有 assistant 消息）。
  */
+export function createMockLlm(emit: Emit, fixture: Fixture = {}) {
+  const record = emit.record ?? (() => {})
+  return async (prompt: string) => {
+    // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
+    // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
+    emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
+    record({ role: 'user', content: prompt })
+    const out = mockAnswer(emit, fixture, prompt)
+    record({ role: 'assistant', content: out })
+    // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
+    emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
+    if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
+    return out
+  }
+}
+
+/**
+ * mock provider 的 ctx。`emit` 上可能挂着 runtime 的 record 通道（见我上面那段）；
+ * 露给页面的 emit 必须是**不带 record** 的薄包装 —— record 走的是「不占步数」的通道，
+ * 露给页面就等于给了一条绕开 maxSteps 的后门（ctx.emit.record 无限落消息）。
+ */
 export function createMockContext(emit: Emit, fixture: Fixture = {}): Record<string, unknown> {
   const record = emit.record ?? (() => {})
-  // 页面拿到的 emit 必须是**不带 record 通道**的薄包装：record 走的是「不占步数」的通道，
-  // 露给页面就等于给了一条绕开 maxSteps 的后门（ctx.emit.record 无限落消息）。
   const pageEmit = (e: Parameters<Emit>[0]) => emit(e)
-  const call = fixture.llm
-  const answer = (prompt: string) => {
-    if (call) return call(prompt)
-    emit({ type: 'note', text: FALLBACK_MARKER })
-    return mockLlm(prompt)
-  }
   // 记忆是 provider 侧的真实存储：写进去的读得回来（旧实现永远 hit:false，与页 8 的事件语义打架）。
   const store = new Map<string, unknown>()
   let toolCalls = 0
   return {
     emit: pageEmit,
-    llm: async (prompt: string) => {
-      // U11：promptChars 只到「等长」，等长异文/同长重排都会被当成同一次调用；
-      // promptHash 是输入内容的标识，proxy 复放时按它对齐（形态见 src/runtime/hash.ts）。
-      emit({ type: 'llm.call', model: 'mock', promptChars: prompt.length, promptHash: promptHash(prompt) })
-      record({ role: 'user', content: prompt })
-      const out = answer(prompt)
-      record({ role: 'assistant', content: out })
-      // cost_measured: mock 阶段一律 false —— 页面不许出现具体倍数（PM 的条件）
-      emit({ type: 'llm.result', model: 'mock', outputChars: out.length, cost_measured: false })
-      if (fixture.simulatedLatencyMs) emit({ type: 'note', text: `simulated-latency=${fixture.simulatedLatencyMs}ms` })
-      return out
-    },
+    llm: createMockLlm(emit, fixture),
     tool: async (name: string, args: Record<string, unknown>) => {
       emit({ type: 'tool.call', tool: name, argsShape: Object.keys(args).sort().join(',') })
       const out = mockTool(name, args)

@@ -3,7 +3,10 @@ dist
 .gate7-dist/
 .gate3-prod-dist/
 .banners-dist/
+.llm-artifact-dist/
 *.local
+# 本机凭据（DASHSCOPE_*）只放这里，见 .env.example；不进版本库，也不进构建产物
+.env
 .worktrees/
 
 # Node / Python 环境（本机生成，不入库；版本由 .nvmrc / .python-version 固定）

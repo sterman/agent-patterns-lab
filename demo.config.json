@@ -1,0 +1,10 @@
+{
+  "provider": "mock",
+  "models": {
+    "fast": "qwen3.8-flash",
+    "code": "deepseek-v4.1-flash-1017"
+  },
+  "temperature": 0.2,
+  "maxTokens": 512,
+  "timeoutMs": 30000
+}
