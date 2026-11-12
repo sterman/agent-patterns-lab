@@ -7,6 +7,8 @@ import { Annotation, END, MemorySaver, START, StateGraph } from '@langchain/lang
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
+  // 教学断言：mock 档失败即致命错误；live 档降级成 note{live-drift}（见 src/runtime/mock.ts）
+  expect: (cond: boolean, code: string, detail?: string) => boolean
 }
 
 const TASK = '整理一份发布说明'
@@ -87,5 +89,8 @@ export default async function run(ctx: Ctx) {
   // 不可恢复：检查点里只有一句自由文本。只能整轮重跑 —— 而重跑会把 fetch 的副作用再做一遍。
   await app.invoke({}, { configurable: { thread_id: 'durable-run-retry' } })
   ctx.emit({ type: 'note', text: `marker:durable-run 检查点不可解析 重跑 ${STEPS.length} 步` })
-  throw new Error('non-resumable-state: 检查点里没有可反序列化的进度，只能整轮重跑')
+  // 走到这一行本身就等于「检查点不可反序列化」，所以断言条件是字面 false。
+  // mock 档（fixture 让检查点退回自由文本）＝本页教学点，致命错误；live 档模型可能就不写 JSON
+  // → 输出差异，记 live-drift 后按「整轮重跑」收尾（重跑已经发生，事件流里看得见）。
+  ctx.expect(false, 'non-resumable-state', '检查点里没有可反序列化的进度，只能整轮重跑')
 }

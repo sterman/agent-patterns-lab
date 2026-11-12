@@ -7,10 +7,15 @@ interface Ctx {
 }
 
 const WINDOW = 2 // 上下文里只放得下 2 条记忆
+// 只演示**最近 4 轮**：mock 档两档分别是 2 轮 / 4 轮，全在范围内 → 事件流逐字节不变；
+// 而 live 档模型对「切分对话历史」会吐任意长度的历史（实测一口气 13 行以上），
+// 不设上限就会把 40 步预算吃光（实测 live ok 档 steps-over-max，页面以 error 收场）。
+// 本页的教学点是「没有淘汰策略」，与历史有多长无关，所以按最近 N 轮截断。
+const MAX_TURNS = 4
 const QUESTION = '退货政策是什么'
 
 export default async function run(ctx: Ctx) {
-  const history = (await ctx.llm('切分对话历史')).split('\n').filter(Boolean)
+  const history = (await ctx.llm('切分对话历史')).split('\n').filter(Boolean).slice(-MAX_TURNS)
   ctx.emit({ type: 'step', name: `记忆：${history.length} 轮对话` })
 
   const store: { key: string; value: string }[] = []

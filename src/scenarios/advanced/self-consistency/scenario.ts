@@ -6,6 +6,8 @@
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
+  // 教学断言：mock 档失败即致命错误；live 档降级成 note{live-drift}（见 src/runtime/mock.ts）
+  expect: (cond: boolean, code: string, detail?: string) => boolean
 }
 
 const QUESTION = '库存 120 件、每天卖 7 件，第几天会低于 10 件？只回答数字。'
@@ -32,10 +34,10 @@ export default async function run(ctx: Ctx) {
     if (votes.length === 2 && votes[0] === votes[1]) break
   }
   // 这页的判据是「全票一致才收」：2:1 也算分裂，结论会取决于先抽到哪一票。
-  if (!votes.every((v) => v === votes[0])) {
-    ctx.emit({ type: 'guard.block', rule: 'vote-disagreement' })
-    throw new Error(`vote-disagreement: 票=${votes.join('/')}（结论由先抽到的那一票决定，不由证据决定）`)
-  }
+  // mock 档（固定 fixture）分票就是致命错误；live 档分票是模型的采样差异 → 记证据后降级成 live-drift。
+  const agreed = votes.every((v) => v === votes[0])
+  if (!agreed) ctx.emit({ type: 'guard.block', rule: 'vote-disagreement' })
+  ctx.expect(agreed, 'vote-disagreement', `票=${votes.join('/')}（结论由先抽到的那一票决定，不由证据决定）`)
 
   // 全票一致 ≠ 答案正确：样本相关时，同一个错答案会被原样复述几遍（silent 侧）。
   // 投票器手里没有独立信号，只能靠一道**不依赖模型**的质量门兜底 ——

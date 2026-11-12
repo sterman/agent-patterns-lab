@@ -55,6 +55,9 @@ export interface Trace {
   messages?: Msg[]
   terminatedBy: TerminatedBy
   declared?: Declared
+  // 只有主线程的超时桩会带：本次运行**实际用的**整页上限（ms）。
+  // 页面显示「执行超时（ns）」必须读它 —— 再算一遍就会与真正生效的值漂移。
+  timeoutMs?: number
 }
 
 const TYPES = Object.keys(raw.types)

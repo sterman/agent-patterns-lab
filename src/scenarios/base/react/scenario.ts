@@ -5,6 +5,8 @@ interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
   tool: (name: string, args: Record<string, unknown>) => Promise<string>
+  // 教学断言：mock 档失败即致命错误；live 档降级成 note{live-drift}（见 src/runtime/mock.ts）
+  expect: (cond: boolean, code: string, detail?: string) => boolean
 }
 
 export const tools = ['lookup', 'calculator']
@@ -22,10 +24,11 @@ export default async function run(ctx: Ctx) {
     const args = pick === 'lookup' ? { query: QUESTION, source: 'statistics' } : { expression: '2024' }
     const out = await ctx.tool(pick, args)
     // 可核验 = 工具结果带来源字段。没有来源的结果不能被当成事实往下一步传。
-    if (!out.includes('"source"')) {
-      ctx.emit({ type: 'guard.block', rule: 'unverifiable-tool-result' })
-      throw new Error('unverifiable-tool-result: 工具结果没有来源字段，不能当作事实')
-    }
+    // 工具名是模型选的：live 档它可能选 calculator（结果里没有 source），这是模型的输出差异、
+    // 不是运行故障 —— 两档都记类型化证据，但只有 mock 档把它判成 error，live 档降级后按「没拿到事实」收尾。
+    const verifiable = out.includes('"source"')
+    if (!verifiable) ctx.emit({ type: 'guard.block', rule: 'unverifiable-tool-result' })
+    if (!ctx.expect(verifiable, 'unverifiable-tool-result', '工具结果没有来源字段，不能当作事实')) return
     ctx.emit({ type: 'note', text: `marker:react 收尾 tool=${pick}` })
     return
   }

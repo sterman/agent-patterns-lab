@@ -4,6 +4,8 @@
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>
+  // 教学断言：mock 档失败即致命错误；live 档降级成 note{live-drift}（见 src/runtime/mock.ts）
+  expect: (cond: boolean, code: string, detail?: string) => boolean
 }
 
 const PROMPT = '把要点整理成 JSON，键名全小写：{"title": string, "steps": string[]}'
@@ -17,12 +19,14 @@ export default async function run(ctx: Ctx) {
     // 具名包装：运行时只把 `error: ` + 原 message 收成 note（src/runtime/core.ts:96-98），
     // JSON.parse 的 SyntaxError 原文（Unexpected token …）不含 json-parse-failed ——
     // 不包装就取不到本页的定位证据（fixture.no-evidence）。
+    // **这不是教学断言而是真异常**（语法层崩溃，没人接得住）：live 档也照样 error，不走 ctx.expect。
     throw new Error('json-parse-failed: ' + (e as Error).message)
   }
   const obj = parsed as Record<string, unknown> | null
-  if (typeof obj?.title !== 'string' || !Array.isArray(obj?.steps)) {
-    ctx.emit({ type: 'guard.block', rule: 'schema-mismatch' })
-    throw new Error('schema-mismatch: 键名或类型漂移')
-  }
+  // 语义层：键名/类型漂移。字段校验比对的是模型的输出形状，live 档漂移属输出差异
+  // → 记 guard.block 后降级成 live-drift（且不谎称「一轮通过」）；mock 档仍是致命错误（本页教学点）。
+  const shapeOk = typeof obj?.title === 'string' && Array.isArray(obj?.steps)
+  if (!shapeOk) ctx.emit({ type: 'guard.block', rule: 'schema-mismatch' })
+  if (!ctx.expect(shapeOk, 'schema-mismatch', '键名或类型漂移')) return
   ctx.emit({ type: 'note', text: 'marker:structured 一轮通过' })
 }
