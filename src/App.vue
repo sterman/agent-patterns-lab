@@ -24,7 +24,9 @@ const runId = ref(0)
 const violations = ref<string[]>([])
 const errorText = ref<string | null>(null)
 const cost = ref<CostBreakdown | null>(null)
-const runner = createRunner(5000)
+// [PM 临时补丁 2026-11-12] live 档每步 0.7–3s、一页多次调用，5s 上限必然超时。
+// 正式实现由 C4-fix 卡交付（按 demo.config.json 的 timeoutMs 派生，mock 档仍收紧到 5s）。
+const runner = createRunner(60_000)
 
 // 页级横幅（U6 stale / U7 author-estimate）：判据与文案都在 src/render/banners.ts，
 // 这里只负责「当前页的 front-matter 是哪一份」。当前页的 doc.md 由 registry 以 ?raw 打包进来，
