@@ -17,6 +17,7 @@ import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/r
 import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
 import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/cost-budget/fixtures'
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
+import { fail as loopFail, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
@@ -42,4 +43,6 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   'durable-run': { ok: durOk, fail: durFail },
   // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。
   'cost-budget': { ok: costOk, fail: costFailSilent },
+  // 两档页（mechanism 主档 + silent 专项档）：worker 只认 ok/fail 两位，fail 位绑主档（与 registry 一致）。
+  'loop-interop': { ok: loopOk, fail: loopFail },
 }

@@ -1,6 +1,6 @@
 # 模式目录 v1.0（AIM 维护；大纲真源）
 
-用途：为 20 页场景提供**大纲真源**（**落地进度：16 页** = §1 的 10 行 + §2 的 6 行；剩余 4 页未建页，分母一律按 16 计，别再拿 20 当分母）。任何一页必须能映射到 `events.schema.json` 的类型白名单；
+用途：为 20 页场景提供**大纲真源**（**落地进度：17 页** = §1 的 10 行 + §2 的 7 行；剩余 3 页未建页，分母一律按 17 计，别再拿 20 当分母）。任何一页必须能映射到 `events.schema.json` 的类型白名单；
 映射不上的模式不写页，或先改契约。**契约即大纲**，不要先长页面再补事件。
 
 口径（与 `docs/acceptance-gates.md` v2 对齐，冲突以 v2 为准）：
@@ -27,7 +27,7 @@
 | 9 | 护栏 / 守卫 | `guard.block` `note` | — | ≈0 | 已落地（手写） | `src/scenarios/quality/guardrails/doc.md` | `stale_rule_definition` |
 | 10 | HITL | `hitl.ask` `hitl.answer` | — | 人时 | 已落地（手写） | `src/scenarios/quality/hitl/doc.md` | `approval_fatigue` |
 
-## 2. 组合 / 进阶（6 页，必须建立在核心页之上）
+## 2. 组合 / 进阶（7 页，必须建立在核心页之上）
 
 | # | 模式 | 事件类型 | 关键前提 | 落地 | doc | fails_when 标签 |
 |---|---|---|---|---|---|---|
@@ -37,6 +37,7 @@
 | 14 | RAG | `tool.call` `tool.result` `note` | 检索命中率可测 | 已落地（手写） | `src/scenarios/advanced/rag/doc.md` | `unsupported_by_retrieval` |
 | 15 | durable run | `run.start` `run.end` `step` | 崩溃可恢复 | 已落地（框架） | `src/scenarios/orchestration/durable-run/doc.md` | `non_resumable_state` |
 | 16 | 成本/延迟预算 | `llm.call` `llm.result` `note` | 需 `llm.result.outputChars` | 已落地（手写） | `src/scenarios/quality/cost-budget/doc.md` | `unmeasured_cost` |
+| 17 | 跨 loop 交互（工艺报价 ↔ 排产） | `handoff` `hitl.ask` `hitl.answer` `step` | 反向回边 + 回边处人审 | 已落地（手写） | `src/scenarios/orchestration/loop-interop/doc.md` | `no_checkpoint_between_steps` `no_termination_condition` |
 
 ## 3. fails_when 受控词表（新增标签要改本节）
 

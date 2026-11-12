@@ -2,7 +2,7 @@
 // 列表顺序 = docs/pattern-catalog.md 的页号：1 prompt-chaining / 2 routing / 3 parallelization /
 // 4 orchestrator-workers / 5 evaluator-optimizer / 6 react / 7 structured-output / 8 memory /
 // 9 guardrails / 10 hitl / 11 supervisor / 12 reflection / 13 self-consistency / 14 rag /
-// 15 durable-run / 16 cost-budget。
+// 15 durable-run / 16 cost-budget / 17 loop-interop。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
@@ -51,6 +51,9 @@ import ragDoc from './scenarios/advanced/rag/doc.md?raw'
 import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
 import refDoc from './scenarios/advanced/reflection/doc.md?raw'
 import { fail as scFail, failSilent as scFailSilent, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
+import loopCode from './scenarios/orchestration/loop-interop/scenario.ts?raw'
+import loopDoc from './scenarios/orchestration/loop-interop/doc.md?raw'
+import { fail as loopFail, failSilent as loopFailSilent, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export interface Scenario {
@@ -221,5 +224,16 @@ export const scenarios: Scenario[] = [
     runtime: 'hand-written',
     // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。
     fixtures: { ok: costOk, fail: costFailSilent },
+  },
+  {
+    id: 'loop-interop',
+    title: '跨 loop 交互（工艺报价 ↔ 排产）',
+    section: '编排与协作',
+    code: loopCode,
+    doc: loopDoc,
+    runtime: 'hand-written',
+    // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 回边无上限踢到预算耗尽（mechanism），
+    // 专项档 failSilent = 台账读不回来、重入重复副作用（silent）。UI 的「跑失效态」仍走主档 fail。
+    fixtures: { ok: loopOk, fail: loopFail, failSilent: loopFailSilent },
   },
 ]

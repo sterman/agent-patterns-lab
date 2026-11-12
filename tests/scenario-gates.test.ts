@@ -44,9 +44,9 @@ interface Expected {
 }
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
-// 覆盖 registry 全 16 页（手写 13 + 框架 3：orchestrator-workers / supervisor / durable-run）。
+// 覆盖 registry 全 17 页（手写 14 + 框架 3：orchestrator-workers / supervisor / durable-run）。
 // 只有 silent 档的页（routing / memory / hitl / rag / cost-budget）fail 位跑的是它的专项档：
-// terminatedBy 仍是 completed，判据是质量门那条 guard.block。两档页（页 1 / 5 / 12 / 13）的
+// terminatedBy 仍是 completed，判据是质量门那条 guard.block。两档页（页 1 / 5 / 12 / 13 / 17）的
 // 主档 fail 走 mechanism/model-flake，silent 侧另有 failSilent 专项档与 silent 金值。
 const EXPECTED: Record<string, Expected> = {
   'prompt-chaining': {
@@ -126,6 +126,13 @@ const EXPECTED: Record<string, Expected> = {
     ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:成本口径 输入=86 输出=54 合计=140 预算=300 段=5' } },
     fail: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:unmeasured-cost' } },
   },
+  'loop-interop': {
+    ok: { terminatedBy: 'completed', marker: { type: 'note', text: 'marker:loop-interop 回边 1 次 产能锁 1 次 工单 WO-2311' } },
+    // 主档 fail（mechanism）：回边无上限 → 两个 loop 互相踢 → 撞 §1.1 的预算证据（与页 5/6/11/12 同名档同形）
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'steps-over-max' } },
+    // 专项档 failSilent（silent）：台账读不回来 → 重入把产能锁再做一遍 → completed + 质量门
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:reentrant-duplicate' } },
+  },
 }
 
 // 类型化匹配：先比事件类型，再比该类型的字段（精确相等或具名前缀）。没有「整条 trace」这条通道。
@@ -148,7 +155,7 @@ const showEvidence = (w: Evidence): string => {
 
 const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 'note' && String(e.text).includes(needle))
 
-describe('门 2b：scenario:fixture-marker（全 16 页 ok / fail 两态）', () => {
+describe('门 2b：scenario:fixture-marker（全 17 页 ok / fail 两态）', () => {
   for (const s of scenarios) {
     it(`${s.id} · ok 态：completed + 本页 ok marker + 契约干净`, async () => {
       const expected = EXPECTED[s.id]

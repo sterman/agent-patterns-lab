@@ -108,7 +108,7 @@ describe('U6/U7 · 解析层：frontOfDoc（从 doc.md 原文取 stale / cost.so
   })
 
   it('分母护栏：现网每页的 cost.source 都读得出来（解析器整体失效时这里红，不靠空的 [] 充绿）', () => {
-    expect(scenarios.length).toBe(16)
+    expect(scenarios.length).toBe(17)
     const unreadable: string[] = []
     for (const s of scenarios) {
       const front = frontOfDoc(s.doc)
@@ -119,7 +119,7 @@ describe('U6/U7 · 解析层：frontOfDoc（从 doc.md 原文取 stale / cost.so
     expect(unreadable, `以下页面的 cost.source 解析不出来：\n${unreadable.join('\n')}`).toEqual([])
   })
 
-  it('事实锚：现网 16 页没有任何一页声明 stale / author-estimate，所以横幅为 0 条', () => {
+  it('事实锚：现网 17 页没有任何一页声明 stale / author-estimate，所以横幅为 0 条', () => {
     // 这不是门，是「不许靠改页面数据让测试绿」的事实锚：本卡的全部用例都用合成 front-matter。
     // 哪天某页真加了声明（横幅应当出现），这条会红 —— 届时按新事实改这条，而不是让它悄悄变绿。
     const withBanners = scenarios.filter((s) => bannersFor(frontOfDoc(s.doc)).length > 0).map((s) => s.id)

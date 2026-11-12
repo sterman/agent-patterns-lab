@@ -3,7 +3,7 @@
 // （`fail-fixtures.json` 的 silent 条目 + `tests/scenario-gates.test.ts` 的 silent 金值），本文件不重复。
 //
 // 四类必须证明的事：
-//   1. 绿基线：真实 16 页全量跑仍是 EXIT=0（新规则没有误伤现状）。
+//   1. 绿基线：真实 17 页全量跑仍是 EXIT=0（新规则没有误伤现状）。
 //   2. 判据本身能红：每条规则各有一条真红用例，且违规码与定位正确。
 //   3. 信号不是自证：U5 的信号来自页面源码 token，U3 的基线来自 fixtures.ts —— 都由 CLI 端到端证明。
 //   4. 变异可红：临时 doc「去基线却仍写倍数」「用 Math 却声明 []」→ EXIT=1。
@@ -32,7 +32,7 @@ const cli = (...args: string[]) => gateSpawn(args, { script: SCRIPT })
 // ── U5：注入源信号 ────────────────────────────────────────────────────────────
 
 describe('U5 · 注入源从页面源码取（词法器，不是正则）', () => {
-  it('真实 16 页源码当前都没引用注入源（与各处 injected_globals: [] 一致）', () => {
+  it('真实 17 页源码当前都没引用注入源（与各处 injected_globals: [] 一致）', () => {
     for (const s of scenarios) {
       const r = detectInjectedGlobals(s.code)
       expect(r.sources, `页 ${s.id} 的源码引用了注入源：${JSON.stringify(r.hits)}（要么改源码，要么改 doc 的 injected_globals）`).toEqual([])
@@ -240,10 +240,10 @@ describe('端到端变异（CLI）', () => {
     expect(r2.stdout).toContain('[cost.premium-wording]')
   })
 
-  it('真实 16 页全量：新规则不误伤 → EXIT=0', () => {
+  it('真实 17 页全量：新规则不误伤 → EXIT=0', () => {
     const r = cli('--now', '2026-11-08')
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=21/21')
+    expect(r.stdout).toContain('fixtures=23/23')
   })
 })
 
