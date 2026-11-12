@@ -1,10 +1,17 @@
 <script setup lang="ts">
+// 编排层：持有全部业务状态（当前页 / 代码 / 事件 / 状态 / 成本），把槽位分给五个组件。
+// 组件只负责呈现，判据都在 src/runtime/** 与 src/render/**（本卡不改这两个目录的既有语义）。
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { scenarios } from './registry'
 import { createRunner } from './runtime/runner'
 import { validate, type Ev } from './runtime/schema'
 import { costBreakdown, type CostBreakdown } from './runtime/cost'
 import { bannersFor, frontOfDoc } from './render/banners'
+import AppShell from './components/AppShell.vue'
+import ScenarioNav from './components/ScenarioNav.vue'
+import DocPanel from './components/DocPanel.vue'
+import CodePane from './components/CodePane.vue'
+import RunPane from './components/RunPane.vue'
 
 const current = ref(0)
 const scenario = computed(() => scenarios[current.value])
@@ -21,7 +28,9 @@ const runner = createRunner(5000)
 
 // 页级横幅（U6 stale / U7 author-estimate）：判据与文案都在 src/render/banners.ts，
 // 这里只负责「当前页的 front-matter 是哪一份」。当前页的 doc.md 由 registry 以 ?raw 打包进来，
-// 所以横幅跟着下拉框切页，不需要任何运行时请求。
+// 所以横幅跟着导航切页，不需要任何运行时请求。
+// 横幅留在 App.vue 而不是挪进组件：tests/banners.test.ts 的相接层断言逐字钉住本文件的
+// `data-testid` 与 `bannersFor` 导入（只有产物字节里真有这两段，才算「真的接线」）。
 const banners = computed(() => bannersFor(frontOfDoc(scenario.value.doc)))
 // 两条横幅各取一个具名 computed：模板里就能各自挂一个字面量 data-testid，
 // 删掉任意一段渲染都会被 tests/banners.test.ts 的静态断言抓出来（「函数在、没接线」也算红）。
@@ -33,6 +42,8 @@ const statusText = computed(() => {
   if (status.value === 'terminated') return `terminated:${terminatedBy.value}`
   return status.value
 })
+
+const navItems = computed(() => scenarios.map((s) => ({ id: s.id, title: s.title, section: s.section })))
 
 async function run(tone: 'ok' | 'fail' = 'ok') {
   status.value = 'running'
@@ -69,79 +80,318 @@ function reset() {
   status.value = 'idle'
 }
 
+/** 切页 = 换 current + 重置（代码跟着换成新页的 scenario.ts，事件与成本清空）。 */
+function selectScenario(index: number) {
+  if (index < 0 || index >= scenarios.length || index === current.value) return
+  current.value = index
+  reset()
+}
+
 onBeforeUnmount(() => runner.dispose())
 </script>
 
 <template>
-  <main>
-    <header>
-      <h1>{{ scenario.section }} · {{ scenario.title }}</h1>
-      <select data-testid="scenario-select" v-model.number="current" @change="reset()">
-        <option v-for="(s, i) in scenarios" :key="s.id" :value="i">{{ s.title }}</option>
-      </select>
-      <span data-testid="runner-status" :data-state="status" :data-terminated-by="terminatedBy ?? undefined" :data-run-id="runId">{{ statusText }}</span>
-    </header>
+  <AppShell
+    :section="scenario.section"
+    :title="scenario.title"
+    :status="status"
+    :status-text="statusText"
+    :terminated-by="terminatedBy"
+    :run-id="runId"
+  >
+    <template #nav>
+      <ScenarioNav :items="navItems" :current="current" @select="selectScenario" />
+    </template>
 
     <!-- 页级横幅（U6 / U7）：文案真源在 src/render/banners.ts，模板只负责摆放与 testid。
-         位置在页面内容（.grid）之前；与内容区里的 error-banner 同属「页面告警」一族。 -->
-    <p v-if="staleBanner" data-testid="stale-banner" class="banner">{{ staleBanner.text }}</p>
-    <p v-if="authorEstimateBanner" data-testid="author-estimate-banner" class="banner banner-note">
-      {{ authorEstimateBanner.text }}
-    </p>
+         位置在主体三栏之前；与运行结果栏里的 error-banner 同属「页面告警」一族。 -->
+    <template #banners>
+      <p v-if="staleBanner" data-testid="stale-banner" class="banner">{{ staleBanner.text }}</p>
+      <p v-if="authorEstimateBanner" data-testid="author-estimate-banner" class="banner banner-note">
+        {{ authorEstimateBanner.text }}
+      </p>
+    </template>
 
-    <section class="grid">
-      <div>
-        <textarea data-testid="code-editor" v-model="code" spellcheck="false" />
-        <div class="bar">
-          <button data-testid="run" @click="run('ok')" :disabled="status === 'running'">运行</button>
-          <button data-testid="run-fail" @click="run('fail')" :disabled="status === 'running'">跑失效态</button>
-          <button data-testid="reset" @click="reset">重置</button>
-        </div>
-      </div>
-      <div>
-        <ol data-testid="event-log" :data-run-id="runId">
-          <li v-for="(e, i) in events" :key="i">
-            <code>{{ e.type }}</code>
-            <span>{{ Object.entries(e).filter(([k]) => k !== 'type').map(([k, v]) => `${k}=${v}`).join(' ') }}</span>
-          </li>
-        </ol>
-        <p v-if="cost" data-testid="cost-ratio">
-          <!-- 每个比值元素都带 data-ratio + data-task-id：门 3（e2e:cost-render-matches-events）逐个重算并比对。
-               三个数的分母各不相同，不许横向比较；mock 阶段一律标「未实测」，不是 token 倍数。 -->
-          <span data-ratio="step" :data-task-id="scenario.taskId ?? ''" class="ratio">
-            步进放大 ≈{{ cost.stepRatio }}×
-          </span>
-          <span v-if="cost.premiumRatio !== null" data-ratio="premium" :data-task-id="scenario.taskId ?? ''" class="ratio">
-            对比单次直调 ≈{{ cost.premiumRatio }}×
-          </span>
-          <span data-ratio="work" :data-task-id="scenario.taskId ?? ''" class="ratio">
-            空转 {{ cost.workRatio }}×（handoff {{ cost.handoffs }} / 调用 {{ cost.calls }}）
-          </span>
-        </p>
-        <p v-if="violations.length || errorText" data-testid="error-banner">
-          {{ violations.length ? '契约违规：' + violations.join(' / ') : errorText }}
-        </p>
-      </div>
-    </section>
-  </main>
+    <template #doc>
+      <DocPanel :doc="scenario.doc" :page-title="scenario.title" />
+    </template>
+
+    <template #code>
+      <CodePane
+        :code="code"
+        :running="status === 'running'"
+        :runtime="scenario.runtime"
+        @update:code="code = $event"
+        @run="run('ok')"
+        @run-fail="run('fail')"
+        @reset="reset"
+      />
+    </template>
+
+    <template #run>
+      <RunPane
+        :events="events"
+        :cost="cost"
+        :violations="violations"
+        :error-text="errorText"
+        :run-id="runId"
+        :task-id="scenario.taskId"
+      />
+    </template>
+  </AppShell>
 </template>
 
 <style>
-body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; color: #1c1c1e; }
-main { max-width: 1100px; margin: 0 auto; padding: 24px; }
-header { display: flex; align-items: baseline; gap: 16px; }
-[data-testid='runner-status'] { font: 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 999px; background: #eef; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
-textarea { width: 100%; height: 420px; font: 13px/1.6 ui-monospace, monospace; padding: 12px; border: 1px solid #d7d7dc; border-radius: 8px; resize: vertical; }
-.bar { display: flex; gap: 8px; margin-top: 8px; }
-button { padding: 6px 14px; border: 1px solid #c9c9d1; border-radius: 6px; background: #fff; cursor: pointer; }
-button[data-testid='run'] { background: #1c1c1e; color: #fff; border-color: #1c1c1e; }
-ol { margin: 0; padding: 12px; height: 420px; overflow: auto; border: 1px solid #e3e3e8; border-radius: 8px; font: 12px/1.7 ui-monospace, monospace; list-style: none; }
-li { display: flex; gap: 8px; }
-[data-testid='error-banner'] { color: #b3261e; font: 12px ui-monospace, monospace; }
+/* ─────────────────────────────────────────────────────────────────────────────
+   布局与断点（**单一真源**）：改栅格只改这一段。
+     <1100px         单栏堆叠，整页滚动
+     1100–1599px     两栏（代码 / 结果）；「说明」变成左侧抽屉，头部按钮开合
+     ≥1600px         三栏（说明 ≈420px / 代码 / 结果），三栏各自独立滚动
+   任何宽度都不许出现页面级横向滚动：栏一律 minmax(0,1fr) + min-width:0，
+   长内容靠 overflow-wrap / 内部 overflow-x 自行消化。
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --bg: #ffffff;
+  --fg: #1c1c1e;
+  --muted: #5c5c66;
+  --line: #e3e3e8;
+  --panel: #fbfbfd;
+  --radius: 10px;
+  --font-body: 15px;
+  --font-code: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181d;
+    --fg: #e8e8ee;
+    --muted: #9a9aa6;
+    --line: #2a2d36;
+    --panel: #1c1f26;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  /* 正文下限 15px（卡里的硬要求），行高 1.65 便于在 4K 上读长文。 */
+  font: var(--font-body) / 1.65 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: 0;
+}
+
+.shell-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  min-width: 0;
+}
+
+.shell-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.shell-section {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+.shell-head h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-testid='runner-status'] {
+  margin-left: auto;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+  white-space: nowrap;
+}
+
+.doc-toggle {
+  display: none;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.shell-nav {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.shell-banners {
+  padding: 0 18px;
+  min-width: 0;
+}
+
+/* 没有横幅时不留空行（16 页当前都没有 stale / author-estimate 声明）。 */
+.shell-banners:empty {
+  display: none;
+}
+
+.shell-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.col:first-child {
+  border-top: 0;
+}
+
+.pane {
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+/* 正文里的长 token（事件字段、URL）不许把栏撑宽。 */
+.pane :where(p, li, span, code) {
+  overflow-wrap: anywhere;
+}
+
 /* 横幅（U6 stale / U7 author-estimate）：两类同为页面级提示，用底色区分「过期」与「估计」。 */
-.banner { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #f0d3a8; background: #fff4e5; color: #7a4b00; font: 12px/1.6 ui-monospace, monospace; }
-.banner-note { border-color: #c9d8f5; background: #eef4ff; color: #1f3f6d; }
-.ratio { margin-right: 12px; font: 12px ui-monospace, monospace; }
-@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+.banner {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #f0d3a8;
+  background: #fff4e5;
+  color: #7a4b00;
+  font: 12px / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.banner-note {
+  border-color: #c9d8f5;
+  background: #eef4ff;
+  color: #1f3f6d;
+}
+
+@media (prefers-color-scheme: dark) {
+  .banner {
+    border-color: #5a4321;
+    background: #2a2113;
+    color: #f0c98a;
+  }
+  .banner-note {
+    border-color: #2c3a55;
+    background: #18202e;
+    color: #a9c4ee;
+  }
+}
+
+/* ── 1100px 起：两栏 + 说明抽屉 ───────────────────────────────────────────── */
+@media (min-width: 1100px) {
+  .shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .doc-toggle {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .shell-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .col {
+    min-height: 0;
+    overflow: hidden;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .col:first-child {
+    border-left: 0;
+  }
+
+  /* 三栏各自独立滚动：滚动发生在 .pane 上，栏本身不滚。 */
+  .pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  /* 说明抽屉：脱离栅格（position:fixed），所以下面两栏各自占满半屏。 */
+  .col-doc {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(420px, 86vw);
+    z-index: 30;
+    background: var(--bg);
+    border-left: 0;
+    box-shadow: 0 0 0 1px var(--line);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .col-doc.is-open {
+    transform: none;
+  }
+}
+
+/* ── 1600px 起：三栏（说明回到栅格第一列，抽屉按钮隐藏） ──────────────────── */
+@media (min-width: 1600px) {
+  .shell-body {
+    grid-template-columns: 420px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .doc-toggle {
+    display: none;
+  }
+
+  .col-doc {
+    position: static;
+    transform: none;
+    width: auto;
+    box-shadow: none;
+    border-right: 1px solid var(--line);
+  }
+}
 </style>
