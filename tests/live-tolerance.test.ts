@@ -187,10 +187,14 @@ describe('超时文案带实际值', () => {
 })
 
 describe('live 档教学断言降级（ok 档不得被判 error）', () => {
-  // 大纲两行、扩写完全不引用要点 → prompt-chaining 的结构契约必破（这正是 PM 现场看到的那条：
-  // live 跑通 4 次真实调用、消息域完整，却以 error: checkpoint-failed 收场）。
+  // 大纲两行、审阅意见完全不引用条款 → prompt-chaining 的结构契约必破（这正是 PM 现场看到的那条：
+  // live 跑通 3 次真实调用、消息域完整，却以 error: checkpoint-failed 收场）。
+  // ⚠ C5b1 把提示词改成合同审阅场景（盘点 → 逐条意见）后，这里的桩必须跟着认新前缀：
+  //   盘点那一步以「你是采购部合同审阅助理」开头，审阅那一步以「条款：」开头。
   const driftingReply = (prompt: string) =>
-    prompt.startsWith('列出') ? '导入\n方法' : '这段扩写与要点无关，但格式完全正确。'
+    prompt.startsWith('条款：')
+      ? '这份合同整体风险可控，但有几处表述需要注意。'
+      : '价格调价机制｜3.1\n交期与违约金｜5.4'
 
   it('live 档：契约破 → completed + live-drift note（证据、消息域、契约校验都还在）', async () => {
     const trace = await runWithLiveProvider(page('prompt-chaining').code, driftingReply)

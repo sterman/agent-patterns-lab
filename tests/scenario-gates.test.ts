@@ -273,7 +273,9 @@ describe('成本口径：唯一实现 + 金值，不靠测试自己复算', () =
   it('页面上的倍数必须能由事件流重算（本页 ok 态金值）', async () => {
     const s = scenarios[0]
     const trace = await runScenario(s, 'ok')
-    // 金值手算：4 次调用，prompt 8+5+5+5=23，output 8+8+8+8=32，基线 8+8=16 → 55/16=3.4
-    expect(costRatio(trace.events)).toEqual({ calls: 4, promptChars: 23, outputChars: 32, charRatio: 3.4 })
+    // 金值手算：4 次调用（1 次条款盘点 + 3 次条款审阅），prompt 合计 888、output 合计 198，
+    // 基线 = 第一次调用（条款盘点的 promptChars + outputChars）→ (888+198) ÷ 基线 = 2.6（一位小数）。
+    // ⚠ 提示词改文案（C5b1 合同审阅场景）后这两个数跟着变：它们量的是本页的真实调用规模，不是常量。
+    expect(costRatio(trace.events)).toEqual({ calls: 4, promptChars: 888, outputChars: 198, charRatio: 2.6 })
   })
 })
