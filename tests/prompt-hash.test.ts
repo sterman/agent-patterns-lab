@@ -106,7 +106,7 @@ describe('门 1 · schema:prompt-hash ③ schema 真源：promptHash 是 llm.cal
     expect(validate(stripped)).toContain('field-required:llm.call.promptHash')
   })
 
-  it('全 17 页 ok/fail 两态的真事件流里，每条 llm.call 都带合法指纹', async () => {
+  it('全 20 页 ok/fail 两态的真事件流里，每条 llm.call 都带合法指纹', async () => {
     const { scenarios } = await import('../src/registry')
     const { runScenario } = await import('./helpers')
     let calls = 0
@@ -176,7 +176,7 @@ describe('门 1 · ④ 调用点钉死：event.promptHash 必须是整条 prompt
     expect(eb?.promptHash).not.toBe(promptHash(b.slice(0, 10)))
   })
 
-  it('真 17 页 × ok/fail：每条 llm.call 的 promptHash 都等于该次调用实参的哈希（按索引对齐）', async () => {
+  it('真 20 页 × ok/fail：每条 llm.call 的 promptHash 都等于该次调用实参的哈希（按索引对齐）', async () => {
     const { scenarios } = await import('../src/registry')
     const { runScenarioCapturing } = await import('./helpers')
     let totalCalls = 0

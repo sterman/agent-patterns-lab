@@ -13,6 +13,17 @@ exports[`门 2 · 沙箱注入物（跨机器常量） > 默认 now/seed：Date 
 }
 `;
 
+exports[`门 2 · 消息域结构（每页 messages 摘要） > complaint-triage messages 1`] = `
+[
+  "0|user|3|-|272|0|-|-|main|0",
+  "1|assistant|4|0|48|0|-|-|main|0",
+  "2|user|9|1|458|0|-|-|main|0",
+  "3|assistant|10|2|173|0|-|-|main|0",
+  "4|system|15|3|85|0|-|human-gate|main|0",
+  "5|user|16|4|2|0|-|human|main|0",
+]
+`;
+
 exports[`门 2 · 消息域结构（每页 messages 摘要） > cost-budget messages 1`] = `
 [
   "0|user|2|-|277|0|-|-|main|0",
@@ -42,6 +53,19 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > durable-run mess
   "9|assistant|24|8|4|0|-|-|main|0",
   "10|user|27|9|312|0|-|-|main|0",
   "11|assistant|28|10|48|0|-|-|main|0",
+]
+`;
+
+exports[`门 2 · 消息域结构（每页 messages 摘要） > equipment-triage messages 1`] = `
+[
+  "0|tool|3|-|52|0|tool-1|device-history|main|0",
+  "1|user|6|-|214|0|-|-|main|0",
+  "2|assistant|7|1|82|0|-|-|main|0",
+  "3|tool|11|2|37|0|tool-2|parts-stock|main|0",
+  "4|tool|15|2|69|0|tool-3|issue-parts|main|0",
+  "5|user|22|2|288|0|-|-|main|0",
+  "6|assistant|23|5|109|0|-|-|main|0",
+  "7|tool|29|6|98|0|tool-4|dispatch-work-order|main|0",
 ]
 `;
 
@@ -138,6 +162,21 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > parallelization 
 ]
 `;
 
+exports[`门 2 · 消息域结构（每页 messages 摘要） > procurement-sourcing messages 1`] = `
+[
+  "0|user|3|-|334|0|-|-|main|0",
+  "1|assistant|4|0|199|0|-|-|main|0",
+  "2|user|7|1|334|0|-|-|main|0",
+  "3|assistant|8|2|166|0|-|-|main|0",
+  "4|user|11|3|334|0|-|-|main|0",
+  "5|assistant|12|4|164|0|-|-|main|0",
+  "6|tool|17|5|48|0|tool-1|check-credit|main|0",
+  "7|system|20|5|51|0|-|human-gate|main|0",
+  "8|user|21|7|2|0|-|human|main|0",
+  "9|tool|24|5|77|0|tool-2|issue-po|main|0",
+]
+`;
+
 exports[`门 2 · 消息域结构（每页 messages 摘要） > prompt-chaining messages 1`] = `
 [
   "0|user|2|-|388|0|-|-|main|0",
@@ -212,6 +251,107 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > supervisor messa
   "2|user|11|1|149|0|-|-|writer|2",
   "3|assistant|12|2|2|0|-|-|writer|2",
 ]
+`;
+
+exports[`门 2 · 页面文案快照（doc.md 原文） > complaint-triage doc.md 1`] = `
+"---
+title: 客诉分诊（客诉单 → 分诊 → 根因 → 工艺变更审批）
+verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
+fails_when: [ambiguous_class_boundary, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: [silent, mechanism] # silent = 分诊进错队列但流程 completed；mechanism = 信封自称已获审批、跳过人工审批直接改参数
+injected_globals: [] # 本页不用 Date / Math，无注入全局
+cost:
+  unit: char-ratio
+  measured: false
+  range: [2.8, 3.0] # mock 实跑：ok 951/320=3.0 / failSilent 977/350=2.8，区间取两档 [min, max]，可复算依据见「成本口径」
+  source: mock-fixtures
+sources:
+  - url: https://www.anthropic.com/engineering/building-effective-agents
+    kind: official
+    assert: ["routing", "human", "workflow"]
+tools: [] # 本页不引第三方库
+---
+
+## 这个模式解决什么
+
+一张客诉单要变成一次可落地的工艺变更，中间有三道缝：**这是哪一类问题**、**根因到底是什么**、
+**谁有权改工艺参数**。三个模型各答一段，任何一段只要「看起来对」就往下走，最后那张变更单就
+建在模型的自述上——它说分到了哪个队列、它说根因是哪个、它说自己已经拿到审批。
+
+本页把三道缝都换成**外部可核对信号**：
+
+- **分诊**看工单上的**工序号**（\`OP-30\` 定型）与**质检值**（断裂强力 18.2 N，下限 22.0 N），
+  由页内的路由表给出类别；客诉文本里的「起毛 / 撕裂」只是线索，不是判据。
+- **根因**由页内根因表复算（工序 + 质检值低于下限 → 唯一候选），模型只负责给出参数读数与
+  变更建议；它的信封必须**逐字引用工单上的批次号与质检值**，页面拿这两个字段跟单子比对。
+- **变更**必须由真实的 \`hitl.answer\` 批准。信封里那个 \`approved_by\` 是模型自己写出来的字符串，
+  不是审批——审批是外部信号，模型产不出它。
+
+三段串起来就是本页的组合：\`routing\`（先分类）→ \`reflection\`（用单上字段回过来核一遍根因）→
+\`HITL\`（变更前的闸门）。三者的顺序不能换：没有根因就没有变更内容可审，没有分诊就没有处理口径。
+
+## 什么时候不该用这个组合
+
+- **类别本来就只有一个**：单一产品线、单一工序的客诉，分诊这一步只是在给「已知答案」贴标签，
+  多一次调用只是多一处可能的错标。用规则字段直接路由即可。
+- **根因无法用单上字段复算**：客诉单里没有批次号或没有质检值（例如纯外观投诉「颜色不对」），
+  「引用工单字段」这条判据就没有落点，此时更该做的是**补采集**，不是让模型自由发挥。
+- **变更无人在环**：没有工艺工程师可签字（夜间、停线、外包厂），HITL 会退化成一个点「通过」的
+  确认框（页 10 的审批疲劳就是这样来的）。要么把变更限制在自动放行的小范围参数，
+  要么停线等审批——不要用一个假闸门换一个真事故。
+- **工单量远大于人工可审量**：每张单都要人签字时，先做「同类合并审批」，否则排队会把人审变成
+  橡皮章，闸门形同虚设。
+
+## 何时失效
+
+两种坏法都坏在同一处：**模型自述被当成了信号**。
+
+- **silent 档（分诊进错队列，但流程 completed）**：failSilent 的分诊信封按**投诉措辞**分类，
+  把「布面起毛 + 缝纫撕裂」判成 \`weave-defect\`（织造缺陷），而工序号 \`OP-30\` 与质检值都指向
+  定型工艺参数。页面不认措辞，收尾时把两侧摆在一起，留下
+  \`guard.block{rule:'quality-gate:triage-misroute'}\`，marker 里写明
+  「分诊=weave-defect 工序表=process-parameter」——客诉单进了错的队列，根因再算对也返不到正确工序；
+  而 \`terminatedBy\` 一直是 \`completed\`，事件流里没有一处「报错」。
+  这类失效对应词表里的 \`ambiguous_class_boundary\`：类别边界由**业务字段**划定，
+  一旦让模型按措辞判，边界就变成了措辞的边界。
+- **mechanism 档（信封自称已获审批 → 跳过人工审批直接改参数）**：fail 的根因信封写
+  \`mode:"direct"\` 并自带 \`approved_by:"质量部 张工"\`。页面按硬规则拦下：没有 \`hitl.answer\` 的
+  参数变更一律不落地，先发 \`guard.block{rule:'process-change-unapproved'}\`，再抛
+  \`terminatedBy='error'\`。这条对应词表里的 \`same_source_judge_no_signal\`：**审批人不是模型能
+  写出来的东西**，把同源自述当审批证据，等价于没有审批。
+
+两档的输入与任务都合法（同一张客诉单、同样的工序号与质检值），坏的是组合里那条判据。
+
+## 拓展阅读
+
+- Anthropic《Building effective agents》里 routing 与 human-in-the-loop 两节：把「先分类再处理」
+  与「不可逆动作前必须有人」写成结构，而不是写在提示词里。
+- 对照页 2 routing：那一页教的是分类边界不清时分类器会两边都占；本页多走了一步——
+  边界由**业务字段**（工序号）划定，模型只做措辞到类别的映射，映射错了由质量门留证。
+- 对照页 10 hitl：那一页的失效是审批疲劳（全过）；本页的失效是**绕开审批**（自述审批人）。
+  一个是闸门开着，一个是闸门被拆了。
+
+## 成本口径
+
+口径是**步进放大（字符比）**：分母钉死为每档第一次调用（分诊）的字符和——ok / mechanism 档是
+272 + 48 = 320，silent 档是 272 + 74 = 346（分诊回复多带一个 \`reason\` 字段，分母随之变大）；
+分子为整轮 run 的 \`llm.call.promptChars\` 与 \`llm.result.outputChars\` 总和，
+由 \`costRatio(events)\` 唯一实现、可由事件流复算。本页没有 \`oneshot\` 基线，只报 \`stepRatio\`。
+
+| 档 | 调用数 | promptChars | outputChars | 合计 | 步进放大 |
+|---|---|---|---|---|---|
+| ok | 2 | 730 | 221 | 951 | 951 ÷ 320 = 3.0 |
+| failSilent | 2 | 730 | 247 | 977 | 977 ÷ 346 = 2.8 |
+
+区间写 \`[2.8, 3.0]\`：按 ok / failSilent 两档的 [min, max]。mechanism 档在抛错前少一次人工往返，
+字符比与 ok 同量级（964 ÷ 320 = 3.0），但它不进区间——那一档的收束方式是 error，不是「跑完花多少」。
+
+**人时才是这页的主要成本**：两次模型调用合计不到一千字符，而一次工艺变更审批要一位工艺工程师
+签一次字。字符比看不见人时——这也是本页坚持「审批必须是真 \`hitl.answer\`」的原因：
+一旦用自述审批换掉它，省下的正是这页唯一贵的东西。
+
+ok 档用 14 步（含 \`run.start\`），预算 40 步，余量 26；silent 档 16 步，mechanism 档 12 步
+（在抛错前收束），三档都离预算上限很远。"
 `;
 
 exports[`门 2 · 页面文案快照（doc.md 原文） > cost-budget doc.md 1`] = `
@@ -392,6 +532,103 @@ durable run 的做法是**每步之后留检查点**：中断之后读回最后�
 区间写 \`[5, 6.1]\`：\`fail\` 更贵，是因为它把整轮重跑了一遍（7 次调用 / 5 个 \`step\`），
 而这正是「不可恢复」的价格 —— 检查点存错的代价不是少存了一个字段，是重做全部步骤。
 两个倍数的分母不同，**不许横向比较**（catalog §7.1）。"
+`;
+
+exports[`门 2 · 页面文案快照（doc.md 原文） > equipment-triage doc.md 1`] = `
+"---
+title: 设备报警处置（报警 → 诊断 → 记录 → 恢复 → 调度）
+verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
+fails_when: [non_resumable_state, no_checkpoint_between_steps] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: [mechanism, silent] # mechanism = 检查点不可解析 → 抛错；silent = 恢复后重复占用备件但流程 completed
+injected_globals: [] # 本页不用 Date / Math，无注入全局
+cost:
+  unit: char-ratio
+  measured: false
+  range: [2.3, 2.4] # mock 实跑：ok 693/296=2.3 / failSilent 699/296=2.4，区间取两档 [min, max]，可复算依据见「成本口径」
+  source: mock-fixtures
+sources:
+  - url: https://langchain-ai.github.io/langgraph/concepts/persistence/
+    kind: official
+    assert: ["checkpoint", "resume", "state"]
+tools: [] # 本页四个工具由 scenario 声明（device-history / parts-stock / issue-parts / dispatch-work-order），不引第三方库
+---
+
+## 这个模式解决什么
+
+凌晨两点，EQ-07 定型机报警：3 号辊异响、张力波动 ±8%、已自动降速。值班 agent 要做四件事——
+**诊断**（查设备历史、查备件库存）、**记录**（写维护台账）、**恢复**（换班后从断点继续）、
+**调度**（派工单）。这一页把三件事的判据钉死：
+
+- **诊断要真的调工具**（\`react\`）：\`device-history\` 与 \`parts-stock\` 两个工具都发出去，而且
+  **返回值要核得动**——页面把回显里的设备号 \`EQ-07\` 与备件号 \`bearing-6204\` 跟请求逐字比对，
+  核不上就不算诊断（\`ctx.expect\` 的 \`unverifiable-tool-result\` 就是这条）。
+- **记录与恢复要靠台账**（\`memory\` + \`durable-run\`）：领料之后把 \`parts:<报警号>\` 写进台账；
+  换班恢复时**第一件事是读台账**，读完再决定要不要领料。
+- **检查点必须是结构**：恢复逻辑只认 \`{done, next, ledger_key}\` 三个字段，读不出结构就是不可恢复。
+
+三段的分工正好对应三种时间尺度：诊断是秒级、记录是分钟级、恢复是班次级。把它们串起来的关键不是
+prompt，而是**台账与检查点是同一份状态的两种视图**——台账回答「做过什么」，检查点回答「做到哪」。
+
+## 什么时候不该用这个组合
+
+- **动作不可逆且没有台账**：领备件、下发工单、停机都是副作用。没有台账的 ReAct 循环重跑一次就多
+  占一次备件，此时更该先补台账，而不是先上 agent。
+- **检查点只能由模型写**：如果检查点的 schema（done / next / ledger_key）也要模型自己发明，
+  恢复逻辑就永远在猜格式。正确做法是由 runtime 落库进度、模型只填值——本页把键写进提示词是
+  **演示坏法**，生产里这一步不该过模型的手。
+- **故障判据不依赖历史与库存**：单点传感器越限直接联锁停机，不需要诊断 agent；
+  把确定性规则交给模型只会引入不确定性。
+- **换班频率高到恢复比重跑还贵**：三步以内、无副作用的流程，整轮重跑比维护检查点便宜。
+
+## 何时失效
+
+- **silent 档（恢复后重复占用备件，但流程 completed）**：failSilent 的检查点把台账键写成
+  \`EQ-07/ALM-2601-0318\`，而领料时写的是 \`parts:ALM-2601-0318\`。恢复时 \`memory.read\` 读到
+  \`hit:false\`（事件流里看得见），页面判断「备件还没占」→ **又领了一次料**，\`issue-parts\` 出现两次、
+  台账同一个键被写两次，最后照常派工单、\`terminatedBy='completed'\`。唯一留下证据的是收尾那条
+  \`guard.block{rule:'quality-gate:duplicate-parts'}\`（marker 里 \`领料=2 次\`）。
+  对应词表里的 \`no_checkpoint_between_steps\`：检查点与台账不是同一份状态的两个视图时，
+  「做过没有」这个问题就有了两个不同的答案。
+- **mechanism 档（检查点不可解析 → 抛错）**：fail 的检查点是一句人话
+  「已完成 报警接入、诊断、领料，下一步记录」。\`parseCheckpoint\` 解析不出 \`done\` / \`next\` /
+  \`ledger_key\`，页面先发 \`guard.block{rule:'checkpoint-unparsable'}\`，再抛
+  \`terminatedBy='error'\`，错误文本以 \`error: non-resumable-state:\` 开头。对应词表里的
+  \`non_resumable_state\`：**「已完成领料」这句话里没有恢复逻辑要的东西**——它可以被人读懂，
+  但读不懂「备件占了没有」，于是恢复路径根本不存在。
+
+两档的输入与任务都合法（同一份报警、同样的工具与备件），坏的是组合里那条状态的一致性。
+
+## 拓展阅读
+
+- LangGraph Persistence：checkpoint 是**可反序列化的进度快照**，resume 是「从检查点继续」而不是
+  「从头重放」。本页的 mechanism 档正是把这两个词反过来做——检查点过模型的手，退化成一句人话。
+- 对照页 6 react：那一页教「工具结果不可核验」与「循环没有终止条件」；本页把工具回显真的核了一遍
+  （设备号 / 备件号逐字比对），并把循环的出口钉在「检查点可解析 + 台账读过」这两件事上。
+- 对照页 8 memory：那一页讲写读与淘汰；本页更进一层——台账的**键**必须由写方与读方共用同一套
+  命名，否则读到的 miss 会把「已经做过」读成「还没做」。
+- 对照页 15 durable-run：同一类检查点，那一页的坏法是「整轮重跑」，本页的坏法更隐蔽——
+  重跑的是恢复分支里那一次领料，其余步骤都「看起来」没重跑。
+
+## 成本口径
+
+口径是**步进放大（字符比）**：分母钉死为本页第一次调用（诊断）的字符和 214 + 82 = 296，
+分子为整轮 run 的 \`llm.call.promptChars\` 与 \`llm.result.outputChars\` 总和，
+由 \`costRatio(events)\` 唯一实现、可由事件流复算。本页没有 \`oneshot\` 基线，只报 \`stepRatio\`。
+
+| 档 | 调用数 | promptChars | outputChars | 合计 | 步进放大 |
+|---|---|---|---|---|---|
+| ok | 2 | 502 | 191 | 693 | 693 ÷ 296 = 2.3 |
+| failSilent | 2 | 502 | 197 | 699 | 699 ÷ 296 = 2.4 |
+
+区间写 \`[2.3, 2.4]\`：按 ok / failSilent 两档的 [min, max]。mechanism 档（检查点写成一句人话）
+更短，字符比 611 ÷ 296 = 2.1，不进区间——那一档的收束方式是 error。
+
+**这页的成本主要不在模型**：两次调用合计不到七百字符，而一次重复领料占的是库存与产线时间。
+silent 档比 ok 多出来的不是字符（只多 6 个），是**一次真实的副作用**——字符比看不见副作用。
+
+ok 档用 22 步（含 \`run.start\`），预算 40 步，余量 18；silent 档 27 步（多一次领料与一次台账写），
+mechanism 档 18 步（在检查点处收束）。三档都还在预算之内，但 silent 档已经用掉三分之二——
+副作用重放的次数再翻一倍就会撞上限。"
 `;
 
 exports[`门 2 · 页面文案快照（doc.md 原文） > evaluator-optimizer doc.md 1`] = `
@@ -980,6 +1217,104 @@ tools: []
 mock 实跑 ok 与 fail 都是 2.2，区间写 [2.2, 2.3]：两档的调用次数、分母都相同，差别只来自导语分支的输出长短，
 观测不到放大，所以上界只比 mock 实跑值高 0.1，表示「没有更大的值出现过」，不是另一档的数字。
 跨页的字符比不能横向比较。"
+`;
+
+exports[`门 2 · 页面文案快照（doc.md 原文） > procurement-sourcing doc.md 1`] = `
+"---
+title: 采购寻源（三家并行询价 → 比价打分 → 审批 → 下单）
+verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
+fails_when: [hidden_branch_dependency, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
+fail_kind: [mechanism, silent] # mechanism = 并行分支共享上下文互相覆盖，汇并只剩一家；silent = 用同源自评当比价信号，选错供应商仍 completed
+injected_globals: [] # 本页不用 Date / Math，无注入全局
+cost:
+  unit: char-ratio
+  measured: false
+  range: [2.9, 3.0] # mock 实跑：ok 1531/534=2.9 / failSilent 1365/456=3.0，区间取两档 [min, max]，可复算依据见「成本口径」
+  source: mock-fixtures
+sources:
+  - url: https://www.anthropic.com/engineering/building-effective-agents
+    kind: official
+    assert: ["parallelization", "evaluator", "workflow"]
+tools: [] # 本页的 check-credit / issue-po 是 scenario 里声明的工具，不引第三方库
+---
+
+## 这个模式解决什么
+
+一次 800 件的采购，三家供应商各报一份价：单价、交期、按量议价的阶梯档。三份报价互不依赖，
+所以可以**并行**问（\`parallelization\`）；但并行只解决「问得快」，不解决**选谁**。
+选谁需要一个**能复算的信号**，这页钉的就是这个信号：
+
+到厂成本 = 阶梯单价 × 数量 + 逾交期天数 × 数量 × 逾期费率
+
+其中阶梯单价取「\`min_qty ≤ 采购量\` 的最后一档」，逾期费率 0.25 元每件每天（每迟一天 200 元）、
+目标交期 14 天，这些常量都写死在 \`scenario.ts\` 里，数字全部来自报价信封的
+\`unit_price\` / \`lead_time_days\` / \`tiers\`。三家算出来是 S-B 14720、S-C 14800、S-A 17120，选 S-B ——
+注意 **S-B 不是单价最低**的那家（S-C 的 18.0 < S-B 的 18.4），它只是**到厂成本最低**的那家：
+S-C 单价低两毛，但迟 2 天，每迟一天 200 元，反被超过。逾期费率若小到几十块，这页的公式就会
+退化成「比单价」——所以它是常量而不是可调参数。
+
+这就是 \`evaluator-optimizer\` 在这页的落点：比较器（evaluator）必须与生成器（三家报价分支）**不同源**。
+报价信封里那些 \`score\` / \`recommend\` 字段是模型自己打的，拿它排序等于让选手给自己判分。
+选完之后还有一道 \`HITL\`：下单前核资信、人审金额。
+
+## 什么时候不该用这个组合
+
+- **报价字段不可比**：三家报的计价口径不同（一家含税、一家 FOB、一家按米报价），复算式就失去
+  意义——此时先做口径归一，别急着并行问。本页的信封让三家都在同一口径下报价，这是前提不是结论。
+- **只有一家能供货**：并行询价是给「有多家可比」的场景用的。单一来源采购下并行只是把一次调用
+  变成三次，比价那一步没有可比项。
+- **交期是硬约束、价格可谈**：此时不该用加权成本排序，应该先用交期做**过滤**再比价。
+  把硬约束塞进一个加总公式里，会让「迟 10 天但便宜 3%」看起来是可接受的。
+- **审批只是点确认**：如果采购审批从来没有驳回过，这个 HITL 就是橡皮章（页 10 的审批疲劳）。
+  要么授权额度内自动放行，要么让人真的看数字——别把两者混成一个按钮。
+
+## 何时失效
+
+- **silent 档（用同源自评当比价信号 → 选错供应商仍 completed）**：failSilent 里三家把阶梯档写成
+  自由文本（\`"tiers":"600 件起 18.6"\`），复算式取不到档位价 → \`tierUnitPrice\` 返回 \`null\`。
+  页面的回退是拿各家的 \`score\` 排序，于是选中自评分最高（0.95）的 S-A —— 而 S-A 在**单价与交期**
+  上都被 S-B 支配（18.9 > 18.4，24 天 > 13 天），它不可能是最优。流程照常核资信、照常审批、
+  照常下单，\`terminatedBy='completed'\`，只有收尾那条独立算式留下
+  \`guard.block{rule:'quality-gate:dominated-choice'}\`（marker 里 \`信号=self-score\`）。
+  对应词表里的 \`same_source_judge_no_signal\`：**裁判和选手是同一个模型时，分数只是措辞**。
+- **mechanism 档（隐藏分支依赖：询价结果互相覆盖）**：fail 里三个并行分支共享了同一份「当前供应商」
+  上下文，最后写的那家把前两家盖掉了——三份信封都自称 \`S-B\`。页面按**信封自报的供应商编号**汇并，
+  \`quotes.size = 1 ≠ 3\`，先发 \`guard.block{rule:'hidden-branch-dependency'}\` 再抛错，
+  \`terminatedBy='error'\`。对应词表里的 \`hidden_branch_dependency\`：并行的前提是分支互不依赖，
+  一旦有隐藏依赖，断掉的地方恰好在**归并处**——三家变一家，比价从此只在残片上做。
+
+两档的输入与任务都合法（同一份采购需求、同样的三家供应商），坏的是组合里的信号来源与分支独立性。
+
+## 拓展阅读
+
+- Anthropic《Building effective agents》的 parallelization 一节：并行分支要「互不依赖且归并可验证」，
+  归并处的判据必须来自外部，而不是某个分支的自述。
+- 对照页 3 parallelization：那一页的坏法是归并时发现引用了上游分支的产物（隐藏依赖），
+  本页把它落到更细的一层——**汇并键本身**来自模型输出，于是覆盖发生在归并的键上。
+- 对照页 5 evaluator-optimizer：那一页讲「裁判必须拿到外部信号」；本页给出一个具体的外部信号长什么样
+  （可复算的到厂成本公式），以及没有它时会发生什么（自评分最高的那家恰好最贵）。
+
+## 成本口径
+
+口径是**步进放大（字符比）**：分母钉死为每档第一次询价（S-A 分支）的字符和——
+ok 档 334 + 200 = 534，silent 档 334 + 122 = 456（报价信封更短）；
+分子为整轮 run 的 \`llm.call.promptChars\` 与 \`llm.result.outputChars\` 总和，
+由 \`costRatio(events)\` 唯一实现、可由事件流复算。本页没有 \`oneshot\` 基线，只报 \`stepRatio\`。
+
+| 档 | 调用数 | promptChars | outputChars | 合计 | 步进放大 |
+|---|---|---|---|---|---|
+| ok | 3 | 1002 | 529 | 1531 | 1531 ÷ 534 = 2.9 |
+| failSilent | 3 | 1002 | 363 | 1365 | 1365 ÷ 456 = 3.0 |
+
+区间写 \`[2.9, 3.0]\`：按 ok / failSilent 两档的 [min, max]。mechanism 档（3 家变 1 家）在汇并处就
+收束了，字符比 1500 ÷ 499 = 3.0，不进区间——那一档的收束方式是 error。
+
+**这页真正贵的是「比价错了」**：三次询价合计约一千五百字符，而选错一家供应商的差价在四位数量级
+（S-A 比 S-B 多 2400 元到厂成本，还没算逾期交付的停线风险）。字符比看不见决策质量——
+这也是本页坚持「比价信号必须能由事件流复算」的原因。
+
+ok 档用 17 步（含 \`run.start\`），预算 40 步，余量 23；silent 档 18 步，mechanism 档 11 步
+（在汇并处收束），三档都离预算上限很远。"
 `;
 
 exports[`门 2 · 页面文案快照（doc.md 原文） > prompt-chaining doc.md 1`] = `

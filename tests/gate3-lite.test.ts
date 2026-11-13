@@ -115,10 +115,10 @@ beforeAll(() => {
 }, 300_000)
 
 describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自扫描器', () => {
-  it('page-count —— 17 页 = 14 手写 + 3 框架，id 唯一，每页磁盘上有 scenario.ts/doc.md/fixtures.ts', () => {
-    expect(scenarios.length).toBe(17)
+  it('page-count —— 20 页 = 17 手写 + 3 框架，id 唯一，每页磁盘上有 scenario.ts/doc.md/fixtures.ts', () => {
+    expect(scenarios.length).toBe(20)
     expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length)
-    expect(scenarios.filter((s) => s.runtime === 'hand-written').length).toBe(14)
+    expect(scenarios.filter((s) => s.runtime === 'hand-written').length).toBe(17)
     expect(scenarios.filter((s) => s.runtime === 'framework').length).toBe(3)
 
     const dirs = pageDirs()
@@ -135,7 +135,7 @@ describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自�
 
   it('handwritten:no-framework-import —— 每个手写页的源码都不得 import 框架 runtime', () => {
     const handWritten = scenarios.filter((s) => s.runtime === 'hand-written')
-    expect(handWritten.length).toBe(14) // 分母来自 registry
+    expect(handWritten.length).toBe(17) // 分母来自 registry
     const FORBIDDEN = /@langchain\/langgraph|runtime\/framework|worker-framework/
     for (const s of handWritten) {
       const hit = s.code.match(FORBIDDEN)

@@ -55,8 +55,8 @@ describe('C1 · front-matter 必须剥掉（不然 YAML 会显示在说明面板
     expect(body.trimStart().startsWith('## 这个模式解决什么'), `正文开头不是二级标题：${body.slice(0, 40)}`).toBe(true)
   })
 
-  it('分母护栏：17 页每一页都有 front-matter，且都能切出至少 1 块', () => {
-    expect(scenarios.length).toBe(17)
+  it('分母护栏：20 页每一页都有 front-matter，且都能切出至少 1 块', () => {
+    expect(scenarios.length).toBe(20)
     const bad: string[] = []
     for (const s of scenarios) {
       const parts = splitDocSections(s.doc)
@@ -69,7 +69,7 @@ describe('C1 · front-matter 必须剥掉（不然 YAML 会显示在说明面板
 })
 
 describe('C1 · 切块无损：blocks 必须能逐字拼回正文（组件手写副本会在这里现形）', () => {
-  it('preamble + 各块 markdown == 正文（17 页全量）', () => {
+  it('preamble + 各块 markdown == 正文（20 页全量）', () => {
     const broken: string[] = []
     for (const s of scenarios) {
       const parts = splitDocSections(s.doc)
@@ -90,7 +90,7 @@ describe('C1 · 切块无损：blocks 必须能逐字拼回正文（组件手写
     expect(dupes, `这些页面的块锚点重复：\n${dupes.join('\n')}`).toEqual([])
   })
 
-  it('代码围栏里的 `## ` 不算标题（合成用例：现在 17 页没代码块，但不能靠「现在没有」）', () => {
+  it('代码围栏里的 `## ` 不算标题（合成用例：现在 20 页没代码块，但不能靠「现在没有」）', () => {
     const doc = ['---', 'title: x', '---', '', '## 真标题', '```', '## 这不是标题', '```', '正文'].join('\n')
     const parts = splitDocSections(doc)
     expect(parts.blocks.map((b) => b.title)).toEqual(['真标题'])
