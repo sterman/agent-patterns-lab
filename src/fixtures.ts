@@ -20,6 +20,7 @@ import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistenc
 import { fail as loopFail, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import { fail as cmpFail, ok as cmpOk } from './scenarios/advanced/complaint-triage/fixtures'
 import { fail as procFail, ok as procOk } from './scenarios/advanced/procurement-sourcing/fixtures'
+import { fail as eqpFail, ok as eqpOk } from './scenarios/orchestration/equipment-triage/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
@@ -49,4 +50,5 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   'loop-interop': { ok: loopOk, fail: loopFail },
   'complaint-triage': { ok: cmpOk, fail: cmpFail },
   'procurement-sourcing': { ok: procOk, fail: procFail },
+  'equipment-triage': { ok: eqpOk, fail: eqpFail },
 }

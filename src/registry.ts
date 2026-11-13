@@ -58,6 +58,9 @@ import { fail as cmpFail, failSilent as cmpFailSilent, ok as cmpOk } from './sce
 import procCode from './scenarios/advanced/procurement-sourcing/scenario.ts?raw'
 import procDoc from './scenarios/advanced/procurement-sourcing/doc.md?raw'
 import { fail as procFail, failSilent as procFailSilent, ok as procOk } from './scenarios/advanced/procurement-sourcing/fixtures'
+import eqpCode from './scenarios/orchestration/equipment-triage/scenario.ts?raw'
+import eqpDoc from './scenarios/orchestration/equipment-triage/doc.md?raw'
+import { fail as eqpFail, failSilent as eqpFailSilent, ok as eqpOk } from './scenarios/orchestration/equipment-triage/fixtures'
 import loopCode from './scenarios/orchestration/loop-interop/scenario.ts?raw'
 import loopDoc from './scenarios/orchestration/loop-interop/doc.md?raw'
 import { fail as loopFail, failSilent as loopFailSilent, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
@@ -253,6 +256,17 @@ export const scenarios: Scenario[] = [
     // 两档失效：主档 fail = 并行分支共享上下文互相覆盖，汇并只剩一家（mechanism），
     // 专项档 failSilent = 用同源自评当比价信号，选错供应商仍 completed（silent）。
     fixtures: { ok: procOk, fail: procFail, failSilent: procFailSilent },
+  },
+  {
+    id: 'equipment-triage',
+    title: '设备报警处置（诊断 → 恢复 → 调度）',
+    section: '编排与协作',
+    code: eqpCode,
+    doc: eqpDoc,
+    runtime: 'hand-written',
+    // 两档失效：主档 fail = 检查点不可解析 → 抛错（mechanism），
+    // 专项档 failSilent = 恢复后重复占用备件但流程 completed（silent）。
+    fixtures: { ok: eqpOk, fail: eqpFail, failSilent: eqpFailSilent },
   },
   {
     id: 'loop-interop',

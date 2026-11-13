@@ -154,6 +154,16 @@ const EXPECTED: Record<string, Expected> = {
     // 专项档 failSilent（silent）：阶梯档缺失 → 回退用自评分 → 选中被支配的 S-A，仍 completed
     silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:dominated-choice' } },
   },
+  'equipment-triage': {
+    ok: {
+      terminatedBy: 'completed',
+      marker: { type: 'note', text: 'marker:equipment-triage 诊断=BRG-WEAR 备件=bearing-6204x2 恢复自=record 领料=1 次 调度=WO-2601-0318' },
+    },
+    // 主档 fail（mechanism）：检查点写成一句人话 → 解析不出进度 → 抛错
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'checkpoint-unparsable' } },
+    // 专项档 failSilent（silent）：台账键不一致 → 恢复时又领一次备件 → completed + 质量门
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:duplicate-parts' } },
+  },
 }
 
 // 类型化匹配：先比事件类型，再比该类型的字段（精确相等或具名前缀）。没有「整条 trace」这条通道。

@@ -374,6 +374,31 @@
           ]
         }
       }
+    },
+    "equipment-triage": {
+      "runtime": "hand-written",
+      "tags": {
+        "non_resumable_state": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "检查点写成一句人话（「已完成 报警接入、诊断、领料」）→ parseCheckpoint 读不出 done / next / ledger_key → 恢复路径不存在，页面留 guard.block 后抛错",
+          "evidence": [
+            { "kind": "guard.block", "rule": "checkpoint-unparsable" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: non-resumable-state" }
+          ]
+        },
+        "no_checkpoint_between_steps": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "检查点给的 ledger_key 写成 EQ-07/ALM-2601-0318，而领料时写的是 parts:ALM-2601-0318 → 恢复时 memory.read hit=false → 又领一次备件（issue-parts 出现两次）→ 照常派工单、流程 completed",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:duplicate-parts" },
+            { "kind": "note", "contains": "marker:equipment-triage 诊断=BRG-WEAR 备件=bearing-6204x2 恢复自=record 领料=2 次" }
+          ]
+        }
+      }
     }
   }
 }
