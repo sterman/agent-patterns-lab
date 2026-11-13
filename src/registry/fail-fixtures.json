@@ -349,6 +349,31 @@
           ]
         }
       }
+    },
+    "procurement-sourcing": {
+      "runtime": "hand-written",
+      "tags": {
+        "hidden_branch_dependency": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "三个并行询价分支共享同一份「当前供应商」上下文，最后写的那家把前两家覆盖 → 三份信封都自称 S-B，页面按信封自报的供应商汇并只剩 1 家 → 比价从此只在残片上做",
+          "evidence": [
+            { "kind": "guard.block", "rule": "hidden-branch-dependency" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: hidden-branch-dependency" }
+          ]
+        },
+        "same_source_judge_no_signal": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "阶梯档被写成自由文本 → 到厂成本复算不出来 → 回退用各家自评分排序，选中自评最高（0.95）的 S-A；S-A 在单价与交期上都被 S-B 支配（18.9>18.4、24>13），不可能是最优，但流程 completed",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:dominated-choice" },
+            { "kind": "note", "contains": "选中=S-A 信号=self-score" }
+          ]
+        }
+      }
     }
   }
 }

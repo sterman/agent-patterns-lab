@@ -55,6 +55,9 @@ import { fail as scFail, failSilent as scFailSilent, ok as scOk } from './scenar
 import cmpCode from './scenarios/advanced/complaint-triage/scenario.ts?raw'
 import cmpDoc from './scenarios/advanced/complaint-triage/doc.md?raw'
 import { fail as cmpFail, failSilent as cmpFailSilent, ok as cmpOk } from './scenarios/advanced/complaint-triage/fixtures'
+import procCode from './scenarios/advanced/procurement-sourcing/scenario.ts?raw'
+import procDoc from './scenarios/advanced/procurement-sourcing/doc.md?raw'
+import { fail as procFail, failSilent as procFailSilent, ok as procOk } from './scenarios/advanced/procurement-sourcing/fixtures'
 import loopCode from './scenarios/orchestration/loop-interop/scenario.ts?raw'
 import loopDoc from './scenarios/orchestration/loop-interop/doc.md?raw'
 import { fail as loopFail, failSilent as loopFailSilent, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
@@ -239,6 +242,17 @@ export const scenarios: Scenario[] = [
     // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 信封自称已获审批、跳过人工审批改参数（mechanism），
     // 专项档 failSilent = 分诊进错队列但流程 completed（silent）。UI 的「跑失效态」仍走主档 fail。
     fixtures: { ok: cmpOk, fail: cmpFail, failSilent: cmpFailSilent },
+  },
+  {
+    id: 'procurement-sourcing',
+    title: '采购寻源（三家询价 → 比价下单）',
+    section: '组合与进阶',
+    code: procCode,
+    doc: procDoc,
+    runtime: 'hand-written',
+    // 两档失效：主档 fail = 并行分支共享上下文互相覆盖，汇并只剩一家（mechanism），
+    // 专项档 failSilent = 用同源自评当比价信号，选错供应商仍 completed（silent）。
+    fixtures: { ok: procOk, fail: procFail, failSilent: procFailSilent },
   },
   {
     id: 'loop-interop',

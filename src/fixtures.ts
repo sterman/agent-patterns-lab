@@ -19,6 +19,7 @@ import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/
 import { fail as scFail, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import { fail as loopFail, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import { fail as cmpFail, ok as cmpOk } from './scenarios/advanced/complaint-triage/fixtures'
+import { fail as procFail, ok as procOk } from './scenarios/advanced/procurement-sourcing/fixtures'
 import type { Fixture } from './runtime/mock'
 
 export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
@@ -47,4 +48,5 @@ export const fixtureSets: Record<string, { ok: Fixture; fail: Fixture }> = {
   // 两档页（mechanism 主档 + silent 专项档）：worker 只认 ok/fail 两位，fail 位绑主档（与 registry 一致）。
   'loop-interop': { ok: loopOk, fail: loopFail },
   'complaint-triage': { ok: cmpOk, fail: cmpFail },
+  'procurement-sourcing': { ok: procOk, fail: procFail },
 }

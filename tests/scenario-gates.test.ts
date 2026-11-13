@@ -144,6 +144,16 @@ const EXPECTED: Record<string, Expected> = {
     // 专项档 failSilent（silent）：分诊进错队列 → completed + 质量门（工序表 vs 模型类别）
     silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:triage-misroute' } },
   },
+  'procurement-sourcing': {
+    ok: {
+      terminatedBy: 'completed',
+      marker: { type: 'note', text: 'marker:procurement 复算 S-A=17120 S-B=14720 S-C=14800 选中=S-B 信号=landed-cost' },
+    },
+    // 主档 fail（mechanism）：三个并行分支互相覆盖 → 3 家汇并成 1 家
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'hidden-branch-dependency' } },
+    // 专项档 failSilent（silent）：阶梯档缺失 → 回退用自评分 → 选中被支配的 S-A，仍 completed
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:dominated-choice' } },
+  },
 }
 
 // 类型化匹配：先比事件类型，再比该类型的字段（精确相等或具名前缀）。没有「整条 trace」这条通道。
