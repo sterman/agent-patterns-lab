@@ -6,8 +6,12 @@
 // 期望值不在这里写（U10 死规格源）：金值在 tests/scenario-gates.test.ts 的 EXPECTED 表里。
 import type { Fixture } from '../../../runtime/mock'
 
-/** 单次直调基线：一次 `llm.call`（prompt 17 字符）+ 一份整稿（output 100 字符）。 */
-const ONESHOT = { promptChars: 17, outputChars: 100 }
+/**
+ * 单次直调基线：一次 `llm.call`（把五节一次写完的 prompt，101 字符）
+ * + 一份整稿（output 100 字符）= 201。
+ * 提示词改成业务口径后这个基线跟着变 —— 它声明的是「同一个任务、一次调用」，不是常量。
+ */
+const ONESHOT = { promptChars: 101, outputChars: 100 }
 
 const CONCISE: Record<string, string> = {
   背景: '版本说明：本次为常规迭代。',

@@ -6,7 +6,8 @@
 // 换算（钳位、退化、px↔百分比）全在 src/ui/splitLayout.ts 的纯函数里，本文件只做「谁在拖、拖到哪」的接线。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { scenarios } from './registry'
-import { createRunner } from './runtime/runner'
+import { DEFAULT_CONFIG, loadConfig, type DemoConfig } from './config'
+import { createRunner, runnerTimeoutMs, timeoutMessage } from './runtime/runner'
 import { validate, type Ev, type Msg } from './runtime/schema'
 import { costBreakdown, type CostBreakdown } from './runtime/cost'
 import { bannersFor, frontOfDoc } from './render/banners'
@@ -59,9 +60,25 @@ const link = createLinkHighlight(2000, () => {
 // 代码格的外层（#code 槽里的 .code-stack）。注意：它是 display:grid + overflow:hidden，**自身永不滚动**，
 // 真正的滚动器在 CodePane 内部（CodeMirror 的滚动层 / 占位 textarea），见 scrollCodeTop()。
 const codeStackRef = ref<HTMLElement | null>(null)
-// [PM 临时补丁 2026-11-12] live 档每步 0.7–3s、一页多次调用，5s 上限必然超时。
-// 正式实现由 C4-fix 卡交付（按 demo.config.json 的 timeoutMs 派生，mock 档仍收紧到 5s）。
-const runner = createRunner(60_000)
+// 超时上限按 provider 派生（v6 C4-fix）：mock 档 5s（老行为）、live 档 demo.config.json 的 timeoutMs × 4。
+//
+// 主线程为什么要自己读一次配置：计时器在主线程（worker 挂住只能由它 terminate），
+// 而 worker 内部要拿配置选 provider —— 两处各读一次同一份 170 字节静态文件，
+// 换来的是「页面计时器与 worker 行为同源」，不必为超时值新增一条 worker→main 消息。
+//
+// 失败处理：配置非法时**不抢跑**执行 —— worker 会在 createContext 处抛错并落 `note{error: …}`，
+// 页面看得见原因；这里退回默认档（mock 5s），只影响计时器迟早，不影响诊断。
+const runtimeConfig = ref<DemoConfig>(DEFAULT_CONFIG)
+void loadConfig()
+  .then((loaded) => {
+    runtimeConfig.value = loaded
+  })
+  .catch(() => {
+    /* 见上面的说明：错误由 worker 侧同一份配置的加载结果负责呈现 */
+  })
+// 上限在**每次点运行**时求值（传函数而不是数字）：配置是异步读到的，
+// 若在 setup 时就把值钉死，配置到达之前的第一次 live 运行会被按 5s 误判成超时。
+const runner = createRunner(() => runnerTimeoutMs(runtimeConfig.value))
 
 // 页级横幅（U6 stale / U7 author-estimate）：判据与文案都在 src/render/banners.ts，
 // 这里只负责「当前页的 front-matter 是哪一份」。当前页的 doc.md 由 registry 以 ?raw 打包进来，
@@ -106,9 +123,11 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   cost.value = costBreakdown(trace.events, scenario.value.fixtures.ok.oneshot)
   // 用户的语法/运行时错误也要看得见：错误文案来自 runtime 写的 note 事件
   const note = trace.events.find((e) => e.type === 'note' && String(e.text).startsWith('error:'))
+  // 超时文案必须带**实际生效**的上限：trace.timeoutMs 由主线程的计时器写回（不是常量，
+  // 也不再按 provider 重算一遍 —— 算两遍就会与真正生效的值漂移）。
   errorText.value =
     terminatedBy.value === 'timeout'
-      ? '执行超时（5s），worker 已终止并重建'
+      ? timeoutMessage(trace.timeoutMs ?? runnerTimeoutMs(runtimeConfig.value))
       : note
         ? String(note.text)
         : null

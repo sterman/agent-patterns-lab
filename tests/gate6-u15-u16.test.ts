@@ -342,7 +342,7 @@ describe('端到端 · 门 6 真的会红（U15 / U16 各自一条）', () => {
   it('U15 反向：front-matter 的 cost 注释里加「实测」→ 不红（没误伤注释）', () => {
     const rel = 'src/scenarios/quality/hitl/doc.md'
     const original = readCopy(rel)
-    const mutated = original.replace('  range: [1, 1.1] # mock 实测：', '  range: [1, 1.1] # mock 实测实测：')
+    const mutated = original.replace('  range: [1, 1.1] # mock ', '  range: [1, 1.1] # mock 实测')
     expect(mutated).not.toBe(original) // 变异真落到了注释行上
     writeCopy(rel, mutated)
     const r = gate(copyRepo())
@@ -358,8 +358,8 @@ describe('端到端 · 门 6 真的会红（U15 / U16 各自一条）', () => {
     // 挂在右括号外面会变语法错（门会以 framework:unreadable 红）—— 那是**另一种**红，
     // 所以下面的断言专门排除它：这条用例要证明的是「重试配置被抓到」，不是「文件写坏了」。
     const mutated = original.replace(
-      'await ctx.llm(`扩写：${s.draft}`) })))',
-      'await ctx.llm(`扩写：${s.draft}`) })), { retryPolicy: { maxAttempts: 3 } })',
+      'await ctx.llm(writePrompt(s.draft)) })))',
+      'await ctx.llm(writePrompt(s.draft)) })), { retryPolicy: { maxAttempts: 3 } })',
     )
     expect(mutated).not.toBe(original)
     writeCopy(rel, mutated)
@@ -367,7 +367,7 @@ describe('端到端 · 门 6 真的会红（U15 / U16 各自一条）', () => {
     expect(red.code, red.out + red.err).toBe(1)
     const line = red.out.split('\n').find((l) => l.includes('framework:no_retry_no_jitter'))
     expect(line, red.out).toBeTruthy()
-    expect(line).toContain('supervisor/scenario.ts:22:framework ✗')
+    expect(line).toContain('supervisor/scenario.ts:36:framework ✗')
     expect(line).toContain('重试配置 retryPolicy')
     expect(red.out).not.toContain('framework:unreadable')
 

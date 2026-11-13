@@ -3,7 +3,8 @@
 // 不是「输入坏了 / 模型返回空串」（catalog §8）。
 import type { Fixture } from '../../../runtime/mock'
 
-const DRAFT = '初稿：三个要点都在'
+// 生成器第一稿：卖点还在，但语气偏硬（第一轮评审据此给 9 分）。
+const DRAFT = '初稿：三个卖点都在，语气偏硬'
 
 // ok：第一轮 9 分 → 改写补例子 → 第二轮 10 分 → 停。要点一直在稿子里。
 export const ok: Fixture = {
