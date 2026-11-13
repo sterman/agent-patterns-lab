@@ -16,7 +16,7 @@ import { renderToString } from 'vue/server-renderer'
 import { scenarios } from '../src/registry'
 import { serializeMessages } from '../src/runtime/messages'
 import type { Ev, Msg } from '../src/runtime/schema'
-import { clip, copyPayload, depthOf } from '../src/ui/messageView'
+import { clip, copyPayload } from '../src/ui/messageView'
 import { buildStateLog, type StateLogEntry } from '../src/ui/stateLog'
 import { createLinkHighlight, linkTargetOf } from '../src/ui/linkHighlight'
 import ChatPane from '../src/components/ChatPane.vue'
@@ -442,7 +442,7 @@ describe('C2b · ⑤ state 日志：memory diff 三色齐备 + 读/守卫/人审
   })
 })
 
-describe('C2b · ⑥ 纯函数：clip / depthOf', () => {
+describe('C2b · ⑥ 纯函数：clip', () => {
   it('clip 折叠空白并按字符截断（中文/emoji 算一个字符），超长加省略号', () => {
     expect(clip('  一   二\n三  ')).toBe('一 二 三')
     expect(clip('a'.repeat(41), 40)).toBe(`${'a'.repeat(40)}…`)
@@ -451,25 +451,42 @@ describe('C2b · ⑥ 纯函数：clip / depthOf', () => {
     expect(clip('😀😀😀😀', 2)).toBe('😀😀…')
     expect(Array.from(clip('中文内容很长', 3))).toEqual(['中', '文', '内', '…'])
   })
+})
 
-  it('depthOf 沿 parentSeq 数深度；找不到 / 无父 / 成环都不炸', () => {
-    const messages: Msg[] = [
-      { seq: 0, role: 'user', content: 'a', eventIndex: 1, parentSeq: null },
-      { seq: 1, role: 'assistant', content: 'b', eventIndex: 2, parentSeq: 0 },
-      { seq: 2, role: 'tool', content: 'c', eventIndex: 3, parentSeq: 1 },
-    ]
-    expect(depthOf(messages, 0)).toBe(0)
-    expect(depthOf(messages, 1)).toBe(1)
-    expect(depthOf(messages, 2)).toBe(2)
-    expect(depthOf(messages, 99), '找不到的 seq 当根处理').toBe(0)
+// 回归卡 t_1c174fe6：message 数组是**平面**的（user 与 assistant 同级条目），
+// 「树形」只体现在单条 message 的 JSON 字段结构（parentSeq 指向上一跳，展开后看得见）。
+// 所以行内不许再有按 parentSeq 深度算出来的 padding-left —— 改回缩进，下面 ③ 立刻红。
+describe('C2b · ⑥b message 数组是平面列表：零缩进 + #seq 号列', () => {
+  it('react：号列 = messages 的 seq 序列、parent N 保留、且没有任何按深度的 padding-left', async () => {
+    const trace = await runScenario(scenario('react'), 'ok')
+    const messages = trace.messages ?? []
+    expect(messages.length, 'react 没有消息，下面的断言会空转').toBeGreaterThan(2)
+    // 分母护栏：真数据里必须有「父指针不为空」的条目，否则缩进本来就不会出现，③ 等于空转
+    expect(
+      messages.filter((m) => m.parentSeq !== null).length,
+      'react 的消息全都没有父指针，缩进回归断言会空转',
+    ).toBeGreaterThan(0)
 
-    // 防环：两条互相指父，必须有限步内退出且不抛
-    const cyclic: Msg[] = [
-      { seq: 0, role: 'user', content: 'a', eventIndex: 1, parentSeq: 1 },
-      { seq: 1, role: 'assistant', content: 'b', eventIndex: 2, parentSeq: 0 },
-    ]
-    expect(depthOf(cyclic, 0)).toBeLessThanOrEqual(cyclic.length)
-    expect(Number.isInteger(depthOf(cyclic, 1))).toBe(true)
+    const msg = await ssr(MsgPane, { messages, events: trace.events, hasRun: true, linkedSeq: null })
+
+    // ① 号列：行数 = messages.length，每行首列是**自己的** seq（不是循环下标，也不许漏行）
+    const cells = [...msg.matchAll(/class="row-index"[^>]*>#(\d+)</g)].map((x) => Number(x[1]))
+    expect(cells, 'message 行的 #seq 号列与 messages 的 seq 序列不一致').toEqual(messages.map((m) => m.seq))
+
+    // ② parent N 保留：去掉缩进后它是唯一的跳链展示
+    for (const m of messages) {
+      const label = m.parentSeq === null ? '−' : String(m.parentSeq)
+      expect(msg, `seq=${m.seq} 的行丢了 parent 跳链`).toMatch(
+        new RegExp(`class="row-parent"[^>]*>parent ${label}<`),
+      )
+    }
+
+    // ③ 平面：任何行都不许带按深度算出来的 padding-left（改回缩进 → 这里立刻红）
+    const pads = [...msg.matchAll(/padding-left:\s*(-?[\d.]+)px/g)].map((x) => Number(x[1]))
+    expect(pads.filter((v) => v !== 0), `message 行出现了缩进（padding-left: ${pads.join(', ')}px）`).toEqual([])
+
+    // ④ 范围边界：loop 包裹块（data-loop-id）归后续卡 t_3aa4e7ac，本卡 0 个
+    expect(count(msg, 'data-loop-id'), '本卡不该出现 loop 包裹块').toBe(0)
   })
 })
 
