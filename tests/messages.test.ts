@@ -197,6 +197,91 @@ describe('消息域持久化：JSON 往返与纯函数', () => {
   })
 })
 
+describe('消息域契约 · loop 归属（agent / loopId）：成对且取值合法', () => {
+  // 手工事件（不经 runtime 的产出通道）才能造出违约样本；runtime 的写入侧永远给合法的一对。
+  const oneMsg = (extra: Record<string, unknown>): Ev[] =>
+    wrap([{ type: 'message', seq: 0, role: 'user', content: 'x', ...extra }])
+
+  it('只给 agent 不给 loopId → message.loop-fields-paired', () => {
+    expect(validate(traceOf(oneMsg({ agent: 'researcher' })))).toContain('message.loop-fields-paired')
+  })
+
+  it('只给 loopId 不给 agent → message.loop-fields-paired（反向同样不许）', () => {
+    expect(validate(traceOf(oneMsg({ loopId: 1 })))).toContain('message.loop-fields-paired')
+  })
+
+  it("agent: ''（空串）→ message.agent-invalid", () => {
+    expect(validate(traceOf(oneMsg({ agent: '', loopId: 0 })))).toContain('message.agent-invalid')
+  })
+
+  it('agent: 123（非字符串）→ message.agent-invalid', () => {
+    expect(validate(traceOf(oneMsg({ agent: 123, loopId: 0 })))).toContain('message.agent-invalid')
+  })
+
+  it('loopId: -1（负数）→ message.loop-id-invalid', () => {
+    expect(validate(traceOf(oneMsg({ agent: 'researcher', loopId: -1 })))).toContain('message.loop-id-invalid')
+  })
+
+  it("loopId: '0'（字符串）→ message.loop-id-invalid", () => {
+    expect(validate(traceOf(oneMsg({ agent: 'researcher', loopId: '0' })))).toContain('message.loop-id-invalid')
+  })
+
+  it('loopId: 1.5（非整数）→ message.loop-id-invalid', () => {
+    expect(validate(traceOf(oneMsg({ agent: 'researcher', loopId: 1.5 })))).toContain('message.loop-id-invalid')
+  })
+
+  it('正向：两者同给且合法 → 空数组；两者同缺（老形态）→ 也空数组', () => {
+    expect(validate(traceOf(oneMsg({ agent: 'researcher', loopId: 1 })))).toEqual([])
+    expect(validate(traceOf(oneMsg({})))).toEqual([])
+    // 闭集仍生效：agent/loopId 之外的新字段照样红（追加两个可选字段没有把闭集打开）
+    expect(validate(traceOf(oneMsg({ agent: 'researcher', loopId: 1, loop: 2 })))).toContain('field-closed:message.loop')
+  })
+})
+
+// 写入侧（v6 C2c）：归属由 runtime 在 record 通道端点注入，页面 / provider 零改动。
+// 这两条测的是**语义**而不是字段存在：回边重入必须开新 loopId，平面页必须留在 loop 0。
+describe('消息域写入侧 · runtime 注入 agent / loopId', () => {
+  it('loop-interop ok：每条消息都带归属，且同一 agent 的回边重入开新 loopId', async () => {
+    const trace = await runScenario(scenario('loop-interop'), 'ok')
+    const messages = trace.messages ?? []
+    expect(messages.length, 'loop-interop 没有消息，下面的断言会空转').toBeGreaterThan(0)
+
+    for (const m of messages) {
+      expect(typeof m.agent, `seq=${m.seq} 的 agent 不是字符串`).toBe('string')
+      expect(Number.isInteger(m.loopId), `seq=${m.seq} 的 loopId 不是整数`).toBe(true)
+      // 事件与落库消息是同一份归属（写入侧只在端点注入一次，没有第二处改写）
+      expect(trace.events[m.eventIndex], `seq=${m.seq} 的 message 事件归属不一致`).toMatchObject({
+        type: 'message',
+        agent: m.agent,
+        loopId: m.loopId,
+      })
+    }
+    expect(validate(trace, trace.declared), 'loop-interop 的消息域契约').toEqual([])
+
+    // 关键语义：schedule 先由 quote 交接进入、回边后**再次**进入 —— 同一个 agent 至少两个 loop 实例。
+    // 若归属按「agent 名」而不是「loop 实例」维护，这里永远只有 1 个 id（正是本卡要咬住的缺陷形态）。
+    const scheduleIds = new Set(messages.filter((m) => m.agent === 'schedule').map((m) => m.loopId))
+    expect(
+      messages.filter((m) => m.agent === 'schedule').length,
+      'schedule 没有消息，回边重入断言会空转',
+    ).toBeGreaterThan(0)
+    expect(scheduleIds.size, `schedule 只被归到 loopId ${[...scheduleIds].join(',')}（应 >= 2 个）`).toBeGreaterThanOrEqual(2)
+
+    // 归属与 handoff 边界对齐：最大 loopId = handoff 次数（每次成功的交接恰好开一个新 id）
+    const handoffs = trace.events.filter((e) => e.type === 'handoff').length
+    expect(handoffs, 'loop-interop 没有 handoff，归属分段断言会空转').toBeGreaterThan(0)
+    expect(Math.max(...messages.map((m) => m.loopId as number))).toBe(handoffs)
+  })
+
+  it('prompt-chaining（无 handoff）：所有消息留在主 loop（agent=main / loopId=0）', async () => {
+    const trace = await runScenario(scenario('prompt-chaining'), 'ok')
+    const messages = trace.messages ?? []
+    expect(messages.length, 'prompt-chaining 没有消息').toBeGreaterThan(0)
+    expect(trace.events.some((e) => e.type === 'handoff'), 'prompt-chaining 不该有 handoff').toBe(false)
+    expect(messages.every((m) => m.agent === 'main' && m.loopId === 0), '无 handoff 的页出现了非主 loop 归属').toBe(true)
+  })
+})
+
 describe('门 1 · 消息域不变量在 17 页全量成立', () => {
   it('每页 messages 与事件流一一互链、契约干净、seq 稠密', async () => {
     let total = 0

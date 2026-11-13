@@ -29,6 +29,13 @@ export interface MessageRecord {
   tool_calls?: ToolCall[]
   tool_call_id?: string
   name?: string
+  // ---- loop 归属（v6 C2c）----
+  // agent  = 产出该消息的 agent 名；顶层主 loop 固定 'main'，每次 handoff 后换成目标 agent。
+  // loopId = loop 实例序号，从 0 起；每次 handoff 成功开新 id（回边 A→B→A 也拿新 id）。
+  // 两者**必须同时出现或同时缺省**：缺省 = 老形态（平面消息，无归属），
+  // 只出现一个就无法判断这条消息属于哪个 loop 实例（视图会把它错归到顶层）。
+  agent?: string
+  loopId?: number
 }
 
 /** 落库形态：消息事件 + 归一化后的关联字段（eventIndex 指回事件流，parentSeq 指回父消息）。 */
@@ -88,6 +95,20 @@ export function messageShapeFails(e: Record<string, unknown>): string[] {
   if (typeof e.seq !== 'number' || !Number.isInteger(e.seq)) fails.push('message-seq-number')
   if (!MESSAGE_ROLES.includes(String(e.role))) fails.push(`message-role-enum:${String(e.role)}`)
   if (typeof e.content !== 'string') fails.push('message-content-string')
+  // ---- loop 归属三判据（v6 C2c）----
+  // 三条各自独立（不写成 else-if 链）：一条消息可以同时犯「成对」与「取值非法」两个错，
+  // 合并成链就只剩第一个错误码，定位时要再猜一次。
+  const hasAgent = e.agent !== undefined
+  const hasLoopId = e.loopId !== undefined
+  // ① 成对：agent 与 loopId 必须同时出现或同时缺省（缺省 = 老形态，合法）。
+  //    只给一个 = 这条消息「属于某个 loop」这件事说不清：视图会把它当顶层行，事件流却带着半个归属。
+  if (hasAgent !== hasLoopId) fails.push('message.loop-fields-paired')
+  // ② agent 取值：非空字符串（agent 名）。空串会被 String(e.agent) 变成 ''，视图里 loop 标题就剩「loop #N · 」。
+  if (hasAgent && (typeof e.agent !== 'string' || e.agent.length === 0)) fails.push('message.agent-invalid')
+  // ③ loopId 取值：非负整数（loop 实例序号从 0 起）。'-1' / '0'（字符串）/ 1.5 都不是「第几个实例」。
+  if (hasLoopId && (typeof e.loopId !== 'number' || !Number.isInteger(e.loopId) || e.loopId < 0)) {
+    fails.push('message.loop-id-invalid')
+  }
   if (e.tool_calls !== undefined) {
     if (!Array.isArray(e.tool_calls)) fails.push('tool-calls-shape')
     else

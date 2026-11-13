@@ -31,6 +31,9 @@ export function toMessages(events: Ev[]): Msg[] {
     if (e.tool_calls !== undefined) msg.tool_calls = e.tool_calls as Msg['tool_calls']
     if (e.tool_call_id !== undefined) msg.tool_call_id = String(e.tool_call_id)
     if (e.name !== undefined) msg.name = String(e.name)
+    // loop 归属：事件上带了才复制（两个键都不写 = 老形态消息对象逐字节不变，手写 Msg 的老用例不受影响）。
+    if (e.agent !== undefined) msg.agent = String(e.agent)
+    if (e.loopId !== undefined) msg.loopId = Number(e.loopId)
     out.push(msg)
     if (role === 'system' || role === 'user' || role === 'assistant') last[role] = msg.seq
   })

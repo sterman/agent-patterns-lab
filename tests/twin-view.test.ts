@@ -456,8 +456,10 @@ describe('C2b · ⑥ 纯函数：clip', () => {
 // 回归卡 t_1c174fe6：message 数组是**平面**的（user 与 assistant 同级条目），
 // 「树形」只体现在单条 message 的 JSON 字段结构（parentSeq 指向上一跳，展开后看得见）。
 // 所以行内不许再有按 parentSeq 深度算出来的 padding-left —— 改回缩进，下面 ③ 立刻红。
+// （v6 C2c 起：版面上唯一的嵌套来自 loop 归属，缩进只由 agent/loopId 决定；react 没有 handoff，
+//   所以这里仍是「全部 0px」。loop 页的 12px 由下面的 C2c 负责。）
 describe('C2b · ⑥b message 数组是平面列表：零缩进 + #seq 号列', () => {
-  it('react：号列 = messages 的 seq 序列、parent N 保留、且没有任何按深度的 padding-left', async () => {
+  it('react：号列 = messages 的 seq 序列、parent N 保留、且所有行 padding-left 都是 0px', async () => {
     const trace = await runScenario(scenario('react'), 'ok')
     const messages = trace.messages ?? []
     expect(messages.length, 'react 没有消息，下面的断言会空转').toBeGreaterThan(2)
@@ -481,12 +483,84 @@ describe('C2b · ⑥b message 数组是平面列表：零缩进 + #seq 号列', 
       )
     }
 
-    // ③ 平面：任何行都不许带按深度算出来的 padding-left（改回缩进 → 这里立刻红）
+    // ③ 平面：react 没有 handoff → 所有消息都在顶层 group，行内缩进一律 0px。
+    //    （断言的是**每行**的 0px，不只是「没出现非 0 值」：行内不再写 padding-left 也算红 ——
+    //      缩进必须来自行元素的内联样式，而不是某个容器的 CSS。）
     const pads = [...msg.matchAll(/padding-left:\s*(-?[\d.]+)px/g)].map((x) => Number(x[1]))
+    expect(pads, '平面页每行都该有内联 padding-left（0px）').toHaveLength(messages.length)
     expect(pads.filter((v) => v !== 0), `message 行出现了缩进（padding-left: ${pads.join(', ')}px）`).toEqual([])
 
-    // ④ 范围边界：loop 包裹块（data-loop-id）归后续卡 t_3aa4e7ac，本卡 0 个
-    expect(count(msg, 'data-loop-id'), '本卡不该出现 loop 包裹块').toBe(0)
+    // ④ 范围边界：react 没有 handoff → 没有 loop 块（loop 包裹块归 C2c 的用例守）
+    expect(count(msg, 'data-loop-id'), 'react 不该出现 loop 包裹块').toBe(0)
+  })
+})
+
+// v6 C2c · loop 归属渲染：版面嵌套只由写入侧的 agent/loopId 决定（不按 parentSeq 数层级）。
+// 缩进只有一档 —— 顶层 0px、块内 12px；出现 24/36 就是「按 loopId 或深度累加」的缺陷复活。
+describe('C2c · loop 归属：按 loop 嵌套，缩进恰好一级', () => {
+  const padsOf = (html: string) => [...html.matchAll(/padding-left:\s*(-?[\d.]+)px/g)].map((x) => Number(x[1]))
+  const levelsOf = (html: string) => new Set(padsOf(html))
+
+  it('loop-interop：有 loop 块、块头带非空 agent、缩进只有 0/12 两档且两档都出现', async () => {
+    const trace = await runScenario(scenario('loop-interop'), 'ok')
+    const messages = trace.messages ?? []
+    // 分母护栏：真 trace 里必须有归属于非 main loop 的消息，否则下面全是空转
+    expect(
+      messages.filter((m) => typeof m.agent === 'string' && m.agent !== 'main').length,
+      'loop-interop 没有带 loop 归属的消息，嵌套断言会空转',
+    ).toBeGreaterThan(0)
+
+    const msg = await ssr(MsgPane, { messages, events: trace.events, hasRun: true, linkedSeq: null })
+
+    const blocks = count(msg, 'data-loop-id')
+    expect(blocks, '没有任何 loop 块').toBeGreaterThanOrEqual(1)
+
+    // 每个 loop 块的 data-agent 都非空，且与块头文案里的 agent 对得上
+    const agents = [...msg.matchAll(/data-agent="([^"]*)"/g)].map((x) => x[1])
+    expect(agents, 'data-agent 的个数应与 loop 块数一致').toHaveLength(blocks)
+    for (const a of agents) expect(a.length, 'loop 块的 data-agent 是空的').toBeGreaterThan(0)
+
+    // 块头文案逐字：loop #<id> · <agent>
+    expect(msg, '缺 loop #N · agent 块头').toMatch(/loop #\d+ · [a-z]+/)
+
+    const pads = padsOf(msg)
+    expect(pads, '每行都该有内联 padding-left（顶层 0px / 块内 12px）').toHaveLength(messages.length)
+    const levels = levelsOf(msg)
+    expect([...levels].every((v) => v === 0 || v === 12), `缩进出现了第三档：${[...levels].join(', ')}`).toBe(true)
+    expect(levels.has(0), '顶层行没有 0px').toBe(true)
+    expect(levels.has(12), 'loop 块内的行没有 12px').toBe(true)
+    // 显式点名：24 / 36 = 按 loopId 或 parentSeq 累加的缺陷复活
+    expect(pads, '出现了 24px（缩进累加了）').not.toContain(24)
+    expect(pads, '出现了 36px（缩进累加了）').not.toContain(36)
+  })
+
+  it('prompt-chaining（无 handoff）：没有 loop 块，所有行都在顶层 0px', async () => {
+    const trace = await runScenario(scenario('prompt-chaining'), 'ok')
+    const messages = trace.messages ?? []
+    expect(messages.length, 'prompt-chaining 没有消息').toBeGreaterThan(0)
+
+    const msg = await ssr(MsgPane, { messages, events: trace.events, hasRun: true, linkedSeq: null })
+
+    expect(count(msg, 'data-loop-id'), '平面页误标了 loop 块').toBe(0)
+    const pads = padsOf(msg)
+    expect(pads, '平面页每行都该有内联 padding-left（0px）').toHaveLength(messages.length)
+    expect(pads.every((v) => v === 0), `平面页出现了缩进：${pads.join(', ')}px`).toBe(true)
+  })
+
+  it('loop-interop：tool 行在块内再嵌一层（左边框块 + 标题行），但不产生第三档缩进', async () => {
+    const trace = await runScenario(scenario('loop-interop'), 'ok')
+    const messages = trace.messages ?? []
+    const tools = messages.filter((m) => m.role === 'tool')
+    expect(tools.length, 'loop-interop 没有 tool 消息，嵌套断言会空转').toBeGreaterThan(0)
+
+    const msg = await ssr(MsgPane, { messages, events: trace.events, hasRun: true, linkedSeq: null })
+
+    expect(msg, '没有 tool-block 嵌套').toContain('class="tool-block"')
+    // 用该页真实工具名（fixture 不变，工具名来自 scenario 的 tools 声明）
+    expect(msg, 'tool 标题行缺工具名').toContain('tool: check-dye-lot')
+    const levels = levelsOf(msg)
+    expect([...levels].every((v) => v === 0 || v === 12), `tool 嵌套多出了一档缩进：${[...levels].join(', ')}`).toBe(true)
+    expect(padsOf(msg), '出现了 24px（tool 再嵌一层又加了缩进）').not.toContain(24)
   })
 })
 
