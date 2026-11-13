@@ -324,6 +324,31 @@
           ]
         }
       }
+    },
+    "complaint-triage": {
+      "runtime": "hand-written",
+      "tags": {
+        "ambiguous_class_boundary": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "分诊信封按投诉措辞（布面起毛/缝纫撕裂）给了 weave-defect，而工单的工序号 OP-30 与质检值 18.2 都指向定型工艺参数 → 客诉单进了错的队列；根因与变更照常走完、流程 completed，只有收尾质量门把两侧摆在一起",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:triage-misroute" },
+            { "kind": "note", "contains": "marker:complaint-triage 分诊=weave-defect" }
+          ]
+        },
+        "same_source_judge_no_signal": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "根因信封自称已获质量部审批（mode=direct + approved_by 自述），页面按硬规则拦下：参数变更必须有真实的 hitl.answer → guard.block 后抛错。审批是外部信号，模型写不出它",
+          "evidence": [
+            { "kind": "guard.block", "rule": "process-change-unapproved" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: process-change-unapproved" }
+          ]
+        }
+      }
     }
   }
 }
