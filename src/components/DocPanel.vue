@@ -33,9 +33,9 @@ function jumpTo(id: string) {
 </script>
 
 <template>
-  <div class="pane doc-panel" data-testid="doc-panel">
-    <div class="doc-head">
-      <h2 class="doc-title">场景说明</h2>
+  <div class="pane doc-panel" data-testid="doc-panel" data-region="doc">
+    <div class="doc-head region-head">
+      <h2 class="doc-title region-title">场景说明</h2>
       <button
         type="button"
         class="doc-expand"
@@ -95,15 +95,11 @@ function jumpTo(id: string) {
   justify-content: space-between;
   gap: 10px;
 }
-.doc-title {
-  margin: 0;
-  font-size: 15px;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  font-weight: 600;
-}
 .doc-expand {
-  padding: 3px 10px;
+  /* 右侧附属位置由 .region-meta 的口径统一：这里显式 auto，标题不在时也不左漂。 */
+  margin-left: auto;
+  padding: 1px 10px;
+  line-height: 1.5;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;

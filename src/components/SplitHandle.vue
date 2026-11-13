@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .split {
-  flex: 0 0 7px;
+  flex: 0 0 var(--split-hit);
   position: relative;
   background: transparent;
   touch-action: none;

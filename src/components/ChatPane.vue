@@ -65,59 +65,77 @@ watch(
 </script>
 
 <template>
-  <div ref="rootRef" class="pane chat-pane" data-testid="chat-log">
-    <!-- 空态两档：没跑过 ≠ 跑过但这页没有消息域产出。两句话都必须真（不许造假数据顶上）。 -->
-    <p v-if="!hasRun" class="chat-empty">先运行一次</p>
-    <p v-else-if="messages.length === 0" class="chat-empty">该 page 无消息域产出</p>
+  <div ref="rootRef" class="pane chat-pane" data-testid="chat-log" data-region="chat">
+    <!-- 标题行固定在顶部（不随消息滚走）：标题 + 条数在 .chat-head，滚动只发生在 .chat-body。 -->
+    <div class="chat-head region-head">
+      <h2 class="region-title">对话</h2>
+      <span class="region-meta">{{ messages.length }} 条</span>
+    </div>
 
-    <ol v-else class="chat-list">
-      <li
-        v-for="m in messages"
-        :key="m.seq"
-        :data-seq="m.seq"
-        :data-role="m.role"
-        class="chat-item"
-        :class="[`role-${m.role}`, { 'is-linked': m.seq === linkedSeq }]"
-        @click="emit('select', m.seq)"
-      >
-        <!-- system：通栏灰条（设定不是对话，不套气泡） -->
-        <p v-if="m.role === 'system'" class="sys-bar">{{ m.content }}</p>
+    <div class="chat-body">
+      <!-- 空态两档：没跑过 ≠ 跑过但这页没有消息域产出。两句话都必须真（不许造假数据顶上）。 -->
+      <p v-if="!hasRun" class="chat-empty">先运行一次</p>
+      <p v-else-if="messages.length === 0" class="chat-empty">该 page 无消息域产出</p>
 
-        <!-- tool：折叠卡（输出可能很长，默认只露标题行） -->
-        <div v-else-if="m.role === 'tool'" class="tool-card">
-          <button type="button" class="tool-head" @click.stop="toggleTool(m.seq)">
-            <span class="tool-title">{{ toolTitle(m) }}</span>
-            <span class="tool-toggle">{{ has(openTools, m.seq) ? '收起' : '展开' }}</span>
-          </button>
-          <pre v-if="has(openTools, m.seq)" class="tool-body">{{ m.content }}</pre>
-        </div>
+      <ol v-else class="chat-list">
+        <li
+          v-for="m in messages"
+          :key="m.seq"
+          :data-seq="m.seq"
+          :data-role="m.role"
+          class="chat-item"
+          :class="[`role-${m.role}`, { 'is-linked': m.seq === linkedSeq }]"
+          @click="emit('select', m.seq)"
+        >
+          <!-- system：通栏灰条（设定不是对话，不套气泡） -->
+          <p v-if="m.role === 'system'" class="sys-bar">{{ m.content }}</p>
 
-        <!-- user / assistant：气泡 -->
-        <template v-else>
-          <div class="bubble" :class="`bubble-${m.role}`">
-            <p class="bubble-text" :class="{ clipped: isLong(m) && !has(expandedBubbles, m.seq) }">{{ m.content }}</p>
-            <button v-if="isLong(m)" type="button" class="bubble-more" @click.stop="toggleBubble(m.seq)">
-              {{ has(expandedBubbles, m.seq) ? '收起' : '展开' }}
+          <!-- tool：折叠卡（输出可能很长，默认只露标题行） -->
+          <div v-else-if="m.role === 'tool'" class="tool-card">
+            <button type="button" class="tool-head" @click.stop="toggleTool(m.seq)">
+              <span class="tool-title">{{ toolTitle(m) }}</span>
+              <span class="tool-toggle">{{ has(openTools, m.seq) ? '收起' : '展开' }}</span>
             </button>
+            <pre v-if="has(openTools, m.seq)" class="tool-body">{{ m.content }}</pre>
           </div>
-          <div v-if="m.tool_calls?.length" class="tool-calls">
-            <span v-for="tc in m.tool_calls" :key="tc.id" class="tool-pill">{{ tc.name }}</span>
-          </div>
-        </template>
-      </li>
-    </ol>
+
+          <!-- user / assistant：气泡 -->
+          <template v-else>
+            <div class="bubble" :class="`bubble-${m.role}`">
+              <p class="bubble-text" :class="{ clipped: isLong(m) && !has(expandedBubbles, m.seq) }">{{ m.content }}</p>
+              <button v-if="isLong(m)" type="button" class="bubble-more" @click.stop="toggleBubble(m.seq)">
+                {{ has(expandedBubbles, m.seq) ? '收起' : '展开' }}
+              </button>
+            </div>
+            <div v-if="m.tool_calls?.length" class="tool-calls">
+              <span v-for="tc in m.tool_calls" :key="tc.id" class="tool-pill">{{ tc.name }}</span>
+            </div>
+          </template>
+        </li>
+      </ol>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .chat-pane {
-  /* 根容器纵向滚动：消息条数不定，滚动发生在栏内（页面级横向/纵向滚动都是零）。 */
+  /* 标题行固定、内容自己滚：滚动只发生在 .chat-body（页面级横向/纵向滚动都是零）。 */
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+/* 唯一的滚动容器：消息条数不定，滚动发生在栏内。 */
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 

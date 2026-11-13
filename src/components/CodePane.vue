@@ -37,8 +37,9 @@ function onPlainInput(event: Event) {
 </script>
 
 <template>
-  <div class="pane code-pane">
-    <div class="code-head">
+  <div class="pane code-pane" data-region="code">
+    <div class="code-head region-head">
+      <h2 class="region-title">代码</h2>
       <span class="code-label">
         scenario.ts
         <span class="code-mode" :data-mode="editorFailed ? 'plain' : editorReady ? 'highlight' : 'loading'">{{ modeLabel }}</span>
@@ -111,6 +112,8 @@ function onPlainInput(event: Event) {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  /* 右侧附属信息（三个按钮）统一贴右：.region-meta 的口径，不靠 justify-content 抢。 */
+  margin-left: auto;
 }
 .code-actions button {
   padding: 5px 14px;
