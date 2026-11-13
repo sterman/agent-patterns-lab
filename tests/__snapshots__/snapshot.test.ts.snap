@@ -15,202 +15,202 @@ exports[`门 2 · 沙箱注入物（跨机器常量） > 默认 now/seed：Date 
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > cost-budget messages 1`] = `
 [
-  "0|user|2|-|277|0|-|-",
-  "1|assistant|3|0|13|0|-|-",
-  "2|user|7|1|256|0|-|-",
-  "3|assistant|8|2|10|0|-|-",
-  "4|user|12|3|248|0|-|-",
-  "5|assistant|13|4|10|0|-|-",
-  "6|user|17|5|255|0|-|-",
-  "7|assistant|18|6|11|0|-|-",
-  "8|user|22|7|262|0|-|-",
-  "9|assistant|23|8|10|0|-|-",
+  "0|user|2|-|277|0|-|-|main|0",
+  "1|assistant|3|0|13|0|-|-|main|0",
+  "2|user|7|1|256|0|-|-|main|0",
+  "3|assistant|8|2|10|0|-|-|main|0",
+  "4|user|12|3|248|0|-|-|main|0",
+  "5|assistant|13|4|10|0|-|-|main|0",
+  "6|user|17|5|255|0|-|-|main|0",
+  "7|assistant|18|6|11|0|-|-|main|0",
+  "8|user|22|7|262|0|-|-|main|0",
+  "9|assistant|23|8|10|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > durable-run messages 1`] = `
 [
-  "0|user|3|-|294|0|-|-",
-  "1|assistant|4|0|33|0|-|-",
-  "2|user|8|1|216|0|-|-",
-  "3|assistant|9|2|16|0|-|-",
-  "4|user|14|3|216|0|-|-",
-  "5|assistant|15|4|16|0|-|-",
-  "6|user|18|5|305|0|-|-",
-  "7|assistant|19|6|42|0|-|-",
-  "8|user|23|7|129|0|-|-",
-  "9|assistant|24|8|4|0|-|-",
-  "10|user|27|9|312|0|-|-",
-  "11|assistant|28|10|48|0|-|-",
+  "0|user|3|-|294|0|-|-|main|0",
+  "1|assistant|4|0|33|0|-|-|main|0",
+  "2|user|8|1|216|0|-|-|main|0",
+  "3|assistant|9|2|16|0|-|-|main|0",
+  "4|user|14|3|216|0|-|-|main|0",
+  "5|assistant|15|4|16|0|-|-|main|0",
+  "6|user|18|5|305|0|-|-|main|0",
+  "7|assistant|19|6|42|0|-|-|main|0",
+  "8|user|23|7|129|0|-|-|main|0",
+  "9|assistant|24|8|4|0|-|-|main|0",
+  "10|user|27|9|312|0|-|-|main|0",
+  "11|assistant|28|10|48|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > evaluator-optimizer messages 1`] = `
 [
-  "0|user|2|-|214|0|-|-",
-  "1|assistant|3|0|14|0|-|-",
-  "2|user|6|1|130|0|-|-",
-  "3|assistant|7|2|7|0|-|-",
-  "4|user|11|3|118|0|-|-",
-  "5|assistant|12|4|14|0|-|-",
-  "6|user|15|5|130|0|-|-",
-  "7|assistant|16|6|8|0|-|-",
+  "0|user|2|-|214|0|-|-|main|0",
+  "1|assistant|3|0|14|0|-|-|main|0",
+  "2|user|6|1|130|0|-|-|main|0",
+  "3|assistant|7|2|7|0|-|-|main|0",
+  "4|user|11|3|118|0|-|-|main|0",
+  "5|assistant|12|4|14|0|-|-|main|0",
+  "6|user|15|5|130|0|-|-|main|0",
+  "7|assistant|16|6|8|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > guardrails messages 1`] = `
 [
-  "0|user|2|-|283|0|-|-",
-  "1|assistant|3|0|17|0|-|-",
-  "2|user|8|1|141|0|-|-",
-  "3|assistant|9|2|3|0|-|-",
+  "0|user|2|-|283|0|-|-|main|0",
+  "1|assistant|3|0|17|0|-|-|main|0",
+  "2|user|8|1|141|0|-|-|main|0",
+  "3|assistant|9|2|3|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > hitl messages 1`] = `
 [
-  "0|system|2|-|63|0|-|human-gate",
-  "1|user|3|0|2|0|-|human",
-  "2|system|7|-|63|0|-|human-gate",
-  "3|user|8|2|2|0|-|human",
-  "4|system|12|-|44|0|-|human-gate",
-  "5|user|13|4|2|0|-|human",
-  "6|system|17|-|46|0|-|human-gate",
-  "7|user|18|6|2|0|-|human",
-  "8|system|22|-|52|0|-|human-gate",
-  "9|user|23|8|2|0|-|human",
-  "10|user|27|-|270|0|-|-",
-  "11|assistant|28|10|12|0|-|-",
+  "0|system|2|-|63|0|-|human-gate|main|0",
+  "1|user|3|0|2|0|-|human|main|0",
+  "2|system|7|-|63|0|-|human-gate|main|0",
+  "3|user|8|2|2|0|-|human|main|0",
+  "4|system|12|-|44|0|-|human-gate|main|0",
+  "5|user|13|4|2|0|-|human|main|0",
+  "6|system|17|-|46|0|-|human-gate|main|0",
+  "7|user|18|6|2|0|-|human|main|0",
+  "8|system|22|-|52|0|-|human-gate|main|0",
+  "9|user|23|8|2|0|-|human|main|0",
+  "10|user|27|-|270|0|-|-|main|0",
+  "11|assistant|28|10|12|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > loop-interop messages 1`] = `
 [
-  "0|user|3|-|45|0|-|-",
-  "1|assistant|4|0|49|0|-|-",
-  "2|user|8|1|54|0|-|-",
-  "3|assistant|9|2|165|0|-|-",
-  "4|tool|15|3|77|0|tool-1|reserve-capacity",
-  "5|tool|19|3|49|0|tool-2|check-dye-lot",
-  "6|system|23|3|64|0|-|human-gate",
-  "7|user|24|6|2|0|-|human",
-  "8|user|28|3|245|0|-|-",
-  "9|assistant|29|8|180|0|-|-",
-  "10|tool|34|9|66|0|tool-3|issue-material",
-  "11|tool|38|9|76|0|tool-4|open-work-order",
+  "0|user|3|-|45|0|-|-|main|0",
+  "1|assistant|4|0|49|0|-|-|main|0",
+  "2|user|8|1|54|0|-|-|main|0",
+  "3|assistant|9|2|165|0|-|-|main|0",
+  "4|tool|15|3|77|0|tool-1|reserve-capacity|schedule|1",
+  "5|tool|19|3|49|0|tool-2|check-dye-lot|schedule|1",
+  "6|system|23|3|64|0|-|human-gate|quote|2",
+  "7|user|24|6|2|0|-|human|quote|2",
+  "8|user|28|3|245|0|-|-|quote|2",
+  "9|assistant|29|8|180|0|-|-|quote|2",
+  "10|tool|34|9|66|0|tool-3|issue-material|schedule|3",
+  "11|tool|38|9|76|0|tool-4|open-work-order|schedule|3",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > memory messages 1`] = `
 [
-  "0|user|2|-|202|0|-|-",
-  "1|assistant|3|0|32|0|-|-",
-  "2|user|8|1|108|0|-|-",
-  "3|assistant|9|2|8|0|-|-",
-  "4|user|15|3|113|0|-|-",
-  "5|assistant|16|4|11|0|-|-",
-  "6|user|25|5|87|0|-|-",
-  "7|assistant|26|6|12|0|-|-",
+  "0|user|2|-|202|0|-|-|main|0",
+  "1|assistant|3|0|32|0|-|-|main|0",
+  "2|user|8|1|108|0|-|-|main|0",
+  "3|assistant|9|2|8|0|-|-|main|0",
+  "4|user|15|3|113|0|-|-|main|0",
+  "5|assistant|16|4|11|0|-|-|main|0",
+  "6|user|25|5|87|0|-|-|main|0",
+  "7|assistant|26|6|12|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > orchestrator-workers messages 1`] = `
 [
-  "0|user|2|-|203|0|-|-",
-  "1|assistant|3|0|8|0|-|-",
-  "2|user|10|1|155|0|-|-",
-  "3|assistant|11|2|8|0|-|-",
-  "4|user|17|3|157|0|-|-",
-  "5|assistant|18|4|3|0|-|-",
-  "6|user|24|5|151|0|-|-",
-  "7|assistant|25|6|7|0|-|-",
+  "0|user|2|-|203|0|-|-|main|0",
+  "1|assistant|3|0|8|0|-|-|main|0",
+  "2|user|10|1|155|0|-|-|worker-action|1",
+  "3|assistant|11|2|8|0|-|-|worker-action|1",
+  "4|user|17|3|157|0|-|-|worker-cause|2",
+  "5|assistant|18|4|3|0|-|-|worker-cause|2",
+  "6|user|24|5|151|0|-|-|worker-outline|3",
+  "7|assistant|25|6|7|0|-|-|worker-outline|3",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > parallelization messages 1`] = `
 [
-  "0|user|3|-|223|0|-|-",
-  "1|assistant|4|0|12|0|-|-",
-  "2|user|8|1|129|0|-|-",
-  "3|assistant|9|2|20|0|-|-",
-  "4|user|13|3|117|0|-|-",
-  "5|assistant|14|4|17|0|-|-",
+  "0|user|3|-|223|0|-|-|main|0",
+  "1|assistant|4|0|12|0|-|-|main|0",
+  "2|user|8|1|129|0|-|-|main|0",
+  "3|assistant|9|2|20|0|-|-|main|0",
+  "4|user|13|3|117|0|-|-|main|0",
+  "5|assistant|14|4|17|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > prompt-chaining messages 1`] = `
 [
-  "0|user|2|-|388|0|-|-",
-  "1|assistant|3|0|31|0|-|-",
-  "2|user|8|1|167|0|-|-",
-  "3|assistant|9|2|56|0|-|-",
-  "4|user|14|3|167|0|-|-",
-  "5|assistant|15|4|56|0|-|-",
-  "6|user|20|5|166|0|-|-",
-  "7|assistant|21|6|55|0|-|-",
+  "0|user|2|-|388|0|-|-|main|0",
+  "1|assistant|3|0|31|0|-|-|main|0",
+  "2|user|8|1|167|0|-|-|main|0",
+  "3|assistant|9|2|56|0|-|-|main|0",
+  "4|user|14|3|167|0|-|-|main|0",
+  "5|assistant|15|4|56|0|-|-|main|0",
+  "6|user|20|5|166|0|-|-|main|0",
+  "7|assistant|21|6|55|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > rag messages 1`] = `
 [
-  "0|user|2|-|308|0|-|-",
-  "1|assistant|3|0|14|0|-|-",
-  "2|tool|7|1|38|0|tool-1|search_kb",
-  "3|user|11|1|315|0|-|-",
-  "4|assistant|12|3|11|0|-|-",
+  "0|user|2|-|308|0|-|-|main|0",
+  "1|assistant|3|0|14|0|-|-|main|0",
+  "2|tool|7|1|38|0|tool-1|search_kb|main|0",
+  "3|user|11|1|315|0|-|-|main|0",
+  "4|assistant|12|3|11|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > react messages 1`] = `
 [
-  "0|user|2|-|215|0|-|-",
-  "1|assistant|3|0|6|0|-|-",
-  "2|tool|6|1|111|0|tool-1|lookup",
+  "0|user|2|-|215|0|-|-|main|0",
+  "1|assistant|3|0|6|0|-|-|main|0",
+  "2|tool|6|1|111|0|tool-1|lookup|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > reflection messages 1`] = `
 [
-  "0|user|2|-|294|0|-|-",
-  "1|assistant|3|0|1|0|-|-",
-  "2|user|7|1|229|0|-|-",
-  "3|assistant|8|2|9|0|-|-",
-  "4|user|12|3|131|0|-|-",
-  "5|assistant|13|4|14|0|-|-",
+  "0|user|2|-|294|0|-|-|main|0",
+  "1|assistant|3|0|1|0|-|-|main|0",
+  "2|user|7|1|229|0|-|-|main|0",
+  "3|assistant|8|2|9|0|-|-|main|0",
+  "4|user|12|3|131|0|-|-|main|0",
+  "5|assistant|13|4|14|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > routing messages 1`] = `
 [
-  "0|user|2|-|380|0|-|-",
-  "1|assistant|3|0|6|0|-|-",
-  "2|user|8|1|238|0|-|-",
-  "3|assistant|9|2|20|0|-|-",
+  "0|user|2|-|380|0|-|-|main|0",
+  "1|assistant|3|0|6|0|-|-|main|0",
+  "2|user|8|1|238|0|-|-|main|0",
+  "3|assistant|9|2|20|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > self-consistency messages 1`] = `
 [
-  "0|user|2|-|274|0|-|-",
-  "1|assistant|3|0|2|0|-|-",
-  "2|user|7|1|274|0|-|-",
-  "3|assistant|8|2|2|0|-|-",
+  "0|user|2|-|274|0|-|-|main|0",
+  "1|assistant|3|0|2|0|-|-|main|0",
+  "2|user|7|1|274|0|-|-|main|0",
+  "3|assistant|8|2|2|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > structured-output messages 1`] = `
 [
-  "0|user|2|-|386|0|-|-",
-  "1|assistant|3|0|57|0|-|-",
+  "0|user|2|-|386|0|-|-|main|0",
+  "1|assistant|3|0|57|0|-|-|main|0",
 ]
 `;
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > supervisor messages 1`] = `
 [
-  "0|user|3|-|234|0|-|-",
-  "1|assistant|4|0|13|0|-|-",
-  "2|user|11|1|149|0|-|-",
-  "3|assistant|12|2|2|0|-|-",
+  "0|user|3|-|234|0|-|-|main|0",
+  "1|assistant|4|0|13|0|-|-|main|0",
+  "2|user|11|1|149|0|-|-|writer|2",
+  "3|assistant|12|2|2|0|-|-|writer|2",
 ]
 `;
 

@@ -79,6 +79,17 @@
      `crypto.getRandomValues` 也可达。门定义必须写明覆盖范围是"Date/Math 两类随机源"，或一并遮蔽——
      否则门名（`determinism`）证明的比它名字小。
    - `injected_globals:` 逐页写进 front-matter：学习者写的 `Date` 是形参，不是全局。
+4. **message 的 `agent` / `loopId`**（v6-C2c 已签，登记在 `src/runtime/events.schema.json` 的 `closures.message.optional`）：
+   - `agent: string` = 产出该消息的 agent 名（顶层主 loop 固定 `'main'`）；`loopId: number` = loop 实例序号，从 `0` 起。
+   - **共现规则**：两者必须同时出现或同时缺省（缺省 = 老形态，不归属任何 loop）。只写一个 → `message.loop-fields-paired`；
+     `agent` 不是非空字符串 → `message.agent-invalid`；`loopId` 不是非负整数（`-1` / `'0'` / `1.5`）→ `message.loop-id-invalid`。
+   - **写入侧唯一注入点**：`src/runtime/core.ts` 的 record 通道端点 —— `handoff{from,to}` 成功落库即 `agent = to`、`loopId += 1`；
+     mock / live provider 与页面的 `scenario.ts` 都不写这两个字段（provider 侧 8 处 `record` 调用点：`mock.ts` 5 + `provider.ts` 3；逐一手写必然漏一处，漏了就是"半个真话"）。
+   - **哪些页会产生非 main 的 loop**：有 `handoff` 的三页 —— 4 `orchestrator-workers`（orchestrator → 各 worker → merger）、
+     11 `supervisor`（框架页，planner → researcher → writer）、17 `loop-interop`（quote → schedule，回边再回 quote → schedule）。
+     其余 14 页全部 `agent='main'` / `loopId=0`。回边重入**开新 `loopId`**（页 17 的 schedule 同时持有 1 与 3 两个实例）。
+   - **视图不按 `parentSeq` 数层级**：`parentSeq` 是「上一跳消息」的指针（回边会绕回去），拿它当深度就是「第 5 轮缩进成第 5 层」的成因。
+     版面嵌套只由 `agent` / `loopId` 决定：块内缩进恰好一级（12px），`tool` 行在块内再嵌一层但不加缩进。
 
 ## 5. 明确不写页的模式（理由留档，勿重新提议）
 

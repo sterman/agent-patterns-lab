@@ -18,7 +18,9 @@
         "parentSeq",
         "tool_calls",
         "tool_call_id",
-        "name"
+        "name",
+        "agent",
+        "loopId"
       ],
       "roles": [
         "system",

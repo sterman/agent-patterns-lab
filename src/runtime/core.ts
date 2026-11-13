@@ -78,6 +78,14 @@ export async function execute(opts: {
   // 用标志位而不是「反正 throw 一次」——页面若把 emit 包在 try/catch 里继续跑，
   // 每次再 emit 都会重新走到这里，没有标志位就会重复记账。
   let budgetBlocked = false
+  // ---- loop 归属（v6 C2c）：唯一注入点 ----
+  // 为什么注入在**通道端点**（emit 与 emit.record）而不是每个 record 调用点：
+  //   record 的调用点分散在 provider 里（mock 的 llm 一处、tool 一处、human 两处、live provider 两处…），
+  //   逐处手写「当前 agent / loopId」必然漏写一处，而漏一处就是同一条消息流里有的带归属、有的不带 ——
+  //   契约的成对判据会把它抓成红，视图会把漏的那条错归到顶层。端点在所有调用点的**下游且唯一**，
+  //   页面与 provider 都不需要知道 loop 这回事（scenario.ts 零改动）。
+  // 语义：agent = 当前 loop 的 owner（顶层主 loop 固定 'main'），loopId = loop 实例序号（从 0 起）。
+  const loop = { agent: 'main', loopId: 0 }
   const emit = ((e: Ev) => {
     // 投影事件只能由 runtime 产出：页面用 emit 发它们就等于给自己开一条不计步数的通道。
     if (projectionTypes.has(e.type)) throw new Error(`projection-not-emittable:${e.type}`)
@@ -92,6 +100,13 @@ export async function execute(opts: {
     }
     steps += 1
     events.push(e)
+    // handoff 是 loop 边界的唯一信号：只有**落库成功**的那次交接才换 owner、开新 id。
+    // 回边（schedule→quote→schedule）因此天然拿到新 id，不靠 parentSeq 数层级；
+    // 被上面 throw 掉的 handoff（预算耗尽）没进 events，也就不算一次交接。
+    if (e.type === 'handoff') {
+      loop.agent = String(e.to)
+      loop.loopId += 1
+    }
     // 记忆写入的副作用由 runtime 记账：页面自己 emit memory.write 也照样派生快照。
     if (e.type === 'memory.write') {
       memoryKeys.add(String(e.key))
@@ -99,8 +114,9 @@ export async function execute(opts: {
     }
   }) as Emit
   // provider 侧的落库通道：只交给 ctx 工厂（mock / live），不挂在页面能拿到的 ctx 上。
+  // 归属在这里**统一注入**：agent/loopId 放在展开之后，provider 传什么都盖不掉当前上下文。
   emit.record = (m: MessageRecord) => {
-    events.push({ type: 'message', seq: msgSeq++, ...m })
+    events.push({ type: 'message', seq: msgSeq++, ...m, agent: loop.agent, loopId: loop.loopId })
   }
   events.push({ type: 'run.start', runId })
   steps = 1

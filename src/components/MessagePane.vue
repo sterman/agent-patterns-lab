@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Ev, Msg } from '../runtime/schema'
 import { buildStateLog } from '../ui/stateLog'
-import { clip, copyPayload } from '../ui/messageView'
+import { LOOP_INDENT_PX, clip, copyPayload, messageGroups } from '../ui/messageView'
 
 const props = defineProps<{
   messages: Msg[]
@@ -24,14 +24,18 @@ const emit = defineEmits<{
 
 // 行展开态按 seq 记（数组而非 Set：换数组必然触发更新）
 const expanded = ref<number[]>([])
+// loop 块的折叠态按 loopId 记（默认全部展开 —— 折叠是用户动作，不是默认视图）
+const collapsedLoops = ref<number[]>([])
 // 卸载标记：copy() 的 await 可能比 onBeforeUnmount 还晚返回，那时不能再建 timer（没人会清）。
 let unmounted = false
 const rootRef = ref<HTMLElement | null>(null)
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
-// 平面列表：user / assistant 是同级条目，一律零缩进。
-// 「树形」只体现在单条 message 的 JSON 字段结构里（parentSeq 指向上一跳，展开后看得见）。
+// 平面列表 + loop 嵌套：user / assistant 仍是同级行（#seq 号列），
+// 唯一的版面嵌套来自写入侧的 loop 归属（agent / loopId）—— 见 messageGroups 的注释。
+// 「树形」不靠 parentSeq 缩进：parentSeq 只体现在单条 message 的 JSON 里（展开后看得见）。
+const groups = computed(() => messageGroups(props.messages))
 const parentLabel = (m: Msg) => (m.parentSeq === null ? '−' : String(m.parentSeq))
 const jsonOf = (m: Msg) => JSON.stringify(m, null, 2)
 
@@ -41,6 +45,13 @@ function toggle(seq: number) {
   expanded.value = expanded.value.includes(seq)
     ? expanded.value.filter((x) => x !== seq)
     : [...expanded.value, seq]
+}
+
+/** loop 块折叠：按 loopId 记，与行展开态互不影响。 */
+function toggleLoop(loopId: number) {
+  collapsedLoops.value = collapsedLoops.value.includes(loopId)
+    ? collapsedLoops.value.filter((x) => x !== loopId)
+    : [...collapsedLoops.value, loopId]
 }
 
 /** 点行 = 展开/收起 + 通知父层做三向联动（两件事同时发生，不必分两次点）。 */
@@ -102,10 +113,12 @@ onBeforeUnmount(() => {
 })
 
 // 重跑后 seq 从 0 重排：按 seq 记的展开态必须一起清，否则「第 0 条展开」会复用上一轮的展开态。
+// loopId 同理从 0 重排：折叠态一并清空（上一轮折起来的 loop #1 与这一轮的 loop #1 不是同一段）。
 watch(
   () => props.messages,
   () => {
     expanded.value = []
+    collapsedLoops.value = []
   },
 )
 
@@ -134,24 +147,52 @@ watch(
     <p v-if="!hasRun" class="msg-empty">先运行一次</p>
     <p v-else-if="messages.length === 0" class="msg-empty">该 page 无消息域产出</p>
 
-    <!-- 平面列表 + 号列：行数必须等于 messages.length（逐条渲染，不按根节点过滤），
-         每行首列是 #seq；树形不靠缩进，靠展开后的 JSON 结构（parentSeq）表达。 -->
+    <!-- 平面列表 + loop 块：行模板只有一份（.msg-row），loop 归属只决定三件事 ——
+         块头（loop #N · agent）、行内缩进恰好一级（12px，内联样式）、可折叠。
+         顶层 group 用 display:contents 让它的行在版面上与平面列表完全等价（零缩进、同一列）。
+         行数仍必须等于 messages.length（逐条渲染，不按根节点过滤）。 -->
     <ul v-else data-testid="message-json" class="msg-list">
       <li
-        v-for="m in messages"
-        :key="m.seq"
-        :data-seq="m.seq"
-        class="msg-row"
-        :class="{ 'is-linked': m.seq === linkedSeq }"
+        v-for="(g, gi) in groups"
+        :key="`${g.loopId ?? 'top'}-${g.agent ?? '-'}-${gi}`"
+        class="msg-group"
+        :class="g.loopId === null ? 'is-top' : 'loop-block'"
+        :data-loop-id="g.loopId ?? undefined"
+        :data-agent="g.agent ?? undefined"
       >
-        <button type="button" class="row-head" @click="onRow(m.seq)">
-          <span class="row-index">#{{ m.seq }}</span>
-          <span class="row-role">{{ m.role }}</span>
-          <span class="row-parent">parent {{ parentLabel(m) }}</span>
-          <span class="row-arrow">→</span>
-          <span class="row-text">{{ clip(m.content, 40) }}</span>
+        <button
+          v-if="g.loopId !== null"
+          type="button"
+          class="loop-head"
+          :aria-expanded="!collapsedLoops.includes(g.loopId)"
+          @click="toggleLoop(g.loopId)"
+        >
+          <span class="loop-label">loop #{{ g.loopId }} · {{ g.agent }}</span>
         </button>
-        <pre v-if="expanded.includes(m.seq)" class="row-json">{{ jsonOf(m) }}</pre>
+        <!-- 折叠用 v-show：默认展开时不写 display:none（SSR 端只留一个空 style=""），折叠态才写 -->
+        <ul v-show="g.loopId === null || !collapsedLoops.includes(g.loopId)" class="group-rows">
+          <li
+            v-for="m in g.messages"
+            :key="m.seq"
+            :data-seq="m.seq"
+            class="msg-row"
+            :class="{ 'is-linked': m.seq === linkedSeq }"
+            :style="{ paddingLeft: g.loopId === null ? '0px' : `${LOOP_INDENT_PX}px` }"
+          >
+            <!-- tool 行在所属块内再嵌一层：只有 class 是条件式的，行标记仍只有这一份 -->
+            <div :class="m.role === 'tool' ? 'tool-block' : undefined">
+              <div v-if="m.role === 'tool'" class="tool-title">tool: {{ m.name ?? '-' }}</div>
+              <button type="button" class="row-head" @click="onRow(m.seq)">
+                <span class="row-index">#{{ m.seq }}</span>
+                <span class="row-role">{{ m.role }}</span>
+                <span class="row-parent">parent {{ parentLabel(m) }}</span>
+                <span class="row-arrow">→</span>
+                <span class="row-text">{{ clip(m.content, 40) }}</span>
+              </button>
+              <pre v-if="expanded.includes(m.seq)" class="row-json">{{ jsonOf(m) }}</pre>
+            </div>
+          </li>
+        </ul>
       </li>
     </ul>
 
@@ -238,6 +279,71 @@ watch(
 .msg-row {
   min-width: 0;
   border-radius: 4px;
+}
+
+/* ── loop 分组（v6 C2c）────────────────────────────────────────────────
+   缩进只有一档：行元素的内联 padding-left（0px 顶层 / 12px 块内）。
+   块的容器、块头、tool 嵌套都**不许**再加 padding-left / margin-left，
+   否则回边重入的页会叠出 24px / 36px —— 那一档缩进没有任何语义。 */
+.msg-group {
+  min-width: 0;
+}
+
+/* 顶层 group 不参与版面：display:contents 让它的行与平面列表等价（零缩进、同一列） */
+.msg-group.is-top {
+  display: contents;
+}
+
+.loop-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* 块内行容器：只负责竖排 + 1px 间隙，不加缩进 */
+.group-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* 块头：左边框 + 底色标出 loop 边界，文案里带 loopId 与 agent（不靠颜色表达归属） */
+.loop-head {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-left: 3px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font: 13px / 1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.loop-label {
+  color: var(--muted);
+}
+
+/* tool 行在所属块内再嵌一层：左边框 + 底色，不额外加缩进（所以缩进永远只有一级） */
+.tool-block {
+  border-left: 3px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  min-width: 0;
+}
+
+.tool-title {
+  padding: 1px 6px;
+  color: var(--muted);
+  font: 13px / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* 联动高亮：与 chat 侧同一套视觉（描边 + 底色） */
