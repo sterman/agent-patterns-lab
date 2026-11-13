@@ -8,8 +8,8 @@
 // 覆盖十条：
 //   ① 22 个 data-testid 全在**入口 chunk**里（11 个既有 + 11 个布局/双视角新增），一个不许少、不许掉进异步 chunk；
 //   ② 高亮库只在异步 chunk（判据不变：入口搜不到 CodeMirror 特征串）；
-//   ③ 场景树分组：组数 = section 种数、组内 pageNo 严格升序、总条目 16、pageNo = 下标 + 1；
-//   ④ SSR：树渲染出 3 个组头 + 16 个页节点且每组升序；外壳 + 四条 SplitHandle 恰好 4 个 separator，
+//   ③ 场景树分组：组数 = section 种数、组内 pageNo 严格升序、总条目 17、pageNo = 下标 + 1；
+//   ④ SSR：树渲染出 3 个组头 + 17 个页节点且每组升序；外壳 + 四条 SplitHandle 恰好 4 个 separator，
 //      方向/分列行/tabindex 逐个正确；
 //   ⑤ 拖拽换算：createPointerDrag 喂 pointer 序列，A/B/C/D 四条线的结果与手算一致（±2px）；
 //      未 begin 时 move 不消费回调、end 幂等；
@@ -222,9 +222,10 @@ describe('C1fix · ③ 场景树：分组与页号（buildTree）', () => {
     }
   })
 
-  it('总条目 16，pageNo = 数组下标 + 1，index 指回 registry 同一页', () => {
+  it('总条目 17（16 页 + v6-C3b 的页 17 loop-interop），pageNo = 数组下标 + 1，index 指回 registry 同一页', () => {
     const all = groups.flatMap((g) => g.entries)
-    expect(all.length).toBe(16)
+    // 钉字面量而不是 scenarios.length：页数变化必须是一次显式改动（本行 16 → 17 即 v6-C3b 加页 17 时改的）。
+    expect(all.length).toBe(17)
     for (const e of all) {
       expect(e.pageNo).toBe(e.index + 1)
       expect(scenarios[e.index].id).toBe(e.id)
@@ -237,7 +238,7 @@ describe('C1fix · ③ 场景树：分组与页号（buildTree）', () => {
 describe('C1fix · ④ SSR：树与四条分割线的真实结构', () => {
   const navItems = scenarios.map((s) => ({ id: s.id, title: s.title, section: s.section }))
 
-  it('树：1 个根 + 3 个组头 + 16 个页节点，每组页号序列升序', async () => {
+  it('树：1 个根 + 3 个组头 + 17 个页节点，每组页号序列升序', async () => {
     const html = await renderToString(createSSRApp({ render: () => h(TreeComp, { items: navItems, current: 0 }) }))
 
     expect(html).toContain('data-testid="scenario-tree"')
@@ -258,7 +259,7 @@ describe('C1fix · ④ SSR：树与四条分割线的真实结构', () => {
       }
     }
     expect([...perSection.keys()], '组头不是 3 个').toHaveLength(3)
-    expect([...perSection.values()].flat(), '页节点不是 16 个').toHaveLength(16)
+    expect([...perSection.values()].flat(), '页节点不是 17 个').toHaveLength(17)
     for (const [name, pageNos] of perSection) {
       expect(pageNos, `SSR 里组 ${name} 的页号不是升序：${pageNos.join(', ')}`).toEqual(
         [...pageNos].sort((a, b) => a - b),
