@@ -485,12 +485,23 @@ onBeforeUnmount(() => {
   --bg: #ffffff;
   --fg: #1c1c1e;
   --muted: #5c5c66;
-  --line: #e3e3e8;
+  /* 分割线与格线共用的一条线色：旧值在白底上几乎看不见（用户抱怨「分不清边界」），加深一档。 */
+  --line: #c9c9d6;
   --panel: #fbfbfd;
   --radius: 10px;
   /* 字号下限（硬判据）：正文 15px、代码/标签 13px。全仓不许出现 12px 字号。 */
   --font-body: 15px;
   --font-code: 13px;
+  /* 六个区域标题的唯一字号：任何标题类都不许再自己写 font-size。 */
+  --font-title: 15px;
+  /* 分割线：视觉仍是 1px（--split-w），拖拽命中区是 --split-hit（见 SplitHandle 的 flex-basis）。 */
+  --split-w: 1px;
+  --split-color: var(--line);
+  --split-hit: 10px;
+  /* 滚动条：显式给尺寸与配色，不依赖系统 overlay（overlay 滚动条静止时宽度为 0，看着就像「没有滚动条」）。 */
+  --scroll-size: 10px;
+  --scroll-thumb: #b9b9c6;
+  --scroll-track: transparent;
   /* 四条分割线驱动的尺寸；运行期由 App.vue 的 shellVars 覆盖。 */
   --tree-w: 260px;
   --doc-h: 34%;
@@ -499,18 +510,124 @@ onBeforeUnmount(() => {
   --w-msg: 1;
 }
 
+/* 六个区域的分色 token：只用于标题文字与标题左色条（不染背景、不染正文）。
+   值已按 WCAG 对 #ffffff 核算（浅色 5.22–7.46），暗色块里另有提亮档。 */
+[data-region='header'] {
+  --region-tint: #2f5fd0;
+}
+[data-region='tree'] {
+  --region-tint: #5b616e;
+}
+[data-region='doc'] {
+  --region-tint: #0f7a6c;
+}
+[data-region='code'] {
+  --region-tint: #8a5a00;
+}
+[data-region='chat'] {
+  --region-tint: #7a4bd0;
+}
+[data-region='msg'] {
+  --region-tint: #a3231b;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #16181d;
     --fg: #e8e8ee;
     --muted: #9a9aa6;
-    --line: #2a2d36;
+    --line: #3d424f;
     --panel: #1c1f26;
+    --scroll-thumb: #4a4f5e;
+    --scroll-track: transparent;
+  }
+  /* 暗色下区域色提亮一档（对 #16181d 实测 6.60–8.32，全部 ≥4.5）。 */
+  [data-region='header'] {
+    --region-tint: #6f9bff;
+  }
+  [data-region='tree'] {
+    --region-tint: #a6adbc;
+  }
+  [data-region='doc'] {
+    --region-tint: #4fc0ad;
+  }
+  [data-region='code'] {
+    --region-tint: #e0a83e;
+  }
+  [data-region='chat'] {
+    --region-tint: #b394f5;
+  }
+  [data-region='msg'] {
+    --region-tint: #f08a80;
   }
 }
 
 * {
   box-sizing: border-box;
+  /* 显式细滚动条：Firefox 走这两条，Chromium/Safari 走下面的伪元素，两条路都可见。 */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+::-webkit-scrollbar {
+  width: var(--scroll-size);
+  height: var(--scroll-size);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 六个区域标题的统一规格：15px / 700 / 行高 1.3；左 3px 色条 + 文字都用 --region-tint。
+   token 由 [data-region='…'] 提供，所以组件里不写任何颜色。 */
+.region-title {
+  position: relative;
+  margin: 0;
+  padding-left: 11px;
+  min-width: 0;
+  font-size: var(--font-title);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--region-tint, var(--fg));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.region-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 1em;
+  border-radius: 2px;
+  transform: translateY(-50%);
+  background: var(--region-tint, var(--fg));
+}
+/* 标题行：六个区域等高（min-height 一处给），左标题右附属信息 */
+.region-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  min-width: 0;
+}
+/* 右侧附属信息（计数 / 文件名 / 模式） */
+.region-meta {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 body {
@@ -562,9 +679,9 @@ body {
   letter-spacing: 0.05em;
 }
 
+/* 页名走 .region-title（font-size 由 --font-title 给），这里只留盒子与截断。 */
 .shell-head h1 {
   margin: 0;
-  font-size: 18px;
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -628,7 +745,7 @@ body {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--split-w) solid var(--split-color);
 }
 
 .bottom-row {
@@ -649,7 +766,7 @@ body {
   min-height: 220px;
   min-width: 0;
   overflow: hidden;
-  border-top: 1px solid var(--line);
+  border-top: var(--split-w) solid var(--split-color);
 }
 
 /* 窄屏隐藏四条分割线：纵向堆叠下按像素调布局没有意义，键盘焦点也不该停在看不见的线上。 */
@@ -724,7 +841,7 @@ body {
     width: var(--tree-w);
     min-width: 200px;
     max-width: 420px;
-    border-right: 1px solid var(--line);
+    border-right: var(--split-w) solid var(--split-color);
     background: var(--panel);
   }
 
@@ -753,13 +870,13 @@ body {
   .cell-chat {
     flex: var(--w-chat) 1 0;
     min-width: 220px;
-    border-left: 1px solid var(--line);
+    border-left: var(--split-w) solid var(--split-color);
   }
 
   .cell-msg {
     flex: var(--w-msg) 1 0;
     min-width: 220px;
-    border-left: 1px solid var(--line);
+    border-left: var(--split-w) solid var(--split-color);
   }
 
   /* 桌面恢复四条分割线（display 由这里统一给：组件里写 display 会压过窄屏的 display:none）。 */

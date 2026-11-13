@@ -26,10 +26,10 @@ defineProps<{
 
 <template>
   <div class="shell">
-    <header class="shell-head">
+    <header class="shell-head region-head" data-region="header">
       <div class="shell-title">
         <span class="shell-section">{{ section }}</span>
-        <h1>{{ title }}</h1>
+        <h1 class="region-title">{{ title }}</h1>
       </div>
       <!-- 既有测试钩子：状态语义与属性一字不改（data-state / data-terminated-by / data-run-id）。 -->
       <span

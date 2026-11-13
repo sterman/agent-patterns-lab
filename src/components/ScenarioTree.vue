@@ -64,9 +64,16 @@ watch(
 </script>
 
 <template>
-  <nav class="scenario-tree" data-testid="scenario-tree" aria-label="场景树" :class="{ 'is-open': open }">
-    <div class="tree-bar">
-      <span class="tree-heading">场景</span>
+  <nav
+    class="scenario-tree"
+    data-testid="scenario-tree"
+    data-region="tree"
+    aria-label="场景树"
+    :class="{ 'is-open': open }"
+  >
+    <div class="tree-bar region-head">
+      <h2 class="region-title tree-heading">场景</h2>
+      <span class="region-meta">{{ items.length }} 页</span>
       <button
         type="button"
         class="tree-toggle"
@@ -155,10 +162,8 @@ watch(
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   pointer-events: auto;
 }
+/* 标题的字号/字重/颜色由 App.vue 里那唯一一处标题规格给，这里只留不换行。 */
 .tree-heading {
-  font-size: 13px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 .tree-toggle {
