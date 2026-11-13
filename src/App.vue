@@ -485,8 +485,12 @@ onBeforeUnmount(() => {
   --bg: #ffffff;
   --fg: #1c1c1e;
   --muted: #5c5c66;
-  /* 分割线与格线共用的一条线色：旧值在白底上几乎看不见（用户抱怨「分不清边界」），加深一档。 */
-  --line: #c9c9d6;
+  /* 两级线色，分工不许混：
+     - --line        内部细线：说明小节之间、表格格线等「同区域内的分隔」，只需可辨（对白底 ≥2:1）；
+     - --line-strong 区域边界：四条分割线 A/B/C/D、顶栏下边、三栏上边，要一眼看出「换区了」（对白底 ≥3:1）。
+     两档都比旧值深：早期过淡的线在白底上几乎看不见（用户抱怨「分不清边界」）。 */
+  --line: #b0b0c0;
+  --line-strong: #8f8fa3;
   --panel: #fbfbfd;
   --radius: 10px;
   /* 字号下限（硬判据）：正文 15px、代码/标签 13px。全仓不许出现 12px 字号。 */
@@ -494,9 +498,12 @@ onBeforeUnmount(() => {
   --font-code: 13px;
   /* 六个区域标题的唯一字号：任何标题类都不许再自己写 font-size。 */
   --font-title: 15px;
-  /* 分割线：视觉仍是 1px（--split-w），拖拽命中区是 --split-hit（见 SplitHandle 的 flex-basis）。 */
+  /* 页面主标题（顶栏那个 h1）专用字号：比区域标题大一档，全仓只在 .page-title 用。 */
+  --font-page-title: 18px;
+  /* 分割线：视觉仍是 1px（--split-w），拖拽命中区是 --split-hit（见 SplitHandle 的 flex-basis）。
+     线色取 --line-strong：四条分割线是区域边界，不是内部细线。 */
   --split-w: 1px;
-  --split-color: var(--line);
+  --split-color: var(--line-strong);
   --split-hit: 10px;
   /* 滚动条：显式给尺寸与配色，不依赖系统 overlay（overlay 滚动条静止时宽度为 0，看着就像「没有滚动条」）。 */
   --scroll-size: 10px;
@@ -536,7 +543,9 @@ onBeforeUnmount(() => {
     --bg: #16181d;
     --fg: #e8e8ee;
     --muted: #9a9aa6;
-    --line: #3d424f;
+    /* 暗色同样两级：--line 内部细线、--line-strong 区域边界（对 #16181d 各自 ≥2:1 / ≥3:1）。 */
+    --line: #4a5163;
+    --line-strong: #5f6880;
     --panel: #1c1f26;
     --scroll-thumb: #4a4f5e;
     --scroll-track: transparent;
@@ -585,6 +594,15 @@ onBeforeUnmount(() => {
 }
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* 页面主标题（顶栏 h1）：18px，比区域标题大一档，全仓唯一一处定义。
+   只给字号/字重/行高与盒子，不加色条、不染颜色（颜色随 --fg 继承）。 */
+.page-title {
+  margin: 0;
+  font-size: var(--font-page-title);
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 /* 六个区域标题的统一规格：15px / 700 / 行高 1.3；左 3px 色条 + 文字都用 --region-tint。
@@ -660,7 +678,8 @@ body {
   align-items: center;
   gap: 12px;
   padding: 10px 18px;
-  border-bottom: 1px solid var(--line);
+  /* 顶栏下边属区域边界，用 --line-strong 而不是内部细线。 */
+  border-bottom: 1px solid var(--line-strong);
   background: var(--panel);
   min-width: 0;
   flex: none;
@@ -679,7 +698,7 @@ body {
   letter-spacing: 0.05em;
 }
 
-/* 页名走 .region-title（font-size 由 --font-title 给），这里只留盒子与截断。 */
+/* 页名走 .page-title（font-size 由 --font-page-title 给），这里只留盒子与截断。 */
 .shell-head h1 {
   margin: 0;
   line-height: 1.3;
