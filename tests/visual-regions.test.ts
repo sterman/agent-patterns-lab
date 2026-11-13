@@ -1,10 +1,14 @@
-// 视觉修一轮（t_fb989b82）：滚动条看不见 / 分割线太淡 / 六个区域标题不统一。
+// 视觉修一轮（t_fb989b82）+ 视觉收尾 v2（t_ed11078f）：滚动条看不见 / 分割线太淡 / 六个区域标题不统一 /
+// 页面主标题与区域标题同字号 / 分割线只有一级。
 //
 // 判据分七组，全部只判**事实**（不判「文案好看」），每条都带分母守卫：
-//   ① 六区域：六个组件各自 SSR 出恰好一个 data-region 与一个 region-title；源码层取值集合恰好六个；
-//   ② 一处定义：.region-title 全仓只在 App.vue 定义一次，规格 = 15px/700/1.3，组件里不再给标题写字号；
+//   ① 六区域：六个组件各自 SSR 出恰好一个 data-region 与一个标题（顶栏 page-title，其余 region-title）；
+//      跨六个区域合计 page-title 1 个、region-title 5 个；源码层取值集合恰好六个；
+//   ② 一处定义：.region-title / .page-title 全仓都只在 App.vue 定义一次，
+//      region-title = 15px/700/1.3、page-title = 18px/700/1.3，组件里不再给标题写字号；
 //   ③ 滚动条：显式 token + webkit 伪元素，且全仓没有任何「隐藏滚动条」的写法；横向滚动容器仍在；
-//   ④ 分割线：5 处走 --split-w/--split-color，--line 加深，拖拽命中 --split-hit ≥ 8；
+//   ④ 分割线：5 处走 --split-w/--split-color，线色分两级（--line 内部细线 ≥2:1 / --line-strong 区域边界 ≥3:1），
+//      拖拽命中 --split-hit ≥ 8；
 //   ⑤ 12px 零命中；
 //   ⑥ 六区域分色：浅/暗两套齐备、互不相同、WCAG 对比度 ≥4.5（值写进失败信息）；
 //   ⑦ 视觉等高：六个标题行都挂 region-head（且 min-height 一处在 App.vue 给）。
@@ -127,6 +131,8 @@ interface RegionCase {
   props: Record<string, unknown>
   tag: 'h1' | 'h2'
   heading: string
+  /** 标题类：顶栏是页面主标题（page-title），其余五个区域是区域标题（region-title）。 */
+  cls: 'page-title' | 'region-title'
 }
 
 const TREE_ITEMS = [
@@ -142,6 +148,7 @@ const CASES: RegionCase[] = [
     props: { section: '基础构建块', title: '提示链', status: 'idle', statusText: 'idle', terminatedBy: null, runId: 0 },
     tag: 'h1',
     heading: '提示链',
+    cls: 'page-title',
   },
   {
     region: 'tree',
@@ -150,6 +157,7 @@ const CASES: RegionCase[] = [
     props: { items: TREE_ITEMS, current: 0 },
     tag: 'h2',
     heading: '场景',
+    cls: 'region-title',
   },
   {
     region: 'doc',
@@ -158,6 +166,7 @@ const CASES: RegionCase[] = [
     props: { doc: '---\ntitle: 说明页\n---\n\n## 分段\n\n正文一段。\n', pageTitle: '说明页' },
     tag: 'h2',
     heading: '场景说明',
+    cls: 'region-title',
   },
   {
     region: 'code',
@@ -166,8 +175,9 @@ const CASES: RegionCase[] = [
     props: { code: 'export default async function run() {}\n', running: false, runtime: 'hand-written' },
     tag: 'h2',
     heading: '代码',
+    cls: 'region-title',
   },
-  { region: 'chat', file: 'ChatPane.vue', comp: Chat, props: { messages: [], hasRun: false, linkedSeq: null }, tag: 'h2', heading: '对话' },
+  { region: 'chat', file: 'ChatPane.vue', comp: Chat, props: { messages: [], hasRun: false, linkedSeq: null }, tag: 'h2', heading: '对话', cls: 'region-title' },
   {
     region: 'msg',
     file: 'MessagePane.vue',
@@ -175,6 +185,7 @@ const CASES: RegionCase[] = [
     props: { messages: [], events: [], hasRun: false, linkedSeq: null },
     tag: 'h2',
     heading: 'message 数组',
+    cls: 'region-title',
   },
 ]
 
@@ -185,17 +196,29 @@ describe('t_fb989b82 · ① 六个区域都在 DOM 里、各有一个标题', ()
   })
 
   for (const c of CASES) {
-    it(`${c.region}：SSR 里 data-region="${c.region}" 与 region-title 各恰好 1 个，标题是「${c.heading}」`, async () => {
+    it(`${c.region}：SSR 里 data-region="${c.region}" 与 ${c.cls} 各恰好 1 个，标题是「${c.heading}」`, async () => {
       const html = await ssr(c.comp, c.props)
 
       expect(count(html, `data-region="${c.region}"`), `${c.region} 的 data-region 不是恰好 1 个`).toBe(1)
-      expect(count(html, 'region-title'), `${c.region} 的 region-title 不是恰好 1 个`).toBe(1)
+      expect(count(html, c.cls), `${c.region} 的 ${c.cls} 不是恰好 1 个`).toBe(1)
 
-      const title = html.match(new RegExp(`<${c.tag}[^>]*class="[^"]*region-title[^"]*"[^>]*>([^<]*)</${c.tag}>`))
-      expect(title, `${c.region} 里没有 <${c.tag} class="… region-title …">`).toBeTruthy()
+      const title = html.match(new RegExp(`<${c.tag}[^>]*class="[^"]*${c.cls}[^"]*"[^>]*>([^<]*)</${c.tag}>`))
+      expect(title, `${c.region} 里没有 <${c.tag} class="… ${c.cls} …">`).toBeTruthy()
       expect(title?.[1].trim(), `${c.region} 的标题文案不对`).toBe(c.heading)
     })
   }
+
+  it('跨六个区域合计：page-title 恰好 1 个（只有顶栏）、region-title 恰好 5 个', async () => {
+    let page = 0
+    let region = 0
+    for (const c of CASES) {
+      const html = await ssr(c.comp, c.props)
+      page += count(html, 'page-title')
+      region += count(html, 'region-title')
+    }
+    expect(page, `六个区域 SSR 合计 page-title = ${page}，应恰好 1（页面主标题只有顶栏那一个）`).toBe(1)
+    expect(region, `六个区域 SSR 合计 region-title = ${region}，应恰好 5（其余五个区域各一个）`).toBe(5)
+  })
 
   it('源码层：六个 .vue 模板里 data-region 恰好 6 处，取值集合恰好六区域', () => {
     const found: string[] = []
@@ -227,6 +250,36 @@ describe('t_fb989b82 · ② .region-title 定义只有一处、规格统一', ()
     const root = ruleBody(appCss, ':root')
     expect(root, 'App.vue 里没有 :root 块').toBeTruthy()
     expect(root, ':root 没有 --font-title: 15px').toContain('--font-title: 15px')
+  })
+
+  it('.page-title 也只定义一次（App.vue），块体 18px/700/1.3，:root 有 --font-page-title: 18px', () => {
+    const hits: string[] = []
+    for (const file of ALL_SRC) {
+      const text = readFileSync(file, 'utf8')
+      if (/\.page-title\s*\{/.test(text)) hits.push(file.slice(REPO.length + 1))
+    }
+    expect(hits, `.page-title 被定义了 ${hits.length} 处（组件里复制一份就会多一套字号）`).toEqual(['src/App.vue'])
+
+    const block = ruleBody(appCss, '.page-title') ?? ''
+    expect(block, 'App.vue 里没有 .page-title 规则').toBeTruthy()
+    for (const decl of ['font-size: var(--font-page-title)', 'font-weight: 700', 'line-height: 1.3', 'margin: 0']) {
+      expect(block, `.page-title 缺 ${decl}`).toContain(decl)
+    }
+    // 页面主标题只靠字号区分：不许挂色条 / ::before / 第二套字号
+    expect(block, '.page-title 里出现了 ::before（页面主标题不该带区域色条）').not.toContain('::before')
+    expect(count(block, 'font-size'), '.page-title 里的 font-size 不止一处').toBe(1)
+
+    const root = ruleBody(appCss, ':root') ?? ''
+    expect(root, ':root 没有 --font-page-title: 18px').toContain('--font-page-title: 18px')
+    expect(root, ':root 的 --font-title 不是 15px（区域标题被连带改了）').toContain('--font-title: 15px')
+  })
+
+  it('AppShell 的 <h1> 挂 page-title 且不挂 region-title（两套标题规则不许打架）', () => {
+    const shell = readFileSync(join(SRC, 'components/AppShell.vue'), 'utf8')
+    const h1 = shell.match(/<h1\b[^>]*>/)
+    expect(h1, 'AppShell.vue 里没有 <h1>').toBeTruthy()
+    expect(h1?.[0], 'AppShell 的 h1 没挂 page-title').toContain('page-title')
+    expect(h1?.[0], 'AppShell 的 h1 还挂着 region-title（会同时命中两套字号）').not.toContain('region-title')
   })
 
   it('三个组件里原有的标题类不再自带字号（.doc-title / .msg-title / .tree-heading）', () => {
@@ -320,7 +373,7 @@ describe('t_fb989b82 · ④ 分割线走 token', () => {
   it(':root 有 --split-w / --split-color / --split-hit，且命中宽 ≥ 8px、SplitHandle 用它而不是写死 7px', () => {
     const root = ruleBody(appCss, ':root') ?? ''
     expect(root, ':root 缺 --split-w: 1px').toContain('--split-w: 1px')
-    expect(root, ':root 缺 --split-color: var(--line)').toContain('--split-color: var(--line)')
+    expect(root, ':root 缺 --split-color: var(--line-strong)').toContain('--split-color: var(--line-strong)')
     const hit = root.match(/--split-hit:\s*(\d+)px/)
     expect(hit, ':root 缺 --split-hit 的 px 值').toBeTruthy()
     expect(Number(hit?.[1]), `--split-hit = ${hit?.[1]}px，拖拽命中宽度必须 ≥8px`).toBeGreaterThanOrEqual(8)
@@ -330,15 +383,53 @@ describe('t_fb989b82 · ④ 分割线走 token', () => {
     expect(split, 'SplitHandle 还写死 7px').not.toContain('flex: 0 0 7px')
   })
 
-  it('--line 已加深：浅色 #c9c9d6 / 暗色 #3d424f，旧值一个都不许出现', () => {
+  it('两级线色：浅色 --line #b0b0c0 / --line-strong #8f8fa3，暗色 --line #4a5163 / --line-strong #5f6880；旧值一个都不许出现', () => {
     const light = ruleBody(appCss, ':root') ?? ''
-    expect(light, '浅色 --line 不是 #c9c9d6').toMatch(/--line:\s*#c9c9d6/)
     const darkRoot = mediaInner(appCss, DARK_QUERY)
       .map((inner) => ruleBody(inner, ':root') ?? '')
       .join('\n')
-    expect(darkRoot, '暗色 --line 不是 #3d424f').toMatch(/--line:\s*#3d424f/)
-    for (const old of ['#e3e3e8', '#2a2d36']) {
+
+    expect(light, '浅色 --line 不是 #b0b0c0（内部细线）').toMatch(/--line:\s*#b0b0c0/)
+    expect(light, '浅色缺 --line-strong: #8f8fa3（区域边界）').toMatch(/--line-strong:\s*#8f8fa3/)
+    expect(darkRoot, '暗色 --line 不是 #4a5163（内部细线）').toMatch(/--line:\s*#4a5163/)
+    expect(darkRoot, '暗色缺 --line-strong: #5f6880（区域边界）').toMatch(/--line-strong:\s*#5f6880/)
+
+    // 上一轮与更早的线色全部作废：留一个就等于「两级线」里混进了旧档。
+    for (const old of ['#e3e3e8', '#2a2d36', '#c9c9d6', '#3d424f']) {
       expect(APP_SOURCE, `App.vue 里还留着旧的线色 ${old}`).not.toContain(old)
+    }
+  })
+
+  it('WCAG：区域边界 ≥3:1、内部细线 ≥2:1（四个 hex 都从 App.vue 的 :root / 暗色块读出来再算）', () => {
+    const TOL = 0.05
+    const light = ruleBody(appCss, ':root') ?? ''
+    const darkRoot = mediaInner(appCss, DARK_QUERY)
+      .map((inner) => ruleBody(inner, ':root') ?? '')
+      .join('\n')
+
+    // 从 token 定义里抓 hex：断言的对象是「文件里到底写了什么」，不是测试自己抄的常量。
+    const grab = (css: string, token: '--line' | '--line-strong'): string => {
+      const m = css.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`))
+      expect(m, `App.vue 里没读到 ${token} 的 hex 值（正则没命中，后面的对比度会空转）`).toBeTruthy()
+      return m?.[1] as string
+    }
+    const L_LINE = grab(light, '--line')
+    const L_STRONG = grab(light, '--line-strong')
+    const D_LINE = grab(darkRoot, '--line')
+    const D_STRONG = grab(darkRoot, '--line-strong')
+
+    const cases: [string, string, string, number][] = [
+      ['浅色 --line-strong', L_STRONG, '#ffffff', 3.0],
+      ['暗色 --line-strong', D_STRONG, '#16181d', 3.0],
+      ['浅色 --line', L_LINE, '#ffffff', 2.0],
+      ['暗色 --line', D_LINE, '#16181d', 2.0],
+    ]
+    for (const [label, hex, base, min] of cases) {
+      const c = contrast(hex, base)
+      expect(
+        c,
+        `${label} ${hex} 对 ${base} 对比度 ${c.toFixed(2)} < ${(min - TOL).toFixed(2)}（要求 ≥${min}，容差 ${TOL}）`,
+      ).toBeGreaterThanOrEqual(min - TOL)
     }
   })
 })
