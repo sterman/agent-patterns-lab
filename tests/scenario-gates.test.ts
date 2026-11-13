@@ -44,10 +44,11 @@ interface Expected {
 }
 
 // 按 pageId 键控：值全是跑事件流比出来的金值，不是从 fixtures 抄来的。
-// 覆盖 registry 全 17 页（手写 14 + 框架 3：orchestrator-workers / supervisor / durable-run）。
+// 覆盖 registry 全 20 页（手写 17 + 框架 3：orchestrator-workers / supervisor / durable-run）。
 // 只有 silent 档的页（routing / memory / hitl / rag / cost-budget）fail 位跑的是它的专项档：
 // terminatedBy 仍是 completed，判据是质量门那条 guard.block。两档页（页 1 / 5 / 12 / 13 / 17）的
 // 主档 fail 走 mechanism/model-flake，silent 侧另有 failSilent 专项档与 silent 金值。
+// 页 18 / 19 / 20（业务组合场景）同样是两档：主档 = mechanism，专项档 = silent。
 const EXPECTED: Record<string, Expected> = {
   'prompt-chaining': {
     ok: { terminatedBy: 'completed', marker: { type: 'step', name: '大纲：3 条' } },
@@ -133,6 +134,36 @@ const EXPECTED: Record<string, Expected> = {
     // 专项档 failSilent（silent）：台账读不回来 → 重入把产能锁再做一遍 → completed + 质量门
     silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:reentrant-duplicate' } },
   },
+  'complaint-triage': {
+    ok: {
+      terminatedBy: 'completed',
+      marker: { type: 'note', text: 'marker:complaint-triage 分诊=process-parameter 根因=setting-temp-low 变更=setting_temp 158→168 复算qc=22.2' },
+    },
+    // 主档 fail（mechanism）：信封自称已获审批、跳过 hitl 直接改参数 → guard 拦下后抛错
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'process-change-unapproved' } },
+    // 专项档 failSilent（silent）：分诊进错队列 → completed + 质量门（工序表 vs 模型类别）
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:triage-misroute' } },
+  },
+  'procurement-sourcing': {
+    ok: {
+      terminatedBy: 'completed',
+      marker: { type: 'note', text: 'marker:procurement 复算 S-A=17120 S-B=14720 S-C=14800 选中=S-B 信号=landed-cost' },
+    },
+    // 主档 fail（mechanism）：三个并行分支互相覆盖 → 3 家汇并成 1 家
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'hidden-branch-dependency' } },
+    // 专项档 failSilent（silent）：阶梯档缺失 → 回退用自评分 → 选中被支配的 S-A，仍 completed
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:dominated-choice' } },
+  },
+  'equipment-triage': {
+    ok: {
+      terminatedBy: 'completed',
+      marker: { type: 'note', text: 'marker:equipment-triage 诊断=BRG-WEAR 备件=bearing-6204x2 恢复自=record 领料=1 次 调度=WO-2601-0318' },
+    },
+    // 主档 fail（mechanism）：检查点写成一句人话 → 解析不出进度 → 抛错
+    fail: { terminatedBy: 'error', evidence: { type: 'guard.block', rule: 'checkpoint-unparsable' } },
+    // 专项档 failSilent（silent）：台账键不一致 → 恢复时又领一次备件 → completed + 质量门
+    silent: { terminatedBy: 'completed', evidence: { type: 'guard.block', rule: 'quality-gate:duplicate-parts' } },
+  },
 }
 
 // 类型化匹配：先比事件类型，再比该类型的字段（精确相等或具名前缀）。没有「整条 trace」这条通道。
@@ -155,7 +186,7 @@ const showEvidence = (w: Evidence): string => {
 
 const hasNote = (events: Ev[], needle: string) => events.some((e) => e.type === 'note' && String(e.text).includes(needle))
 
-describe('门 2b：scenario:fixture-marker（全 17 页 ok / fail 两态）', () => {
+describe('门 2b：scenario:fixture-marker（全 20 页 ok / fail 两态）', () => {
   for (const s of scenarios) {
     it(`${s.id} · ok 态：completed + 本页 ok marker + 契约干净`, async () => {
       const expected = EXPECTED[s.id]

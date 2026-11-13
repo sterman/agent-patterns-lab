@@ -198,13 +198,13 @@ describe('门 6 · 分母护栏取 registry，不取扫描器', () => {
 })
 
 describe('门 6 · 真仓库集成：汇总行带相对链接计数', () => {
-  it('全量离线 → EXIT=0，相对链接 2 条 / 违规 0 条，docs=17/17', async () => {
+  it('全量离线 → EXIT=0，相对链接 2 条 / 违规 0 条，docs=20/20', async () => {
     const rec = recorder()
     const code = await main(['--now', NOW], rec)
     expect(code, rec.out + rec.err).toBe(0)
     expect(rec.out).toContain('相对链接 2 条 / 违规 0 条')
-    expect(rec.out).toContain('docs=17/17')
-    expect(rec.out).toContain('门 6：17 页')
+    expect(rec.out).toContain('docs=20/20')
+    expect(rec.out).toContain('门 6：20 页')
   })
 
   it('--file 里带一条解析不到的相对链接 → EXIT=1，违规行指到该行并给 resolve 结果', async () => {

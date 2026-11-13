@@ -324,6 +324,81 @@
           ]
         }
       }
+    },
+    "complaint-triage": {
+      "runtime": "hand-written",
+      "tags": {
+        "ambiguous_class_boundary": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "分诊信封按投诉措辞（布面起毛/缝纫撕裂）给了 weave-defect，而工单的工序号 OP-30 与质检值 18.2 都指向定型工艺参数 → 客诉单进了错的队列；根因与变更照常走完、流程 completed，只有收尾质量门把两侧摆在一起",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:triage-misroute" },
+            { "kind": "note", "contains": "marker:complaint-triage 分诊=weave-defect" }
+          ]
+        },
+        "same_source_judge_no_signal": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "根因信封自称已获质量部审批（mode=direct + approved_by 自述），页面按硬规则拦下：参数变更必须有真实的 hitl.answer → guard.block 后抛错。审批是外部信号，模型写不出它",
+          "evidence": [
+            { "kind": "guard.block", "rule": "process-change-unapproved" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: process-change-unapproved" }
+          ]
+        }
+      }
+    },
+    "procurement-sourcing": {
+      "runtime": "hand-written",
+      "tags": {
+        "hidden_branch_dependency": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "三个并行询价分支共享同一份「当前供应商」上下文，最后写的那家把前两家覆盖 → 三份信封都自称 S-B，页面按信封自报的供应商汇并只剩 1 家 → 比价从此只在残片上做",
+          "evidence": [
+            { "kind": "guard.block", "rule": "hidden-branch-dependency" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: hidden-branch-dependency" }
+          ]
+        },
+        "same_source_judge_no_signal": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "阶梯档被写成自由文本 → 到厂成本复算不出来 → 回退用各家自评分排序，选中自评最高（0.95）的 S-A；S-A 在单价与交期上都被 S-B 支配（18.9>18.4、24>13），不可能是最优，但流程 completed",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:dominated-choice" },
+            { "kind": "note", "contains": "选中=S-A 信号=self-score" }
+          ]
+        }
+      }
+    },
+    "equipment-triage": {
+      "runtime": "hand-written",
+      "tags": {
+        "non_resumable_state": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "检查点写成一句人话（「已完成 报警接入、诊断、领料」）→ parseCheckpoint 读不出 done / next / ledger_key → 恢复路径不存在，页面留 guard.block 后抛错",
+          "evidence": [
+            { "kind": "guard.block", "rule": "checkpoint-unparsable" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: non-resumable-state" }
+          ]
+        },
+        "no_checkpoint_between_steps": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "检查点给的 ledger_key 写成 EQ-07/ALM-2601-0318，而领料时写的是 parts:ALM-2601-0318 → 恢复时 memory.read hit=false → 又领一次备件（issue-parts 出现两次）→ 照常派工单、流程 completed",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:duplicate-parts" },
+            { "kind": "note", "contains": "marker:equipment-triage 诊断=BRG-WEAR 备件=bearing-6204x2 恢复自=record 领料=2 次" }
+          ]
+        }
+      }
     }
   }
 }

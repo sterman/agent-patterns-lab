@@ -282,7 +282,7 @@ describe('消息域写入侧 · runtime 注入 agent / loopId', () => {
   })
 })
 
-describe('门 1 · 消息域不变量在 17 页全量成立', () => {
+describe('门 1 · 消息域不变量在 20 页全量成立', () => {
   it('每页 messages 与事件流一一互链、契约干净、seq 稠密', async () => {
     let total = 0
     for (const s of scenarios) {
@@ -298,7 +298,7 @@ describe('门 1 · 消息域不变量在 17 页全量成立', () => {
         expect(trace.events[m.eventIndex]).toMatchObject({ type: 'message', seq: m.seq, role: m.role, content: m.content })
       })
     }
-    // 分母护栏：17 页合计至少要有一批消息，否则上面全是空转
+    // 分母护栏：20 页合计至少要有一批消息，否则上面全是空转
     expect(total).toBeGreaterThan(50)
   })
 
