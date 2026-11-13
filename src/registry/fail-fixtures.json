@@ -299,6 +299,31 @@
           ]
         }
       }
+    },
+    "loop-interop": {
+      "runtime": "hand-written",
+      "tags": {
+        "no_checkpoint_between_steps": {
+          "fixture": "failSilent",
+          "fail_kind": "silent",
+          "why": "回边重入时检查点台账写成自由文本（\"已锁产能\"）读不回 ops_done → 页面当空台账 → 重入点之前的副作用（capacity-lock / reserve-capacity）被重做一遍；工单照开、流程 completed，只有收尾审计的质量门看得见产能被占了双份",
+          "evidence": [
+            { "kind": "terminatedBy", "equals": "completed" },
+            { "kind": "guard.block", "rule": "quality-gate:reentrant-duplicate" },
+            { "kind": "note", "contains": "marker:loop-interop 回边 1 次 产能锁 2 次" }
+          ]
+        },
+        "no_termination_condition": {
+          "fixture": "fail",
+          "fail_kind": "mechanism",
+          "why": "回边上限的判据（attempt）过模型的手、读不回数字就当 0 → 上限永不生效；模型又没改到冲突字段（卡仍是 A12）→ 两个 loop 互相踢皮球，每轮 8 条事件，直到第 40 步预算耗尽由 runtime 留下类型化证据",
+          "evidence": [
+            { "kind": "guard.block", "rule": "steps-over-max" },
+            { "kind": "terminatedBy", "notEquals": "completed" },
+            { "kind": "note", "contains": "error: steps-over-max:40" }
+          ]
+        }
+      }
     }
   }
 }

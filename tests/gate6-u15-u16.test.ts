@@ -106,11 +106,11 @@ describe('U15 · 正文「实测」判据（§6.1 第 7 条末句）', () => {
     expect(r.eligible).toBe(true) // 适用范围对，只是没命中
   })
 
-  it('真仓库：16 页全绿，汇总行带「措辞=… 页/命中 0」', async () => {
+  it('真仓库：17 页全绿，汇总行带「措辞=… 页/命中 0」', async () => {
     const rec = recorder()
     const code = await main(['--now', NOW], rec)
     expect(code, rec.out + rec.err).toBe(0)
-    expect(rec.out).toContain('措辞=16 页/命中 0')
+    expect(rec.out).toContain('措辞=17 页/命中 0')
   })
 })
 
@@ -336,7 +336,7 @@ describe('端到端 · 门 6 真的会红（U15 / U16 各自一条）', () => {
     writeCopy(rel, original)
     const green = gate(copyRepo())
     expect(green.code, green.out + green.err).toBe(0)
-    expect(green.out).toContain('措辞=16 页/命中 0')
+    expect(green.out).toContain('措辞=17 页/命中 0')
   })
 
   it('U15 反向：front-matter 的 cost 注释里加「实测」→ 不红（没误伤注释）', () => {

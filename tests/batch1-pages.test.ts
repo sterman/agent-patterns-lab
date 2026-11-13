@@ -96,7 +96,7 @@ const docFailKinds = (docPath: string): string[] => {
 }
 
 describe('门 6 · batch-1：三处绑定与计数守恒', () => {
-  it('真表全量表：16 页 / 21 标签，计数与表自身一致（改页或改标签必须改这条）', () => {
+  it('真表全量表：17 页 / 23 标签，计数与表自身一致（改页或改标签必须改这条）', () => {
     const r = runGate(REPO)
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(r.stdout, '全绿输出里不该有违规标记').not.toContain('✗')
@@ -110,8 +110,8 @@ describe('门 6 · batch-1：三处绑定与计数守恒', () => {
     expect(r.stdout, '每个标签都要真的跑过：fixtures 分子 == 分母 == 标签总数').toContain(`fixtures=${tagCount}/${tagCount}`)
 
     // 钉死本次形状：页/标签增删的人会被迫读到这里，而不是让计数静默漂移。
-    expect(pageCount, '已落地页数（增删页必须改这条）').toBe(16)
-    expect(tagCount, '已落地页的声明标签总数（增删标签必须改这条）').toBe(21)
+    expect(pageCount, '已落地页数（增删页必须改这条）').toBe(17)
+    expect(tagCount, '已落地页的声明标签总数（增删标签必须改这条）').toBe(23)
   })
 
   it('每个标签的档名都能在该页 fixtures.ts 里找到同名导出（表里写了档、页面没有 = 红）', () => {
@@ -173,7 +173,7 @@ describe('门 6 · 页 1 变异见证：删掉 scenario.ts:18 → 红在 silent 
     for (const l of bad) expect(l, 'mechanism 标签 no_schema_retry 不该出现在违规行里').not.toContain('no_schema_retry')
   })
 
-  it('同一副本把那行写回原位 → EXIT=0、fixtures=21/21（红是那一行造成的，不是副本本身）', () => {
+  it('同一副本把那行写回原位 → EXIT=0、fixtures=23/23（红是那一行造成的，不是副本本身）', () => {
     const dir = copyRepo()
     const file = join(dir, 'src/scenarios/base/prompt-chaining/scenario.ts')
     const original = readFileSync(file, 'utf8')
@@ -190,7 +190,7 @@ describe('门 6 · 页 1 变异见证：删掉 scenario.ts:18 → 红在 silent 
 
     const r = runGate(dir)
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(r.stdout).toContain('fixtures=21/21')
+    expect(r.stdout).toContain('fixtures=23/23')
     expect(r.stdout, '恢复后不该有任何违规').not.toContain('✗')
   })
 })

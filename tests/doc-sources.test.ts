@@ -44,7 +44,7 @@ const fakeFetcher = (statusOf: (url: string) => number) => {
 }
 
 describe('门 6 · 离线档：零取网，源只数条数', () => {
-  it('全量离线 → EXIT=0、sources=16/16（离线·未取网），fetcher 一次都没被调', async () => {
+  it('全量离线 → EXIT=0、sources=17/17（离线·未取网），fetcher 一次都没被调', async () => {
     const rec = recorder()
     let called = 0
     const spy = async () => {
@@ -54,18 +54,18 @@ describe('门 6 · 离线档：零取网，源只数条数', () => {
     const code = await main(['--now', NOW], { ...rec, fetcher: spy })
     expect(code).toBe(0)
     expect(called).toBe(0)
-    expect(rec.out).toContain('sources=16/16（离线·未取网）')
-    expect(rec.out).toContain('门 6：16 页')
-    expect(rec.out).toContain('fixtures=21/21')
+    expect(rec.out).toContain('sources=17/17（离线·未取网）')
+    expect(rec.out).toContain('门 6：17 页')
+    expect(rec.out).toContain('fixtures=23/23')
   })
 })
 
 describe('门 6 · 路径触发档：只跑改动文件的源（≤4 URL）', () => {
-  it('单文件 → sources=1/1（不是 16/16），且不取网', async () => {
+  it('单文件 → sources=1/1（不是 17/17），且不取网', async () => {
     const rec = recorder()
     const code = await main(['--file', PAGE, '--now', NOW], { ...rec, fetcher: noNetwork })
     expect(code).toBe(0)
-    // 这条就是「缩源」的机器判读点：范围 1 条，而不是全量 16 条的缩小版假象。
+    // 这条就是「缩源」的机器判读点：范围 1 条，而不是全量 17 条的缩小版假象。
     expect(rec.out).toContain('sources=1/1（路径触发·只跑本次文件的源·未取网）')
     expect(rec.out).toContain('路径触发档：只跑本次改动文件的 1 条源')
     expect(rec.out).not.toContain('would-GET')
@@ -126,22 +126,22 @@ ${[1, 2, 3, 4].map(src).join('')}---
 })
 
 describe('门 6 · 在线全量档：判定路径可跑，网络只走注入的 fetcher', () => {
-  it('--online --dry-run → EXIT=0，16 条 would-GET，fetcher 一次都没被调', async () => {
+  it('--online --dry-run → EXIT=0，17 条 would-GET，fetcher 一次都没被调', async () => {
     const rec = recorder()
     const code = await main(['--online', '--dry-run', '--now', NOW], { ...rec, fetcher: noNetwork })
     expect(code).toBe(0)
-    expect(rec.out.match(/^would-GET /gm)?.length).toBe(16)
-    expect(rec.out).toContain('sources=16/16（在线·dry-run·未取网）')
+    expect(rec.out.match(/^would-GET /gm)?.length).toBe(17)
+    expect(rec.out).toContain('sources=17/17（在线·dry-run·未取网）')
   })
 
-  it('--online + 全 200 → EXIT=0，16 次 GET，记 ok 16/fail 0', async () => {
+  it('--online + 全 200 → EXIT=0，17 次 GET，记 ok 17/fail 0', async () => {
     const rec = recorder()
     const { fetcher, calls } = fakeFetcher(() => 200)
     const code = await main(['--online', '--now', NOW], { ...rec, fetcher })
     expect(code).toBe(0)
-    expect(calls).toHaveLength(16)
+    expect(calls).toHaveLength(17)
     expect(calls[0].url).toMatch(/^https:\/\//)
-    expect(rec.out).toContain('sources=16/16（在线·GET ok 16/fail 0）')
+    expect(rec.out).toContain('sources=17/17（在线·GET ok 17/fail 0）')
     expect(rec.out).toContain('→ 绿')
   })
 
