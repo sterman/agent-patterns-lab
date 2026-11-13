@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 右栏：上段是「实际持久化的 message 数组」（逐条一行，可展开看完整 JSON），
+// 右栏：上段是「实际持久化的 message 数组」（逐条一行，行首 #seq 号列，可展开看完整 JSON），
 // 下段是「state / 记忆 / 行为」日志（memory diff + 读命中 + 守卫 + 人审 + 备注）。
 //
 // 数据同源：两个段都只吃 App.vue 传进来的 messages / events ——
@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Ev, Msg } from '../runtime/schema'
 import { buildStateLog } from '../ui/stateLog'
-import { clip, copyPayload, depthOf } from '../ui/messageView'
+import { clip, copyPayload } from '../ui/messageView'
 
 const props = defineProps<{
   messages: Msg[]
@@ -30,8 +30,8 @@ const rootRef = ref<HTMLElement | null>(null)
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
-/** 缩进用 CSS 变量算：深度 × 12px，树形靠间距表达，不靠画线。 */
-const indentOf = (seq: number) => ({ paddingLeft: `${depthOf(props.messages, seq) * 12}px` })
+// 平面列表：user / assistant 是同级条目，一律零缩进。
+// 「树形」只体现在单条 message 的 JSON 字段结构里（parentSeq 指向上一跳，展开后看得见）。
 const parentLabel = (m: Msg) => (m.parentSeq === null ? '−' : String(m.parentSeq))
 const jsonOf = (m: Msg) => JSON.stringify(m, null, 2)
 
@@ -134,7 +134,8 @@ watch(
     <p v-if="!hasRun" class="msg-empty">先运行一次</p>
     <p v-else-if="messages.length === 0" class="msg-empty">该 page 无消息域产出</p>
 
-    <!-- 行数必须等于 messages.length：逐条渲染，不按根节点过滤（树形靠缩进表达）。 -->
+    <!-- 平面列表 + 号列：行数必须等于 messages.length（逐条渲染，不按根节点过滤），
+         每行首列是 #seq；树形不靠缩进，靠展开后的 JSON 结构（parentSeq）表达。 -->
     <ul v-else data-testid="message-json" class="msg-list">
       <li
         v-for="m in messages"
@@ -142,7 +143,6 @@ watch(
         :data-seq="m.seq"
         class="msg-row"
         :class="{ 'is-linked': m.seq === linkedSeq }"
-        :style="indentOf(m.seq)"
       >
         <button type="button" class="row-head" @click="onRow(m.seq)">
           <span class="row-index">#{{ m.seq }}</span>
@@ -262,8 +262,10 @@ watch(
   min-width: 0;
 }
 
+/* 号列：#<seq> 固定宽度 + 等宽字体（继承 .row-head），所有行的 # 落在同一条竖线上 */
 .row-index {
   flex: none;
+  width: 2.4em;
   color: var(--muted);
 }
 
