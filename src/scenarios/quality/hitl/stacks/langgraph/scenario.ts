@@ -4,6 +4,10 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { OPS, summaryPrompt } from '../../scenario'
 
+// 节点名闭集：handoff 的 `to` 必须 ∈ declared.agents（schema:handoff-target-exists），
+// 而 declared 只取**入口模块**的 `export const agents` —— 与下面每个 `ctx.node()` 的第一个实参一一对应。
+export const agents = ['逐条审批', '汇总', '质量门']
+
 interface Decision {
   id: string
   approved: boolean
