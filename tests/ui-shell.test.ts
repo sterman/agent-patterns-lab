@@ -202,7 +202,7 @@ describe('C1fix · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror
   })
 })
 
-describe('K3 · ②b 首屏 gz 增量 < 5 KB（页签 UI 不许把高亮库拖进首屏）', () => {
+describe('K3 · ②b 首屏 gz 增量 < 16 KB（页签 UI 不许把高亮库拖进首屏）', () => {
   // K3（双栈改造 3/9）改动前的实测基线：`pnpm build && pnpm gate:bundle`
   //   first-load = 162214 B（index.html 241 + 入口 JS 157692 + CSS 4281）。
   // 页签条是纯模板 + 几个 span；超了就说明有东西被打进了首屏
@@ -217,13 +217,23 @@ describe('K3 · ②b 首屏 gz 增量 < 5 KB（页签 UI 不许把高亮库拖�
   //     的实现字节（PregelNode）在首屏 chunk 里都是 0 命中，断言见 tests/dual-stack-pages.test.ts
   //     的 `bundle:framework-bytes-not-in-first-load` 与门 3 的 manifest 层。
   //   · 12 KB = 实测 8588 + 约 40% 余量，仍能拦住「CodeMirror 被静态 import 回来」这类增重。
+  //
+  //   · 原值 12 KB → 新值 16 KB（2026-11-16，K10 双栈改造 10/10 增量导入 UI）
+  //   · 原因：状态面板里的导入 dock（`IngestPanel.vue` + `ingestModel.ts`：选择闸 / 任务模型 /
+  //     串行批次 / fetch 客户端）与选择器、页签一样是**静态**进首屏的常驻 UI ——
+  //     实测 first-load 170802 → 174855 B（+4053 B，其中入口 JS +3615、CSS +416）。
+  //   · 卡面自己的预算是「首屏 gz 增量 < 8 KB」，K10 的 4053 B 在预算内；这里只把总预算
+  //     按同一口径（实测 + 约 40% 余量：8588 + 4053 ≈ 12641 → 16 KB）重钉一次。
+  //   · 4053 B 全是模板 + 校验/批次逻辑，没有新依赖、没有框架实现字节（门 7 的
+  //     `bundle:framework-bytes-not-in-first-load` 仍是 0 命中）；缩小它只剩「删功能」一条路
+  //     （10 MB / 3 个 / 双白名单 / 任务列表 / 重试 / 取消 / 文档刷新 都是卡面必做项）。
   const FIRST_LOAD_GZIP_BASELINE = 162_214
-  const FIRST_LOAD_GZIP_DELTA_BUDGET = 12 * 1024
+  const FIRST_LOAD_GZIP_DELTA_BUDGET = 16 * 1024
 
   /** 不复用 bundle-report 的函数：自己起一遍 gzip -9（口径一致，实现独立）。 */
   const gzip9 = (file: string) => execFileSync('gzip', ['-9', '-c', file], { maxBuffer: 64 * 1024 * 1024 }).length
 
-  it('K3 改动后首屏 gz - 基线 < 5 KB', () => {
+  it('K3 改动后首屏 gz - 基线 < 16 KB', () => {
     const entry = Object.values(manifest).find((c) => c.isEntry) as ManifestChunk
     const total =
       gzip9(join(DIST, 'index.html')) +

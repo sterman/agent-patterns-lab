@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
     <!-- 收缩态就是这一行：规格 + 展开按钮（不是区域标题，15px 正文档） -->
     <div class="dock-head">
       <span class="dock-title">增量导入</span>
-      <span class="dock-hint">pdf/docx/md/txt · ≤{{ maxMb }}MB · 每次 ≤{{ MAX_FILES }} 个</span>
+      <span class="dock-hint">pdf/docx/md/txt · ≤{{ maxMb }}MB · ≤{{ MAX_FILES }} 个</span>
       <button
         type="button"
         class="dock-btn dock-toggle"
@@ -292,19 +292,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 一条 dock：flex:none + 上限高度，让状态面板的三段仍占着剩下的全部高度。 */
+/* 一条 dock：flex:none + 上限高度，让状态面板的三段仍占着剩下的全部高度。
+   样式按「底色 / 横排 / 控件 / 列表」四组收拢：首屏 gz 预算只有 12 KB（K7 已用 8.6 KB），
+   装饰性规则一律并进通用选择器，不单独立块。 */
 .ingest-dock {
   flex: none;
   min-width: 0;
   max-height: 46%;
   overflow-y: auto;
-  padding: 8px 12px;
+  padding: 6px 10px;
   /* 同区域内的分隔用细线；区域边界才用 --line-strong */
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
 
-/* 收缩态那一行与展开后的控件行：同一套横排盒子 */
 .dock-head,
 .dock-row {
   display: flex;
@@ -326,7 +327,7 @@ onBeforeUnmount(() => {
 
 .dock-hint {
   min-width: 0;
-  font: var(--font-code) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: var(--font-code) / 1.6 ui-monospace, monospace;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -345,7 +346,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-/* 三个小控件共用一套外壳，各自的差异写在后面两条里 */
+/* 三个小控件共用一套外壳 */
 .dock-label,
 .dock-select,
 .dock-btn {
@@ -408,17 +409,16 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+/* 状态文案（taskLabel）是主信号，其余四列是次级信息 */
 .task-meta,
 .task-pipe,
 .task-num,
 .task-state {
   flex: none;
+  color: var(--muted);
 }
 
-/* 状态文案（taskLabel）是主信号，这层灰只是次级信息 */
-.task-meta,
-.task-pipe,
-.task-num {
-  color: var(--muted);
+.task-state {
+  color: var(--fg);
 }
 </style>
