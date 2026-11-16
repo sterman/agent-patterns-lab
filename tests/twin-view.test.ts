@@ -437,8 +437,13 @@ describe('C2b · ⑤ state 日志：memory diff 三色齐备 + 读/守卫/人审
       linkedSeq: null,
     })
     expect(html).toContain('data-testid="state-log"')
-    expect(count(html, 'data-kind=')).toBe(entries.length)
-    expect(count(html, 'data-event-index=')).toBe(entries.length)
+    // K4 起同一个面板里还挂着第三段「输出」（RunPane 的事件行也带 data-event-index），
+    // 所以计数必须**收回到 state-log 这一段**里数 —— 判据（每条 state 行都带两个属性）不变，
+    // 只是分母不再被输出段的行污染。
+    const logAt = html.indexOf('data-testid="state-log"')
+    const logHtml = html.slice(logAt, html.indexOf('</section>', logAt))
+    expect(count(logHtml, 'data-kind=')).toBe(entries.length)
+    expect(count(logHtml, 'data-event-index=')).toBe(entries.length)
   })
 })
 
