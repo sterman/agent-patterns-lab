@@ -1,5 +1,6 @@
 ---
 title: 持久运行 durable run（框架栏）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [non_resumable_state] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 检查点复原不出进度 → 只能整轮重跑 → 本次运行以 error 收尾（catalog §9）

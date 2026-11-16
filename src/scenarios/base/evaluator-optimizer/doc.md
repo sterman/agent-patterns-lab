@@ -1,5 +1,6 @@
 ---
 title: 评测-优化 evaluator-optimizer
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [same_source_judge_no_signal, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # 改差（silent）+ 不终止（mechanism）（catalog §9.1）

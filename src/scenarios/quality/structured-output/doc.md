@@ -1,5 +1,6 @@
 ---
 title: 结构化输出
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_schema_retry] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: model-flake # 格式漂移来自模型侧；本页的失效是「没有校验/重试」，catalog §9.1

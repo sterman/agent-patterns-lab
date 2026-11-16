@@ -86,6 +86,8 @@ export async function runScenarioCapturing(
  *
  * 写的是文本而不是构造对象：门 6 的 `readRegistryPageIds` 就是从这段文本里取 `id: '...'`。
  * 副本不会被构建，但条目照真条目的形状写，读的人不必猜这一页为什么长这样。
+ * 双栈（K1）后顶层 `code` 是 `stacks[defaultStack].files[entry]` 的投影，所以副本条目同样走
+ * `singleFileStacks()`（副本的 registry.ts 是真仓的拷贝，这个函数在，形状就与真条目一致）。
  */
 export function registerCopyPage(
   repoRoot: string,
@@ -107,7 +109,7 @@ export function registerCopyPage(
     `    id: '${opts.id}',`,
     `    title: '${opts.title}',`,
     "    section: '组合与进阶',",
-    `    code: ${alias}Code,`,
+    `    ...singleFileStacks(${alias}Code),`,
     `    doc: ${alias}Doc,`,
     "    runtime: 'hand-written',",
     // 副本页只供门 6 的分母与 fail 档使用；没有单独的 ok 桩时 ok 位沿用同一份，别让副本编译不过。

@@ -1,5 +1,6 @@
 ---
 title: 人在环中 HITL
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [approval_fatigue] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 跑完了、但该驳回的被放行，只有质量门看得见（catalog §9.1）

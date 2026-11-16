@@ -256,6 +256,7 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > supervisor messa
 exports[`门 2 · 页面文案快照（doc.md 原文） > complaint-triage doc.md 1`] = `
 "---
 title: 客诉分诊（客诉单 → 分诊 → 根因 → 工艺变更审批）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [ambiguous_class_boundary, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # silent = 分诊进错队列但流程 completed；mechanism = 信封自称已获审批、跳过人工审批直接改参数
@@ -357,6 +358,7 @@ ok 档用 14 步（含 \`run.start\`），预算 40 步，余量 26；silent 档
 exports[`门 2 · 页面文案快照（doc.md 原文） > cost-budget doc.md 1`] = `
 "---
 title: 成本预算 cost-budget
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unmeasured_cost] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 预算没被拦住、流程 completed，只有末尾审计看得见超支（catalog §9.1）
@@ -453,6 +455,7 @@ tools: [] # 本页不引第三方库
 exports[`门 2 · 页面文案快照（doc.md 原文） > durable-run doc.md 1`] = `
 "---
 title: 持久运行 durable run（框架栏）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [non_resumable_state] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 检查点复原不出进度 → 只能整轮重跑 → 本次运行以 error 收尾（catalog §9）
@@ -537,6 +540,7 @@ durable run 的做法是**每步之后留检查点**：中断之后读回最后�
 exports[`门 2 · 页面文案快照（doc.md 原文） > equipment-triage doc.md 1`] = `
 "---
 title: 设备报警处置（报警 → 诊断 → 记录 → 恢复 → 调度）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [non_resumable_state, no_checkpoint_between_steps] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # mechanism = 检查点不可解析 → 抛错；silent = 恢复后重复占用备件但流程 completed
@@ -634,6 +638,7 @@ mechanism 档 18 步（在检查点处收束）。三档都还在预算之内，
 exports[`门 2 · 页面文案快照（doc.md 原文） > evaluator-optimizer doc.md 1`] = `
 "---
 title: 评测-优化 evaluator-optimizer
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [same_source_judge_no_signal, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # 改差（silent）+ 不终止（mechanism）（catalog §9.1）
@@ -741,6 +746,7 @@ supervisor 等子 agent 说「足够」，本页等裁判给够分。区别只�
 exports[`门 2 · 页面文案快照（doc.md 原文） > guardrails doc.md 1`] = `
 "---
 title: 护栏/守卫 guardrails
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [stale_rule_definition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 机制失效：规则定义过期，把合法输入判成非法（误杀）（catalog §9）
@@ -815,6 +821,7 @@ catalog §1 行 9 给的是**增量**口径 ≈0（\`catalog-v1\`，未实测）
 exports[`门 2 · 页面文案快照（doc.md 原文） > hitl doc.md 1`] = `
 "---
 title: 人在环中 HITL
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [approval_fatigue] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 跑完了、但该驳回的被放行，只有质量门看得见（catalog §9.1）
@@ -889,6 +896,7 @@ tools: []
 exports[`门 2 · 页面文案快照（doc.md 原文） > loop-interop doc.md 1`] = `
 "---
 title: 跨 loop 交互（工艺报价 ↔ 排产）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_checkpoint_between_steps, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # silent = 重入重复副作用且流程显示成功；mechanism = 回边无上限踢到预算耗尽
@@ -978,6 +986,7 @@ mechanism 档每轮重复的人工审批（\`hitl.ask\` 出现 3 次，第 4 轮
 exports[`门 2 · 页面文案快照（doc.md 原文） > memory doc.md 1`] = `
 "---
 title: 记忆 memory（写/读）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_eviction_policy] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 跑完了、但答案落在旧记忆上，只有质量门看得见（catalog §9.1）
@@ -1052,6 +1061,7 @@ catalog §1 行 8 给的是**增量**口径：每次写 ≈+1× 调用、每次�
 exports[`门 2 · 页面文案快照（doc.md 原文） > orchestrator-workers doc.md 1`] = `
 "---
 title: 编排-工作者 orchestrator-workers（框架栏）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unplannable_subtasks] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 机制失效：子任务之间的依赖在分派前拆不清，只能归并时返工（catalog §9）
@@ -1145,6 +1155,7 @@ catalog §1 行 4 给的是未实测量级 **≈5–15×**（\`catalog-v1\`）�
 exports[`门 2 · 页面文案快照（doc.md 原文） > parallelization doc.md 1`] = `
 "---
 title: 并行化 parallelization
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [hidden_branch_dependency]
 fail_kind: mechanism # 机制失效：分支之间有隐藏依赖，并行把它打断（catalog §9）
@@ -1222,6 +1233,7 @@ mock 实跑 ok 与 fail 都是 2.2，区间写 [2.2, 2.3]：两档的调用次�
 exports[`门 2 · 页面文案快照（doc.md 原文） > procurement-sourcing doc.md 1`] = `
 "---
 title: 采购寻源（三家并行询价 → 比价打分 → 审批 → 下单）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [hidden_branch_dependency, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # mechanism = 并行分支共享上下文互相覆盖，汇并只剩一家；silent = 用同源自评当比价信号，选错供应商仍 completed
@@ -1320,6 +1332,7 @@ ok 档用 17 步（含 \`run.start\`），预算 40 步，余量 23；silent 档
 exports[`门 2 · 页面文案快照（doc.md 原文） > prompt-chaining doc.md 1`] = `
 "---
 title: 提示链 prompt chaining
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_checkpoint_between_steps, no_schema_retry] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # fail 档验机制失效（校验点直接失败），failSilent 档验安静失效（跑通了但内容是错的）
@@ -1400,6 +1413,7 @@ ok 档 2.6、两档 fail 都是 2.4 —— 差异来自审阅意见的长短（o
 exports[`门 2 · 页面文案快照（doc.md 原文） > rag doc.md 1`] = `
 "---
 title: 检索增强生成 RAG
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unsupported_by_retrieval] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 检索不支持结论、答案照写，流程 completed（catalog §9.1）
@@ -1470,6 +1484,7 @@ RAG 的承诺不是「答得更好」，而是**答案能被材料核对**：回
 exports[`门 2 · 页面文案快照（doc.md 原文） > react doc.md 1`] = `
 "---
 title: ReAct（工具循环）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unverifiable_tool_result, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [model-flake, mechanism] # 模型这次选了个不可核验的工具（flake）／循环本身没有收敛判据（mechanism，catalog §9.1）
@@ -1514,6 +1529,7 @@ tools: [] # 本页工具是 scenario 里声明的 lookup / calculator，不引�
 exports[`门 2 · 页面文案快照（doc.md 原文） > reflection doc.md 1`] = `
 "---
 title: 反思 reflection
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [same_source_judge_no_signal, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # 判据无效但跑完（silent）+ 没有终止条件撞预算（mechanism），catalog §9.1
@@ -1594,6 +1610,7 @@ silent 这一档的坏法**不是靠烧预算烧出来的**，是判据无效；
 exports[`门 2 · 页面文案快照（doc.md 原文） > routing doc.md 1`] = `
 "---
 title: 路由 routing
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [ambiguous_class_boundary] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 跑完了、但类分错，只有结果形状质量门看得见（catalog §9.1）
@@ -1667,6 +1684,7 @@ ok 档 1.7、silent 档 1.6：两档的分流 prompt 几乎一样长，差别只
 exports[`门 2 · 页面文案快照（doc.md 原文） > self-consistency doc.md 1`] = `
 "---
 title: 自一致性 self-consistency
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [correlated_samples, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [model-flake, silent] # 面一分票可见（模型侧抖动）；面二相关样本一致 → 假共识（catalog §9.1）
@@ -1739,6 +1757,7 @@ tools: [] # 不引第三方库
 exports[`门 2 · 页面文案快照（doc.md 原文） > structured-output doc.md 1`] = `
 "---
 title: 结构化输出
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_schema_retry] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: model-flake # 格式漂移来自模型侧；本页的失效是「没有校验/重试」，catalog §9.1
@@ -1785,6 +1804,7 @@ tools: [] # 只用 JSON.parse，不引 schema 校验库
 exports[`门 2 · 页面文案快照（doc.md 原文） > supervisor doc.md 1`] = `
 "---
 title: 监督者 supervisor（框架栏）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 机制失效：终止条件依赖模型输出 → 永不终止（catalog §9）

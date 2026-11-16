@@ -1,5 +1,6 @@
 ---
 title: 成本预算 cost-budget
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unmeasured_cost] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 预算没被拦住、流程 completed，只有末尾审计看得见超支（catalog §9.1）

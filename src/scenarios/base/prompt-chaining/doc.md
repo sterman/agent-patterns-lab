@@ -1,5 +1,6 @@
 ---
 title: 提示链 prompt chaining
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_checkpoint_between_steps, no_schema_retry] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # fail 档验机制失效（校验点直接失败），failSilent 档验安静失效（跑通了但内容是错的）

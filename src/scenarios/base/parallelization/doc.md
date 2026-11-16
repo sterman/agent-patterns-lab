@@ -1,5 +1,6 @@
 ---
 title: 并行化 parallelization
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [hidden_branch_dependency]
 fail_kind: mechanism # 机制失效：分支之间有隐藏依赖，并行把它打断（catalog §9）

@@ -1,5 +1,6 @@
 ---
 title: 采购寻源（三家并行询价 → 比价打分 → 审批 → 下单）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [hidden_branch_dependency, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # mechanism = 并行分支共享上下文互相覆盖，汇并只剩一家；silent = 用同源自评当比价信号，选错供应商仍 completed
