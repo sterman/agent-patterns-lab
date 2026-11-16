@@ -10,6 +10,10 @@
     "gate:docs:online": "node scripts/verify-docs.mjs --online --now-today",
     "gate:bundle": "node scripts/bundle-report.mjs",
     "env:check": "node scripts/check-env.mjs",
+    "db:init": "node scripts/db/init.mjs",
+    "db:check": "node scripts/db/check.mjs",
+    "seed": "node scripts/seed/seed.mjs",
+    "ingest": "node scripts/ingest/index.mjs",
     "verify": "pnpm test && pnpm gate:docs && pnpm build && pnpm gate:bundle"
   },
   "engines": {
