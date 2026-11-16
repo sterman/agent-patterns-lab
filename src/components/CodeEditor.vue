@@ -14,7 +14,7 @@ import { EditorView, basicSetup } from 'codemirror'
 import { javascript } from '@codemirror/lang-javascript'
 import { oneDark } from '@codemirror/theme-one-dark'
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{ modelValue: string; path?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const host = ref<HTMLDivElement | null>(null)
@@ -64,7 +64,9 @@ onMounted(() => {
   media.addEventListener('change', onScheme)
 })
 
-// 外部改内容（切页 / 重置）：把差异推回编辑器，光标留在文首。
+// 外部改内容（切页签 / 切页 / 重置）：把差异推回编辑器，光标留在文首。
+// modelValue 由 CodePane 按「当前页签」取（files[path]），本组件不关心文件名，
+// 只用 path 在宿主上标一下当前是哪份文件（浏览器排查时能直接看到，不参与逻辑）。
 watch(
   () => props.modelValue,
   (value) => {
@@ -83,7 +85,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="cm-host" data-testid="code-editor"></div>
+  <div ref="host" class="cm-host" data-testid="code-editor" :data-path="path"></div>
 </template>
 
 <style scoped>

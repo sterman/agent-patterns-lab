@@ -1,15 +1,29 @@
 <script setup lang="ts">
-// 代码栏：工具条（三个按钮，语义与 v5 一致）+ 编辑区。
+// 代码栏：工具条（三个按钮，语义与 v5 一致）+ 文件页签 + 编辑区。
+//
+// 多文件（K3）：`files` 是「相对页目录的路径 → 源码原文」，`entry` 是入口文件名。
+//   · 页签顺序 / 角色标注 / 编辑写回语义在 src/ui/codePanel.ts（纯函数，测试直接验）；
+//     本组件只持有「现在停在哪一页签」这一个视图状态。
+//   · 编辑不做就地修改：一律 emit('update:file', path, 新内容)，由 App.vue 回写它手里的
+//     `files`（唯一真源）。运行态与编辑态隔离也归 App：runner 投递前会 structuredClone。
 //
 // 编辑区分两态，**首屏不背高亮库**（docs/acceptance-gates.md §7 体积段）：
 //   · 异步 chunk 还没到 → 纯文本 textarea 占位（可编辑、可跑，和原来行为一致）；
-//   · chunk 到达 → 换成高亮编辑器（CodeEditor.vue，独立 chunk）。
+//   · chunk 到达 → 换成高亮编辑器（CodeEditor.vue，独立 chunk），model-value 取当前页签那一份。
 // chunk 拉不下来（离线/被打断）就留在占位态并在工具条上标「纯文本模式」——降级不白屏。
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { fileRole, orderedTabs } from '../ui/codePanel'
 
-const props = defineProps<{ code: string; running: boolean; runtime: 'hand-written' | 'framework' }>()
+const props = defineProps<{
+  files: Record<string, string>
+  entry: string
+  /** 初始停靠的页签（缺省 = 入口）。之后由组件内部切换，App 不持有它。 */
+  activePath?: string
+  running: boolean
+  runtime: 'hand-written' | 'framework'
+}>()
 const emit = defineEmits<{
-  'update:code': [value: string]
+  'update:file': [path: string, value: string]
   run: []
   runFail: []
   reset: []
@@ -29,10 +43,30 @@ onMounted(async () => {
   }
 })
 
+const tabs = computed(() => orderedTabs(props.files, props.entry))
+// 初始值只认「真实存在的键」：坏 activePath 落到入口，而不是给出一个空白编辑器。
+const picked = ref(props.activePath && props.activePath in props.files ? props.activePath : props.entry)
+watch(tabs, (list) => {
+  // 切页 / 重置后页签集合可能换掉（例如以后某页的依赖文件不同）：当前页签不在集合里就回入口。
+  if (!list.includes(picked.value)) picked.value = list[0] ?? props.entry
+})
+/** 当前生效的页签（`picked` 在集合里的投影；集合为空时兜底入口）。 */
+const currentPath = computed(() => (tabs.value.includes(picked.value) ? picked.value : (tabs.value[0] ?? props.entry)))
+/** 当前页签的源码 —— 编辑器的 model-value。 */
+const modelValue = computed(() => props.files[currentPath.value] ?? '')
+
+function select(path: string) {
+  picked.value = path
+}
+
+function onEdit(value: string) {
+  emit('update:file', currentPath.value, value)
+}
+
 const modeLabel = computed(() => (editorFailed.value ? '纯文本模式' : editorReady.value ? '高亮模式' : '加载高亮中…'))
 
 function onPlainInput(event: Event) {
-  emit('update:code', (event.target as HTMLTextAreaElement).value)
+  onEdit((event.target as HTMLTextAreaElement).value)
 }
 </script>
 
@@ -41,7 +75,6 @@ function onPlainInput(event: Event) {
     <div class="code-head region-head">
       <h2 class="region-title">代码</h2>
       <span class="code-label">
-        scenario.ts
         <span class="code-mode" :data-mode="editorFailed ? 'plain' : editorReady ? 'highlight' : 'loading'">{{ modeLabel }}</span>
         <span v-if="runtime === 'framework'" class="code-runtime">框架栏</span>
       </span>
@@ -52,17 +85,37 @@ function onPlainInput(event: Event) {
       </div>
     </div>
 
+    <!-- 文件页签：入口第一、其余字典序（顺序与角色都来自 src/ui/codePanel.ts，模板不另写判据）。 -->
+    <div class="code-tabs" data-testid="code-tabs" role="tablist" aria-label="代码文件">
+      <button
+        v-for="path in tabs"
+        :key="path"
+        type="button"
+        role="tab"
+        data-testid="code-tab"
+        class="code-tab"
+        :class="{ 'is-active': path === currentPath }"
+        :data-path="path"
+        :aria-selected="path === currentPath ? 'true' : 'false'"
+        @click="select(path)"
+      >
+        <span class="code-tab-name">{{ path }}</span>
+        <span class="code-tab-role" :data-role="fileRole(path, entry)">{{ fileRole(path, entry) }}</span>
+      </button>
+    </div>
+
     <div class="code-body">
       <HighlightedEditor
         v-if="editorReady"
-        :model-value="props.code"
-        @update:model-value="emit('update:code', $event)"
+        :model-value="modelValue"
+        :path="currentPath"
+        @update:model-value="onEdit"
       />
       <textarea
         v-else
         data-testid="code-editor"
         class="code-plain"
-        :value="props.code"
+        :value="modelValue"
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
@@ -96,6 +149,57 @@ function onPlainInput(event: Event) {
   gap: 8px;
   font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--muted);
+}
+/* 页签条：一条独立横带，不参与 .code-head 的左右分布（三个按钮仍贴右）。
+   单行 + 横向滚动（与编辑器习惯一致）：文件多了折行会吃掉编辑区高度，这里只滚不换行。 */
+.code-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.code-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  /* 不参与压缩：挤压交给容器横向滚动，别把文件名压成省略号 */
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  cursor: pointer;
+}
+.code-tab.is-active {
+  border-color: var(--fg);
+  color: var(--fg);
+  background: var(--panel);
+}
+.code-tab-name {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-tab-role {
+  /* 角色标注比文件名弱一档：入口/依赖是辅助信息，不抢当前页签的视觉权重。 */
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.code-tab.is-active .code-tab-role {
+  border-color: var(--fg);
 }
 .code-mode[data-mode='highlight'] {
   color: #2e7d32;

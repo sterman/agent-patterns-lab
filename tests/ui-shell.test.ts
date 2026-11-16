@@ -202,6 +202,32 @@ describe('C1fix · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror
   })
 })
 
+describe('K3 · ②b 首屏 gz 增量 < 5 KB（页签 UI 不许把高亮库拖进首屏）', () => {
+  // K3（双栈改造 3/9）改动前的实测基线：`pnpm build && pnpm gate:bundle`
+  //   first-load = 162214 B（index.html 241 + 入口 JS 157692 + CSS 4281）。
+  // 页签条是纯模板 + 几个 span，预算给到 5 KB；超了就说明有东西被打进了首屏
+  // （最可能是 CodeMirror 被顺手静态 import 回来 —— 上面 ② 抓特征串，这里抓总量）。
+  // 后续卡片若合理增重首屏，改这里要写清「原值 → 新值 → 原因」，别把阈值调大当成修复。
+  const FIRST_LOAD_GZIP_BASELINE = 162_214
+  const FIRST_LOAD_GZIP_DELTA_BUDGET = 5 * 1024
+
+  /** 不复用 bundle-report 的函数：自己起一遍 gzip -9（口径一致，实现独立）。 */
+  const gzip9 = (file: string) => execFileSync('gzip', ['-9', '-c', file], { maxBuffer: 64 * 1024 * 1024 }).length
+
+  it('K3 改动后首屏 gz - 基线 < 5 KB', () => {
+    const entry = Object.values(manifest).find((c) => c.isEntry) as ManifestChunk
+    const total =
+      gzip9(join(DIST, 'index.html')) +
+      gzip9(join(DIST, entry.file)) +
+      (entry.css ?? []).reduce((n, f) => n + gzip9(join(DIST, f)), 0)
+    const delta = total - FIRST_LOAD_GZIP_BASELINE
+    expect(
+      delta,
+      `首屏 gz 增量 ${delta} B（现值 ${total}，基线 ${FIRST_LOAD_GZIP_BASELINE}）超过 ${FIRST_LOAD_GZIP_DELTA_BUDGET} B 预算`,
+    ).toBeLessThan(FIRST_LOAD_GZIP_DELTA_BUDGET)
+  })
+})
+
 describe('C1fix · ③ 场景树：分组与页号（buildTree）', () => {
   const groups = buildTree(scenarios)
 

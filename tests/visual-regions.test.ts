@@ -172,7 +172,7 @@ const CASES: RegionCase[] = [
     region: 'code',
     file: 'CodePane.vue',
     comp: Code,
-    props: { code: 'export default async function run() {}\n', running: false, runtime: 'hand-written' },
+    props: { files: { 'scenario.ts': 'export default async function run() {}\n' }, entry: 'scenario.ts', running: false, runtime: 'hand-written' },
     tag: 'h2',
     heading: '代码',
     cls: 'region-title',
