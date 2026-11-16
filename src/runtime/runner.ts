@@ -1,24 +1,36 @@
 // 主线程侧：超时即 terminate 并重建 worker，页面永不因用户代码卡死。
 // 两种宿主各持自己的 worker：手写页（47 KB）与框架页（含 langgraph）互不拖累。
 //
-// 超时值按 provider 派生（v6 C4-fix）：
+// 超时值按 provider 派生（v6 C4-fix，K2 把 live 档因子 4 → 8）：
 //   mock 档 = MOCK_TIMEOUT_MS（5s）—— 老行为，快照/门 2b/手工基线都不受影响；
 //   live 档 = demo.config.json 的 `timeoutMs`（单步上限）× LIVE_PAGE_TIMEOUT_FACTOR（整页）。
 //
 // 为什么实现成「整页上限」而不是「每次 llm 调用重置空闲计时器」：
 //   计时器在主线程，而 llm 调用发生在 worker 内部。要按调用重置，就得先加一条
-//   worker→main 的进度通道（新消息协议 + terminate 竞态 + 一整套新测试面）；而它的收益只是
-//   把 6 次串行调用的页（durable-run / hitl）从 120s 最坏情形放宽到 180s —— 实测每步
-//   2.8–4.3s、整页 ≤ 26s，离 120s 上限还有 4 倍余量。单步另有硬上限：provider 侧
-//   `AbortSignal.timeout(timeoutMs)`。两个上限叠加 = 单步挂不过 timeoutMs，整页挂不过 timeoutMs × 4。
+//   worker→main 的进度通道（新消息协议 + terminate 竞态 + 一整套新测试面）；收益只是把
+//   6 次串行调用的页（durable-run / hitl）从 240s 最坏情形放宽。单步另有硬上限：provider 侧
+//   `AbortSignal.timeout(timeoutMs)`。两个上限叠加 = 单步挂不过 timeoutMs，整页挂不过 timeoutMs × 8。
+//
+// 为什么因子是 8 而不是 4（K2 决策，评估 §A1 选项 (i)）：
+//   最长页是 6 次**串行**调用，6 × 30s = 180s；因子 4 给出 120s < 180s —— 真模型慢时整页计时器
+//   会先杀、报「执行超时」，而单步 AbortSignal 全程没错，症状指向错误的原因。8 × 30s = 240s
+//   留出 33% 余量。它是一条集中常量，改一行即可，且写死断言钉住（tests/runtime-multifile.test.ts）。
 import type { DemoConfig } from '../config'
+import type { WorkerRequest } from './core'
 import type { Trace } from './schema'
 
 /** mock 档的整页上限：是为确定性 mock 设计的老值，也是缺配置（纯静态部署）时的基准档。 */
 export const MOCK_TIMEOUT_MS = 5_000
 
-/** live 档整页上限 = 单步上限 × 这个倍数（ok 档最长的一页是 4 次串行调用：prompt-chaining）。 */
-export const LIVE_PAGE_TIMEOUT_FACTOR = 4
+/**
+ * live 档整页上限 = 单步上限 × 这个倍数。
+ *
+ * 最长的一页是 6 次**串行**调用（durable-run / hitl）：6 × 30s = 180s，因子必须 > 6 才不误杀。
+ * 原值 4（= 120s）在真模型慢时会把整页判成「执行超时」，而单步 AbortSignal 全程没错 —— 症状指向错误原因。
+ * 现值 8 → 30s × 8 = 240s（余量 33%）。改这个数 = 改 live 档的整页预算，
+ * 测试里有写死断言钉住（tests/runtime-multifile.test.ts）。
+ */
+export const LIVE_PAGE_TIMEOUT_FACTOR = 8
 
 /**
  * 由配置派生整页上限。mock 档恒 5s（与 provider 无关地收紧，快速失败）；
@@ -37,8 +49,17 @@ export function timeoutMessage(ms: number): string {
   return `执行超时（${sec}s），worker 已终止并重建`
 }
 
+/**
+ * run() 吃两种源码形态：
+ *   · `string` —— 单文件（K2 之前的老调用方式；App.vue 与一批老测试仍在用）；
+ *   · `{ files, entry }` —— 多文件（K3 起 App.vue 传栈的 `files` + `entry`）。
+ *
+ * 两者投递到 worker 的字段不同（`code` vs `files` + `entry`），worker 侧原样透传给 `execute`。
+ */
+export type RunSource = string | { files: Record<string, string>; entry: string }
+
 export interface Runner {
-  run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace>
+  run(source: RunSource, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace>
   dispose(): void
 }
 
@@ -94,12 +115,19 @@ export function createRunner(
   }
 
   return {
-    run(code: string, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace> {
+    run(source: RunSource, fixtureKey?: string, tone?: 'ok' | 'fail', framework?: boolean): Promise<Trace> {
       seq += 1
       const runId = seq
       const kind: Kind = framework ? 'framework' : 'hand'
       const limitMs = typeof timeoutMs === 'function' ? timeoutMs() : timeoutMs
       const w = (workers[kind] ??= boot(kind))
+      // 运行中编辑不得影响在飞的 run：克隆发生在**投递之前**，且是本次调用内的同步快照。
+      // 之后调用方再改自己手上的 `files[...]`，worker 收到的仍是这一份 —— postMessage 的
+      // 序列化时机由浏览器实现决定，靠它当「快照」是把语义押在实现细节上。
+      const payload: WorkerRequest =
+        typeof source === 'string'
+          ? { code: source, runId, fixtureKey, tone }
+          : { files: structuredClone(source.files), entry: source.entry, runId, fixtureKey, tone }
       return new Promise<Trace>((resolve) => {
         const timer = setTimeout(() => {
           w.terminate()
@@ -116,7 +144,7 @@ export function createRunner(
           workers[kind] = null
           resolve(stub(runId, 'error'))
         }
-        w.postMessage({ code, runId, fixtureKey, tone })
+        w.postMessage(payload)
       })
     },
     dispose() {

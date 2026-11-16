@@ -7,12 +7,12 @@
 // error 终止 + `note{text:'error: …'}`，页面上能看见原因（而不是悄悄跑 mock）。
 import { loadConfig, type DemoConfig } from '../config'
 
-export interface WorkerRequest {
-  code: string
-  runId: number
-  fixtureKey?: string
-  tone?: 'ok' | 'fail'
-}
+/**
+ * 消息协议的类型定义在 `core.ts`（单文件 `code` / 多文件 `files`+`entry` 二选一）：
+ * 生产方（runner，主线程）与消费方（worker）都要它，而本模块有「加载即 fetch 配置」的副作用，
+ * 主线程不能为了一个类型把它拉进产物。这里只是转出口，worker 侧照旧从本模块 import。
+ */
+export type { WorkerRequest } from './core'
 
 let config: DemoConfig | null = null
 let configError: Error | null = null
