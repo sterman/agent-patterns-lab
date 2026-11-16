@@ -5,7 +5,7 @@
 // 布局尺寸只在这里：树宽 treeW / 说明区高度 docPct / 三栏权重 cols。
 // 换算（钳位、退化、px↔百分比）全在 src/ui/splitLayout.ts 的纯函数里，本文件只做「谁在拖、拖到哪」的接线。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { scenarios, type StackId } from './registry'
+import { scenarios, usesFrameworkCtx, type StackId } from './registry'
 import { DEFAULT_CONFIG, loadConfig, type DemoConfig } from './config'
 import { createRunner, runnerTimeoutMs, timeoutMessage } from './runtime/runner'
 import { validate, type Ev, type Msg } from './runtime/schema'
@@ -131,12 +131,16 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   errorText.value = null
   terminatedBy.value = null
   cost.value = null
+  // 用哪个 worker 由**运行中的那一次**决定（选中栈 + 该栈入口 + 页 runtime），不由页单独决定：
+  // 迁移过的页（入口在 stacks/ 下）里，langgraph 栈要 framework worker（自带 @langchain/langgraph + 框架 ctx，
+  // 页面才拿得到 node()），ai-sdk 栈不需要框架 ctx、继续走手写 worker。判据只在 registry 的
+  // usesFrameworkCtx 一处，测试侧选 ctx 工厂用的也是它 —— 别在这里复制一份。
   const trace = await runner.run(
     // 运行态隔离：files.value 是响应式代理，必须先摊平（structuredClone 克隆不了 Proxy，见 codePanel.ts）
     { files: toPlainFiles(files.value), entry: entry.value },
     scenario.value.id,
     tone,
-    scenario.value.runtime === 'framework',
+    usesFrameworkCtx(currentStack.value, entry.value, scenario.value.runtime),
   )
   runId.value = trace.runId
   events.value = trace.events
