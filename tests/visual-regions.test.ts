@@ -96,7 +96,7 @@ function mediaInner(css: string, query: string): string[] {
   }
 }
 
-const REGIONS = ['header', 'tree', 'doc', 'code', 'chat', 'msg'] as const
+const REGIONS = ['header', 'tree', 'doc', 'code', 'chat', 'state'] as const
 type Region = (typeof REGIONS)[number]
 
 const APP_SOURCE = readFileSync(APP_VUE, 'utf8')
@@ -179,12 +179,12 @@ const CASES: RegionCase[] = [
   },
   { region: 'chat', file: 'ChatPane.vue', comp: Chat, props: { messages: [], hasRun: false, linkedSeq: null }, tag: 'h2', heading: '对话', cls: 'region-title' },
   {
-    region: 'msg',
+    region: 'state',
     file: 'MessagePane.vue',
     comp: Msg,
     props: { messages: [], events: [], hasRun: false, linkedSeq: null },
     tag: 'h2',
-    heading: 'message 数组',
+    heading: '状态面板',
     cls: 'region-title',
   },
 ]
@@ -282,10 +282,10 @@ describe('t_fb989b82 · ② .region-title 定义只有一处、规格统一', ()
     expect(h1?.[0], 'AppShell 的 h1 还挂着 region-title（会同时命中两套字号）').not.toContain('region-title')
   })
 
-  it('三个组件里原有的标题类不再自带字号（.doc-title / .msg-title / .tree-heading）', () => {
+  it('三个组件里原有的标题类不再自带字号（.doc-title / .state-heading / .tree-heading）', () => {
     const titles: [string, string][] = [
       ['DocPanel.vue', '.doc-title'],
-      ['MessagePane.vue', '.msg-title'],
+      ['MessagePane.vue', '.state-heading'],
       ['ScenarioTree.vue', '.tree-heading'],
     ]
     for (const [file, selector] of titles) {
@@ -355,7 +355,7 @@ describe('t_fb989b82 · ④ 分割线走 token', () => {
   })
 
   it('五个分割线块里都不再有 1px solid var(--line)', () => {
-    const dividers = ['.doc-area', '.cell', '.tree-col', '.cell-chat', '.cell-msg']
+    const dividers = ['.doc-area', '.cell', '.tree-col', '.cell-chat', '.cell-state']
     let seen = 0
     for (const selector of dividers) {
       const bodies = ruleBodies(appCss, selector)

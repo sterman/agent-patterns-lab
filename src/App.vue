@@ -19,7 +19,7 @@ import CodePane from './components/CodePane.vue'
 import { applyFileEdit, toPlainFiles } from './ui/codePanel'
 import ChatPane from './components/ChatPane.vue'
 import MessagePane from './components/MessagePane.vue'
-import RunPane from './components/RunPane.vue'
+import { filesForStack, stackIdsOf, stackLabel } from './ui/stackPanel'
 import { createLinkHighlight, linkTargetOf } from './ui/linkHighlight'
 import {
   DEFAULTS,
@@ -42,12 +42,22 @@ const scenario = computed(() => scenarios[current.value])
 //   · 编辑只改这份副本（applyFileEdit 返回新对象，registry 的原文永不被就地改写）；
 //   · 运行把 {files, entry} 交给 runner，runner 在 postMessage 之前自己 structuredClone
 //     —— UI 与在飞的 run 不共享引用（编辑不会改变已经跑起来的那一次）；
-//   · 重置 = 从 registry 重取，见 reset()。
-// `currentStack` 现在只等于「页面的默认栈」；技术栈选择器 UI 归 K4，它只改这个 ref。
+//   · 重置 = 从 registry 重取，见 reset()；初值同样走 filesForStack（结构化克隆，不是引用）。
+// `currentStack` = 技术栈选择器选中的那个栈（K4 起由 AppShell 的 #stack 槽里的选择器驱动）：
+// 换栈 = 换一份 files + 清空上一轮结论（见 selectStack）。
 const currentStack = ref<StackId>(scenarios[0].defaultStack)
 const currentSource = computed(() => scenario.value.stacks[currentStack.value])
 const entry = computed(() => currentSource.value.entry)
-const files = ref<Record<string, string>>(structuredClone(scenarios[0].stacks[scenarios[0].defaultStack].files))
+const files = ref<Record<string, string>>(filesForStack(scenarios[0], scenarios[0].defaultStack))
+// 选择器按钮的顺序 = registry 里 stacks 的注册顺序（不排序：按钮位置是用户能看见的东西）。
+const stackIds = computed(() => stackIdsOf(scenario.value))
+/** 换栈：只改 currentStack，然后走 reset() —— 重置本身就会从 registry 重取该栈的文件表。 */
+function selectStack(id: StackId) {
+  if (id === currentStack.value) return
+  currentStack.value = id
+  // reset() 已从 registry 重取 stacks[currentStack.value].files 并清空上一轮结论
+  reset()
+}
 const events = ref<Ev[]>([])
 const status = ref<'idle' | 'running' | 'terminated' | 'error'>('idle')
 const terminatedBy = ref<string | null>(null)
@@ -66,7 +76,7 @@ const link = createLinkHighlight(2000, () => {
   linkedSeq.value = null
   linkedEventIndex.value = null
 })
-// 代码格的外层（#code 槽里的 .code-stack）。注意：它是 display:grid + overflow:hidden，**自身永不滚动**，
+// 代码格的外层（#code 槽里的 .code-stack）。注意：它是 display:flex + overflow:hidden，**自身永不滚动**，
 // 真正的滚动器在 CodePane 内部（CodeMirror 的滚动层 / 占位 textarea），见 scrollCodeTop()。
 const codeStackRef = ref<HTMLElement | null>(null)
 // 超时上限按 provider 派生（v6 C4-fix）：mock 档 5s（老行为）、live 档 demo.config.json 的
@@ -174,7 +184,7 @@ function onFileEdit(path: string, value: string) {
 function selectScenario(index: number) {
   if (index < 0 || index >= scenarios.length || index === current.value) return
   current.value = index
-  // 换页 = 回到该页的默认栈（K4 的选择器在这之上改 currentStack；本卡没有选择器 UI）
+  // 换页 = 回到该页的默认栈（选择器在这之上改 currentStack；换页仍以页面默认栈起步）
   currentStack.value = scenario.value.defaultStack
   reset()
 }
@@ -193,7 +203,7 @@ function clearLink() {
 /**
  * 点消息后把代码区滚回顶部：先看这段代码，再看它在对话里留下了什么。
  *
- * 滚的不是 codeStackRef 自己 —— `.code-stack` 是 grid + `overflow:hidden`，scrollTop 永远是 0（旧实现 = 死代码）。
+ * 滚的不是 codeStackRef 自己 —— `.code-stack` 是 flex + `overflow:hidden`，scrollTop 永远是 0（旧实现 = 死代码）。
  * 会滚的是 CodePane 内部那几个元素：CodeMirror 的滚动层 / 异步 chunk 未到时的占位 textarea / `.code-body`。
  *
  * 这里**不写死 CodeMirror 的类名**：那串字节一旦进入口 chunk，tests/ui-shell.test.ts 的门 ②
@@ -347,7 +357,7 @@ const shellVars = computed(() => ({
   '--doc-h': `${docPct.value}%`,
   '--w-code': String(cols.value[0]),
   '--w-chat': String(cols.value[1]),
-  '--w-msg': String(cols.value[2]),
+  '--w-state': String(cols.value[2]),
 }))
 
 /** 「这一格没存过」的哨兵：权重必须为正，负数不可能来自真实存储，用它区分「缺省」与「存了等分」。 */
@@ -397,6 +407,25 @@ onBeforeUnmount(() => {
       </p>
     </template>
 
+    <!-- 技术栈选择器（K4 需求②）：一条普通 strip，落在 AppShell 的 #stack 槽里（header 之后、横幅之前）。
+         它不是第七个区域：没有 tint、没有标题类，只改 currentStack（换栈 = 换 files + 清上一轮结论）。 -->
+    <template #stack>
+      <div class="stack-bar" role="group" aria-label="技术栈" data-testid="stack-picker">
+        <span class="stack-label">技术栈</span>
+        <button
+          v-for="id in stackIds"
+          :key="id"
+          type="button"
+          class="stack-opt"
+          :class="{ 'is-active': id === currentStack }"
+          :data-stack="id"
+          :aria-pressed="id === currentStack ? 'true' : 'false'"
+          @click="selectStack(id)"
+          >{{ stackLabel(id) }}</button
+        >
+      </div>
+    </template>
+
     <template #tree>
       <ScenarioTree :items="navItems" :current="current" @select="selectScenario" />
     </template>
@@ -427,9 +456,10 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <!-- 代码栏：编辑区 + 运行结果上下叠放（与旧版「代码 / 结果」两栏的信息层级一致，只是挪进同一格）。 -->
+    <!-- 代码栏（K4）：只剩编辑器 —— 运行结果迁进状态面板第三段（输出），
+         所以这一格不再上下叠两个面板。:data-stack 是「换栈真的换了内容」的可观察证据。 -->
     <template #code>
-      <div ref="codeStackRef" class="code-stack">
+      <div ref="codeStackRef" class="code-stack" :data-stack="currentStack">
         <CodePane
           :files="files"
           :entry="entry"
@@ -439,16 +469,6 @@ onBeforeUnmount(() => {
           @run="run('ok')"
           @run-fail="run('fail')"
           @reset="reset"
-        />
-        <RunPane
-          :events="events"
-          :cost="cost"
-          :violations="violations"
-          :error-text="errorText"
-          :run-id="runId"
-          :task-id="scenario.taskId"
-          :linked-event-index="linkedEventIndex"
-          @select-event="onSelectEvent"
         />
       </div>
     </template>
@@ -480,12 +500,18 @@ onBeforeUnmount(() => {
       />
     </template>
 
-    <template #msg>
+    <template #state>
       <MessagePane
         :messages="messages"
         :events="events"
         :has-run="ran"
         :linked-seq="linkedSeq"
+        :cost="cost"
+        :violations="violations"
+        :error-text="errorText"
+        :run-id="runId"
+        :task-id="scenario.taskId"
+        :linked-event-index="linkedEventIndex"
         @select="onSelectMessage"
         @select-event="onSelectEvent"
       />
@@ -540,7 +566,7 @@ onBeforeUnmount(() => {
   --doc-h: 34%;
   --w-code: 1;
   --w-chat: 1;
-  --w-msg: 1;
+  --w-state: 1;
 }
 
 /* 六个区域的分色 token：只用于标题文字与标题左色条（不染背景、不染正文）。
@@ -560,7 +586,7 @@ onBeforeUnmount(() => {
 [data-region='chat'] {
   --region-tint: #7a4bd0;
 }
-[data-region='msg'] {
+[data-region='state'] {
   --region-tint: #a3231b;
 }
 
@@ -592,7 +618,7 @@ onBeforeUnmount(() => {
   [data-region='chat'] {
     --region-tint: #b394f5;
   }
-  [data-region='msg'] {
+  [data-region='state'] {
     --region-tint: #f08a80;
   }
 }
@@ -753,6 +779,52 @@ body {
   display: none;
 }
 
+/* ── 技术栈选择器条（K4）───────────────────────────────────────────────────
+   一条普通 strip，落在 header 与横幅之间；**不是第七个区域**：没有 data-region、没有
+   --region-tint、没有标题类（六个区域那套分色/等高规则一概不适用）。
+   它不参与栅格：flex:none，只占自己那一行；没传 #stack 槽时（:empty）整条消失。 */
+.shell-stack {
+  padding: 8px 18px 0;
+  flex: none;
+  min-width: 0;
+}
+
+.shell-stack:empty {
+  display: none;
+}
+
+.stack-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stack-label {
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+/* 栈按钮：胶囊（999px）—— 与 runner-status 同一族，明确是「可态切换」而不是区域标题。 */
+.stack-opt {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* 选中态：描边加深一档（--line-strong）+ 淡底 + 加粗，三个信号同时给，不只靠颜色。 */
+.stack-opt.is-active {
+  border-color: var(--line-strong);
+  background: rgba(127, 127, 127, 0.12);
+  font-weight: 700;
+}
+
 /* ── 窄屏默认（<1280px）：纵向 + 树抽屉 ───────────────────────────────────── */
 .shell-main {
   display: flex;
@@ -830,15 +902,20 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* 代码格：编辑区在上、运行结果在下（grid 给两行确定高度，子面板内部各自滚动）。 */
+/* 代码格（K4）：只剩编辑器一个子元素，所以不再是「grid 两行」——单子元素占满整列。
+   滚动仍发生在 CodePane 内部（.code-stack 自身 overflow:hidden，永不滚）。 */
 .code-stack {
-  display: grid;
-  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.code-stack > * {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* chat / message 两条占位样式随 C2b 的真视图一起删除：占位 div 已不存在，留着就是死样式。 */
@@ -918,8 +995,8 @@ body {
     border-left: var(--split-w) solid var(--split-color);
   }
 
-  .cell-msg {
-    flex: var(--w-msg) 1 0;
+  .cell-state {
+    flex: var(--w-state) 1 0;
     min-width: 220px;
     border-left: var(--split-w) solid var(--split-color);
   }
