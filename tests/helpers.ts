@@ -1,34 +1,61 @@
 // 与 worker 完全同构的运行入口：手写页用 mock ctx，框架页额外注入 langgraph。
 import * as lg from '@langchain/langgraph'
+import * as ai from 'ai'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execute } from '../src/runtime/core'
 import { createFrameworkContext } from '../src/runtime/framework'
 import { createMockContext } from '../src/runtime/mock'
 import type { Ev } from '../src/runtime/schema'
-import type { Scenario } from '../src/registry'
+import type { Scenario, StackId } from '../src/registry'
 
-const LG_MODULES = { '@langchain/langgraph': lg as unknown as Record<string, unknown> }
+// 双栈（K7 起）：模块注入与 ctx 形态由**栈**决定，不由页决定。
+//   · langgraph 栈：框架 ctx（提供 node()：节点进入发 step、换节点发 handoff）+ langgraph 裸模块；
+//   · ai-sdk 栈：mock ctx（没有 node()，页面不该用）+ `ai` 裸模块（页面的模型调用走 generateText）。
+// 这张表是「栈 → 运行能力」的唯一真源：浏览器侧按栈选 worker 的那一格还没落地（见卡片 follow-up），
+// 但测试面必须先真跑两栈，否则双栈只是两份文本。
+const STACK_MODULES: Record<StackId, Record<string, unknown>> = {
+  langgraph: { '@langchain/langgraph': lg as unknown as Record<string, unknown> },
+  'ai-sdk': { ai: ai as unknown as Record<string, unknown> },
+}
+/**
+ * 这一栈要不要框架 ctx（提供 `node()` + 非 strict 的 `expect`）？
+ * 判据是**入口文件的位置**，不是栈 id 也不是页级 `runtime`：
+ *   · 迁移过的页（K7 起）把入口放在 `stacks/<stack>/scenario.ts` —— 其中 langgraph 栈是图定义，需要 `node()`；
+ *   · 还没迁移的页（K8 之前）两栈仍是同一份页根 `scenario.ts` 投影，入口路径就是这个文件名，
+ *     ctx 形态继续由页级 `runtime` 决定（与迁移前逐字节一致）。
+ */
+const usesFrameworkCtx = (stackId: StackId, entry: string, pageRuntime: Scenario['runtime']) =>
+  entry.startsWith('stacks/') ? stackId === 'langgraph' : pageRuntime === 'framework'
+
+/**
+ * 页根的**业务核心**源码（两栈共用那一份，也就是磁盘门 `runPageFixture` 读的文件）。
+ * 单文件执行面（live 档、门脚本的单文件通道）只认它：栈入口是多文件 + 裸模块，
+ * 走 `execute({ code })` 一定 module-not-allowed —— 那是通道限制，不是页面坏了。
+ */
+export function coreSource(s: Scenario): string {
+  return s.stacks[s.defaultStack].files['scenario.ts'] ?? s.code
+}
 
 export function runScenario(
   s: Scenario,
   tone: 'ok' | 'fail' | 'failSilent' = 'ok',
-  extra: { now?: number; seed?: number; runId?: number } = {},
+  extra: { now?: number; seed?: number; runId?: number; stack?: StackId } = {},
 ) {
   const fixture = s.fixtures[tone]
-  const framework = s.runtime === 'framework'
+  const stackId = extra.stack ?? s.defaultStack
   // 走**多文件**形态（K2 起的执行契约）：栈的 `files` + `entry` 原样交给 execute。
-  // K1 的两栈是同一份单文件投影，所以这条路径与老的 `code: s.code` 事件流逐字节相同；
-  // 好处是 20 页的既有快照从此也覆盖多文件加载，K7/K8 拆出真多文件时不用另建测试面。
-  const stack = s.stacks[s.defaultStack]
+  const stack = s.stacks[stackId]
+  const framework = usesFrameworkCtx(stackId, stack.entry, s.runtime)
+  const { stack: _stack, ...rest } = extra
   return execute({
     files: stack.files,
     entry: stack.entry,
     createContext: framework
       ? (emit) => createFrameworkContext(emit, fixture)
       : (emit) => createMockContext(emit, fixture),
-    modules: framework ? LG_MODULES : {},
-    ...extra,
+    modules: STACK_MODULES[stackId],
+    ...rest,
   })
 }
 
@@ -66,20 +93,21 @@ export function createCapturingContext(
 export async function runScenarioCapturing(
   s: Scenario,
   tone: 'ok' | 'fail' | 'failSilent' = 'ok',
+  stackId: StackId = s.defaultStack,
 ): Promise<{ trace: Awaited<ReturnType<typeof execute>>; prompts: string[] }> {
   const prompts: string[] = []
   const fixture = s.fixtures[tone]
-  const framework = s.runtime === 'framework'
+  const stack = s.stacks[stackId]
+  const framework = usesFrameworkCtx(stackId, stack.entry, s.runtime)
   const base = framework
     ? (emit: (e: Ev) => void) => createFrameworkContext(emit, fixture)
     : (emit: (e: Ev) => void) => createMockContext(emit, fixture)
   // 与 runScenario 同形：走栈的 files + entry（多文件形态），不读投影出来的 `s.code`。
-  const stack = s.stacks[s.defaultStack]
   const trace = await execute({
     files: stack.files,
     entry: stack.entry,
     createContext: createCapturingContext(base, prompts),
-    modules: framework ? LG_MODULES : {},
+    modules: STACK_MODULES[stackId],
   })
   return { trace, prompts }
 }

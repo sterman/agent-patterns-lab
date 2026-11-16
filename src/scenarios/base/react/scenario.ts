@@ -16,7 +16,7 @@ export const tools = ['lookup', 'calculator']
 // 真实的补货问法：带 SKU、仓库、时间窗 —— 答案必须来自 WMS，不能靠模型自己算。
 const QUESTION = 'SKU 10086（RO-400 滤芯）上海仓现存在手多少件、在途多少件？按近 30 天日均销量算，这周要不要补货？'
 
-const pickPrompt = () => [
+export const pickPrompt = () => [
   '你是供应链补货助手。可用工具只有两个：',
   'lookup = 只读查事实（库存、在途、日均销量、价格），结果必须带 source 字段才算可核验；',
   'calculator = 纯算术（只吃表达式，结果不带来源）。',
