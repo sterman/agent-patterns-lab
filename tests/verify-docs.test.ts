@@ -229,7 +229,8 @@ describe('门 6：fail fixture 档（catalog §3 硬约束，U2）', () => {
     const r = runMap(map)
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('[fixture.tag-missing]')
-    expect(r.stdout).toMatch(/prompt-chaining\/doc\.md:4:fails_when ✗ 标签 no_checkpoint_between_steps/)
+    // 行号 5：front-matter 第 3 行是双栈的 `stacks:` 行（K1 新增，doc 是页级资产），fails_when 顺移到第 5 行。
+    expect(r.stdout).toMatch(/prompt-chaining\/doc\.md:5:fails_when ✗ 标签 no_checkpoint_between_steps/)
   })
 
   it('② fixture 在、但事件流里没有对应证据 → 红，并报出实际事件', () => {

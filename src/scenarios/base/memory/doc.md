@@ -1,5 +1,6 @@
 ---
 title: 记忆 memory（写/读）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [no_eviction_policy] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: silent # 跑完了、但答案落在旧记忆上，只有质量门看得见（catalog §9.1）

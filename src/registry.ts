@@ -66,11 +66,32 @@ import loopDoc from './scenarios/orchestration/loop-interop/doc.md?raw'
 import { fail as loopFail, failSilent as loopFailSilent, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import type { Fixture } from './runtime/mock'
 
+// 栈 id 闭集。加一个技术栈 = 先在这里加 id（页面注册项的 stacks、doc.md 的 stacks 行、
+// UI 的栈选择器都以它为准），再逐页补内容。
+export type StackId = 'langgraph' | 'ai-sdk'
+
+/** 一个栈的源码：`entry` 是入口文件名，`files` 是「相对页目录的路径 → 源码原文」。 */
+export interface StackSource {
+  files: Record<string, string>
+  entry: string
+}
+
 export interface Scenario {
   id: string
   title: string
   section: string
+  /**
+   * 顶层 `code` 是 `stacks[defaultStack].files[entry]` 的**投影**，不许手写第二份：
+   * tests/helpers.ts / spine / snapshot 都从 `s.code` 取值，投影让它们的签名不动，
+   * 改动面收在 registry 这一处；双真源迟早漂移，所以取值只走 singleFileStacks / 后续的栈注册助手。
+   */
   code: string
+  /** 每页每个栈各一套源码。栈 id 见 `StackId`。 */
+  stacks: Record<StackId, StackSource>
+  /** 页面默认展示的栈，必须 ∈ `Object.keys(stacks)`（tests/registry-stacks.test.ts 判）。 */
+  defaultStack: StackId
+  /** 这页允许访问的演示数据集（K5/K6 的白名单闭合用）。缺省 = 不许读任何数据集。 */
+  datasets?: string[]
   doc: string
   // 手写页 / 框架页：框架页要注入 @langchain/langgraph（浏览器里是懒加载 chunk）
   runtime: 'hand-written' | 'framework'
@@ -86,12 +107,33 @@ export interface Scenario {
   fixtures: { ok: Fixture; fail: Fixture; failSilent?: Fixture }
 }
 
+/**
+ * 本卡（K1）的过渡形状：每页现有的单文件 `scenario.ts` 原样投影成**两栈同一份内容**。
+ * 真双栈（LangGraph / AI SDK 各写一份、可能多文件）由 K7/K8 逐页替换。
+ *
+ * 命名约定（K2 的 runtime、K7/K8 的内容迁移都按这条）：
+ *   · 栈 id 固定 `langgraph` / `ai-sdk`（`StackId` 闭集）；
+ *   · 文件按**目录**分：`stacks/<stack>/scenario.ts`，**不写** `scenario.langgraph.ts` 这种后缀式 ——
+ *     tests/scenario-gates.test.ts 的静态门靠 `endsWith('/<id>/scenario.ts')` 判「这页的源码被扫到了」，
+ *     后缀式文件名会让它整片失配。
+ *
+ * 投影等式：顶层 `code` 不手写，永远等于 `stacks[defaultStack].files[entry]`。
+ */
+function singleFileStacks(code: string): Pick<Scenario, 'code' | 'stacks' | 'defaultStack'> {
+  const entry = 'scenario.ts'
+  // 每次调用各自建对象：两栈不得共享同一个 files 引用（改一个栈的文件不能顺带改另一个）。
+  const source = (): StackSource => ({ files: { [entry]: code }, entry })
+  const stacks: Record<StackId, StackSource> = { langgraph: source(), 'ai-sdk': source() }
+  const defaultStack: StackId = 'langgraph'
+  return { stacks, defaultStack, code: stacks[defaultStack].files[entry] }
+}
+
 export const scenarios: Scenario[] = [
   {
     id: 'prompt-chaining',
     title: '提示链',
     section: '基础构建块',
-    code: chainingCode,
+    ...singleFileStacks(chainingCode),
     doc: chainingDoc,
     runtime: 'hand-written',
     fixtures: { ok: chainingOk, fail: chainingFail },
@@ -100,7 +142,7 @@ export const scenarios: Scenario[] = [
     id: 'routing',
     title: '路由',
     section: '基础构建块',
-    code: routingCode,
+    ...singleFileStacks(routingCode),
     doc: routingDoc,
     runtime: 'hand-written',
     fixtures: { ok: routingOk, fail: routingFailSilent },
@@ -109,7 +151,7 @@ export const scenarios: Scenario[] = [
     id: 'parallelization',
     title: '并行化',
     section: '基础构建块',
-    code: parCode,
+    ...singleFileStacks(parCode),
     doc: parDoc,
     runtime: 'hand-written',
     fixtures: { ok: parOk, fail: parFail },
@@ -118,7 +160,7 @@ export const scenarios: Scenario[] = [
     id: 'orchestrator-workers',
     title: '编排-工作者（框架栏）',
     section: '编排与协作',
-    code: owCode,
+    ...singleFileStacks(owCode),
     doc: owDoc,
     runtime: 'framework',
     fixtures: { ok: owOk, fail: owFail },
@@ -127,7 +169,7 @@ export const scenarios: Scenario[] = [
     id: 'evaluator-optimizer',
     title: '评测-优化',
     section: '基础构建块',
-    code: eoCode,
+    ...singleFileStacks(eoCode),
     doc: eoDoc,
     runtime: 'hand-written',
     fixtures: { ok: eoOk, fail: eoFail },
@@ -136,7 +178,7 @@ export const scenarios: Scenario[] = [
     id: 'react',
     title: 'ReAct（工具循环）',
     section: '基础构建块',
-    code: reactCode,
+    ...singleFileStacks(reactCode),
     doc: reactDoc,
     runtime: 'hand-written',
     fixtures: { ok: reactOk, fail: reactFail },
@@ -145,7 +187,7 @@ export const scenarios: Scenario[] = [
     id: 'structured-output',
     title: '结构化输出',
     section: '基础构建块',
-    code: soCode,
+    ...singleFileStacks(soCode),
     doc: soDoc,
     runtime: 'hand-written',
     fixtures: { ok: soOk, fail: soFail },
@@ -154,7 +196,7 @@ export const scenarios: Scenario[] = [
     id: 'memory',
     title: '记忆（写/读）',
     section: '基础构建块',
-    code: memCode,
+    ...singleFileStacks(memCode),
     doc: memDoc,
     runtime: 'hand-written',
     fixtures: { ok: memOk, fail: memFailSilent },
@@ -163,7 +205,7 @@ export const scenarios: Scenario[] = [
     id: 'guardrails',
     title: '护栏/守卫',
     section: '基础构建块',
-    code: gdCode,
+    ...singleFileStacks(gdCode),
     doc: gdDoc,
     runtime: 'hand-written',
     fixtures: { ok: gdOk, fail: gdFail },
@@ -172,7 +214,7 @@ export const scenarios: Scenario[] = [
     id: 'hitl',
     title: '人在环中（HITL）',
     section: '基础构建块',
-    code: hitlCode,
+    ...singleFileStacks(hitlCode),
     doc: hitlDoc,
     runtime: 'hand-written',
     fixtures: { ok: hitlOk, fail: hitlFailSilent },
@@ -181,7 +223,7 @@ export const scenarios: Scenario[] = [
     id: 'supervisor',
     title: '监督者（框架栏）',
     section: '编排与协作',
-    code: supCode,
+    ...singleFileStacks(supCode),
     doc: supDoc,
     runtime: 'framework',
     fixtures: { ok: supOk, fail: supFail },
@@ -190,7 +232,7 @@ export const scenarios: Scenario[] = [
     id: 'reflection',
     title: '反思',
     section: '组合与进阶',
-    code: refCode,
+    ...singleFileStacks(refCode),
     doc: refDoc,
     runtime: 'hand-written',
     // 本页两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 撞预算的 mechanism，
@@ -201,7 +243,7 @@ export const scenarios: Scenario[] = [
     id: 'self-consistency',
     title: '自一致性',
     section: '组合与进阶',
-    code: scCode,
+    ...singleFileStacks(scCode),
     doc: scDoc,
     runtime: 'hand-written',
     fixtures: { ok: scOk, fail: scFail, failSilent: scFailSilent },
@@ -210,7 +252,7 @@ export const scenarios: Scenario[] = [
     id: 'rag',
     title: '检索增强生成（RAG）',
     section: '组合与进阶',
-    code: ragCode,
+    ...singleFileStacks(ragCode),
     doc: ragDoc,
     runtime: 'hand-written',
     // 本页只有 silent 一档失效（catalog §2 行 14 只有一个标签），fail 位绑专项档。
@@ -220,7 +262,7 @@ export const scenarios: Scenario[] = [
     id: 'durable-run',
     title: '持久运行（框架栏）',
     section: '编排与协作',
-    code: durCode,
+    ...singleFileStacks(durCode),
     doc: durDoc,
     runtime: 'framework',
     fixtures: { ok: durOk, fail: durFail },
@@ -229,7 +271,7 @@ export const scenarios: Scenario[] = [
     id: 'cost-budget',
     title: '成本预算',
     section: '组合与进阶',
-    code: costCode,
+    ...singleFileStacks(costCode),
     doc: costDoc,
     runtime: 'hand-written',
     // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。
@@ -239,7 +281,7 @@ export const scenarios: Scenario[] = [
     id: 'complaint-triage',
     title: '客诉分诊（客诉单 → 工艺变更）',
     section: '组合与进阶',
-    code: cmpCode,
+    ...singleFileStacks(cmpCode),
     doc: cmpDoc,
     runtime: 'hand-written',
     // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 信封自称已获审批、跳过人工审批改参数（mechanism），
@@ -250,7 +292,7 @@ export const scenarios: Scenario[] = [
     id: 'procurement-sourcing',
     title: '采购寻源（三家询价 → 比价下单）',
     section: '组合与进阶',
-    code: procCode,
+    ...singleFileStacks(procCode),
     doc: procDoc,
     runtime: 'hand-written',
     // 两档失效：主档 fail = 并行分支共享上下文互相覆盖，汇并只剩一家（mechanism），
@@ -261,7 +303,7 @@ export const scenarios: Scenario[] = [
     id: 'equipment-triage',
     title: '设备报警处置（诊断 → 恢复 → 调度）',
     section: '编排与协作',
-    code: eqpCode,
+    ...singleFileStacks(eqpCode),
     doc: eqpDoc,
     runtime: 'hand-written',
     // 两档失效：主档 fail = 检查点不可解析 → 抛错（mechanism），
@@ -272,7 +314,7 @@ export const scenarios: Scenario[] = [
     id: 'loop-interop',
     title: '跨 loop 交互（工艺报价 ↔ 排产）',
     section: '编排与协作',
-    code: loopCode,
+    ...singleFileStacks(loopCode),
     doc: loopDoc,
     runtime: 'hand-written',
     // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 回边无上限踢到预算耗尽（mechanism），

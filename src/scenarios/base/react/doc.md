@@ -1,5 +1,6 @@
 ---
 title: ReAct（工具循环）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unverifiable_tool_result, no_termination_condition] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [model-flake, mechanism] # 模型这次选了个不可核验的工具（flake）／循环本身没有收敛判据（mechanism，catalog §9.1）

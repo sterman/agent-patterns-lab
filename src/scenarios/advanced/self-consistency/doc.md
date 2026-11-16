@@ -1,5 +1,6 @@
 ---
 title: 自一致性 self-consistency
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [correlated_samples, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [model-flake, silent] # 面一分票可见（模型侧抖动）；面二相关样本一致 → 假共识（catalog §9.1）

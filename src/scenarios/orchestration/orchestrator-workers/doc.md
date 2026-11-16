@@ -1,5 +1,6 @@
 ---
 title: 编排-工作者 orchestrator-workers（框架栏）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [unplannable_subtasks] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: mechanism # 机制失效：子任务之间的依赖在分派前拆不清，只能归并时返工（catalog §9）

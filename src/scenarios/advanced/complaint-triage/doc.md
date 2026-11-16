@@ -1,5 +1,6 @@
 ---
 title: 客诉分诊（客诉单 → 分诊 → 根因 → 工艺变更审批）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [ambiguous_class_boundary, same_source_judge_no_signal] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [silent, mechanism] # silent = 分诊进错队列但流程 completed；mechanism = 信封自称已获审批、跳过人工审批直接改参数

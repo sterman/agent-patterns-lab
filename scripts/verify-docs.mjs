@@ -79,6 +79,9 @@ const TOP_KEYS = [
   'tools',
   'stale',
   'task_id',
+  // 双栈（K1）：doc 是**页级**资产，stacks 只声明本页可切换的两栈，正文不按栈复制。
+  // 值形态是行内数组 `[langgraph, ai-sdk]`，语义校验在 registry/tests，本脚本只认它是合法顶层字段。
+  'stacks',
 ]
 const VERIFIED_MAX_AGE_DAYS = 90
 const DAY_MS = 86_400_000

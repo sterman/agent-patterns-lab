@@ -1,5 +1,6 @@
 ---
 title: 设备报警处置（报警 → 诊断 → 记录 → 恢复 → 调度）
+stacks: [langgraph, ai-sdk] # 本页可切换的栈；doc 是页级资产，正文不按栈复制
 verified: null # 由 scripts/verify-docs.mjs 机器写入，禁止手填
 fails_when: [non_resumable_state, no_checkpoint_between_steps] # 受控词表见 docs/pattern-catalog.md §3
 fail_kind: [mechanism, silent] # mechanism = 检查点不可解析 → 抛错；silent = 恢复后重复占用备件但流程 completed
