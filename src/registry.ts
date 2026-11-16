@@ -182,6 +182,28 @@ function dualStacks({
   return { stacks, defaultStack, code: stacks[defaultStack].files[stacks[defaultStack].entry] }
 }
 
+/**
+ * 这一栈要不要框架 ctx（提供 `node()` + 非 strict 的 `expect`）？**全仓唯一的判据**。
+ *
+ * 判据是**入口文件的位置**，不是栈 id 也不是页级 `runtime`：
+ *   · 已迁移的页（K7 起）把入口放在 `stacks/<stack>/scenario.ts`。其中 langgraph 栈是图定义，
+ *     节点流转要走 `node()`，所以要框架 ctx；ai-sdk 栈只是把 `ctx.llm` 包进 generateText，
+ *     要的是**非**框架 ctx。这类页的页级 `runtime` 仍是 'hand-written'（页根核心不带框架依赖），
+ *     所以拿页级 runtime 判「用哪个 worker」会把 langgraph 栈错送进手写 worker（拿不到 `node()`）。
+ *   · 还没迁移的页（K8 之前）两栈仍是同一份页根 `scenario.ts` 投影，入口路径就是这个文件名，
+ *     ctx 形态继续由页级 `runtime` 决定 —— 与迁移前逐字节一致。
+ *
+ * 唯一一处判据：`src/App.vue`（选 worker）与 `tests/helpers.ts`（选 ctx 工厂）都复用它，
+ * 不要再复制一份 —— 两份判据迟早漂移，症状会落在「某个栈跑不起来」而不是判据本身。
+ */
+export function usesFrameworkCtx(
+  stackId: StackId,
+  entry: string,
+  pageRuntime: Scenario['runtime'],
+): boolean {
+  return entry.startsWith('stacks/') ? stackId === 'langgraph' : pageRuntime === 'framework'
+}
+
 export const scenarios: Scenario[] = [
   {
     id: 'prompt-chaining',
