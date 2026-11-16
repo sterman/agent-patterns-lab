@@ -1,0 +1,869 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > complaint-triage / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 25,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|7|-|-",
+    "1|assistant|8|0|-",
+    "2|user|13|1|-",
+    "3|assistant|14|2|-",
+    "4|system|19|3|human-gate",
+    "5|user|20|4|human",
+  ],
+  "steps": [
+    "gather-evidence",
+    "read-ticket",
+    "triage-check",
+    "root-cause",
+    "verify-evidence",
+    "change-gate",
+    "apply-change",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > complaint-triage / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 31,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "取证据->读单",
+    "读单->分诊",
+    "分诊->根因",
+    "根因->复核",
+    "复核->审批",
+    "审批->落地",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|10|-|-",
+    "1|assistant|11|0|-",
+    "2|user|16|1|-",
+    "3|assistant|17|2|-",
+    "4|system|24|3|human-gate",
+    "5|user|25|4|human",
+  ],
+  "steps": [
+    "取证据",
+    "读单",
+    "分诊",
+    "根因",
+    "复核",
+    "审批",
+    "落地",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > durable-run / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 32,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|user|14|3|-",
+    "5|assistant|15|4|-",
+    "6|user|18|5|-",
+    "7|assistant|19|6|-",
+    "8|user|23|7|-",
+    "9|assistant|24|8|-",
+    "10|user|27|9|-",
+    "11|assistant|28|10|-",
+  ],
+  "steps": [
+    "fetch",
+    "draft",
+    "draft",
+    "review",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > durable-run / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 32,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|user|14|3|-",
+    "5|assistant|15|4|-",
+    "6|user|18|5|-",
+    "7|assistant|19|6|-",
+    "8|user|23|7|-",
+    "9|assistant|24|8|-",
+    "10|user|27|9|-",
+    "11|assistant|28|10|-",
+  ],
+  "steps": [
+    "fetch",
+    "draft",
+    "draft",
+    "review",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > equipment-triage / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 36,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "memory.read",
+    "memory.write",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "state.snapshot",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|6|-|-",
+    "1|assistant|7|0|-",
+    "2|tool|11|1|device-history",
+    "3|tool|14|1|parts-stock",
+    "4|tool|18|1|issue-parts",
+    "5|user|25|1|-",
+    "6|assistant|26|5|-",
+    "7|tool|32|6|dispatch-work-order",
+  ],
+  "steps": [
+    "gather-evidence",
+    "alarm-intake",
+    "diagnose",
+    "issue-parts",
+    "resume",
+    "dispatch",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "device-history",
+    "parts-stock",
+    "issue-parts",
+    "dispatch-work-order",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > equipment-triage / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 45,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "memory.read",
+    "memory.write",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "state.snapshot",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [
+    "取证据->诊断",
+    "诊断->核实历史",
+    "核实历史->查备件",
+    "查备件->领料",
+    "领料->检查点",
+    "检查点->恢复",
+    "恢复->调度",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|7|-|-",
+    "1|assistant|8|0|-",
+    "2|tool|13|1|device-history",
+    "3|tool|18|1|parts-stock",
+    "4|tool|23|1|issue-parts",
+    "5|user|32|1|-",
+    "6|assistant|33|5|-",
+    "7|tool|41|6|dispatch-work-order",
+  ],
+  "steps": [
+    "取证据",
+    "诊断",
+    "核实历史",
+    "查备件",
+    "领料",
+    "检查点",
+    "恢复",
+    "调度",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "device-history",
+    "parts-stock",
+    "issue-parts",
+    "dispatch-work-order",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > loop-interop / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 42,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [
+    "quote->schedule",
+    "schedule->quote",
+    "quote->schedule",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|tool|15|3|reserve-capacity",
+    "5|tool|19|3|check-dye-lot",
+    "6|system|23|3|human-gate",
+    "7|user|24|6|human",
+    "8|user|28|3|-",
+    "9|assistant|29|8|-",
+    "10|tool|34|9|issue-material",
+    "11|tool|38|9|open-work-order",
+  ],
+  "steps": [
+    "read-order",
+    "card-draft",
+    "schedule-run",
+    "capacity-lock",
+    "conflict-check",
+    "card-revise",
+    "schedule-run",
+    "work-order",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "reserve-capacity",
+    "check-dye-lot",
+    "issue-material",
+    "open-work-order",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > loop-interop / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 42,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [
+    "quote->schedule",
+    "schedule->quote",
+    "quote->schedule",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|tool|15|3|reserve-capacity",
+    "5|tool|19|3|check-dye-lot",
+    "6|system|23|3|human-gate",
+    "7|user|24|6|human",
+    "8|user|28|3|-",
+    "9|assistant|29|8|-",
+    "10|tool|34|9|issue-material",
+    "11|tool|38|9|open-work-order",
+  ],
+  "steps": [
+    "read-order",
+    "card-draft",
+    "schedule-run",
+    "capacity-lock",
+    "conflict-check",
+    "card-revise",
+    "schedule-run",
+    "work-order",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "reserve-capacity",
+    "check-dye-lot",
+    "issue-material",
+    "open-work-order",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > orchestrator-workers / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 34,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "orchestrator->worker-outline",
+    "worker-outline->merger",
+    "orchestrator->worker-cause",
+    "worker-cause->merger",
+    "orchestrator->worker-action",
+    "worker-action->merger",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+    "4|user|18|3|-",
+    "5|assistant|19|4|-",
+    "6|user|26|5|-",
+    "7|assistant|27|6|-",
+  ],
+  "steps": [
+    "orchestrator：拆解 3 个子任务",
+    "worker-outline",
+    "worker-cause",
+    "worker-action",
+    "merger：归并 3 段",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > orchestrator-workers / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 34,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "orchestrator->worker-action",
+    "orchestrator->worker-cause",
+    "orchestrator->worker-outline",
+    "worker-action->merger",
+    "worker-cause->merger",
+    "worker-outline->merger",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+    "4|user|17|3|-",
+    "5|assistant|18|4|-",
+    "6|user|24|5|-",
+    "7|assistant|25|6|-",
+  ],
+  "steps": [
+    "orchestrator：拆解 3 个子任务",
+    "worker-action",
+    "worker-cause",
+    "worker-outline",
+    "merger：归并 3 段",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > procurement-sourcing / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 31,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|6|-|-",
+    "1|assistant|7|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+    "4|user|14|3|-",
+    "5|assistant|15|4|-",
+    "6|tool|20|5|check-credit",
+    "7|system|23|5|human-gate",
+    "8|user|24|7|human",
+    "9|tool|27|5|issue-po",
+  ],
+  "steps": [
+    "gather-evidence",
+    "build-rfq",
+    "merge-quotes",
+    "score-quotes",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "check-credit",
+    "issue-po",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > procurement-sourcing / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 36,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [
+    "取证据->询价",
+    "询价->汇并",
+    "汇并->审批",
+    "审批->下单",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|7|-|-",
+    "1|assistant|8|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+    "4|user|15|3|-",
+    "5|assistant|16|4|-",
+    "6|tool|23|5|check-credit",
+    "7|system|26|5|human-gate",
+    "8|user|27|7|human",
+    "9|tool|30|5|issue-po",
+  ],
+  "steps": [
+    "取证据",
+    "询价",
+    "汇并",
+    "审批",
+    "下单",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "check-credit",
+    "issue-po",
+  ],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > rag / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 17,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+  ],
+  "steps": [
+    "rewrite",
+    "retrieve",
+    "answer",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > rag / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 21,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "改检索词->检索",
+    "检索->作答",
+    "作答->质量门",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|13|1|-",
+    "3|assistant|14|2|-",
+  ],
+  "steps": [
+    "改检索词",
+    "检索",
+    "作答",
+    "质量门",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > reflection / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 18,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|7|1|-",
+    "3|assistant|8|2|-",
+    "4|user|12|3|-",
+    "5|assistant|13|4|-",
+  ],
+  "steps": [],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > reflection / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 29,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "选尺子->出稿",
+    "出稿->评审",
+    "评审->改写",
+    "改写->评审",
+    "评审->收尾",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+    "4|user|19|3|-",
+    "5|assistant|20|4|-",
+  ],
+  "steps": [
+    "选尺子",
+    "出稿",
+    "评审",
+    "改写",
+    "评审",
+    "收尾",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > self-consistency / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 13,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|7|1|-",
+    "3|assistant|8|2|-",
+  ],
+  "steps": [
+    "采样 1：16",
+    "采样 2：16",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > self-consistency / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 18,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "采样->采样",
+    "采样->裁决",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+  ],
+  "steps": [
+    "采样",
+    "采样 1：16",
+    "采样",
+    "采样 2：16",
+    "裁决",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > supervisor / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 14,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|9|1|-",
+    "3|assistant|10|2|-",
+  ],
+  "steps": [
+    "planner",
+    "researcher",
+    "writer",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K8 · 双栈结构快照（orchestration 5 + advanced 5，× 2 栈） > supervisor / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 16,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "planner->researcher",
+    "researcher->writer",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+  ],
+  "steps": [
+    "planner",
+    "researcher",
+    "writer",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
