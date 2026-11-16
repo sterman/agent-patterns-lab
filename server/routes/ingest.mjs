@@ -3,16 +3,26 @@
 // `POST /api/ingest`   multipart 上传（dataset 字段 + 最多 3 个文件）
 // `GET  /api/ingest/:jobId`  查一次入库作业
 //
-// 分工：**本文件只做 HTTP 面的闸与搬运**（体积/数量/扩展名/临时文件生命周期），
+// 分工：**本文件只做 HTTP 面的闸与搬运**（体积/数量/扩展名/临时候选文件生命周期），
 // 真正的入库链路（sha256 幂等、独立子进程解析、单事务写库、作业留痕）全部复用
 // `scripts/ingest/pipeline.mjs` 的 `ingestFile`，一行逻辑都不复制。
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+//
+// **上传原件归档在仓库内的 `.ap-lab.local/uploads/<dataset>/<sha12>-<name>`**（`*.local` 已被
+// .gitignore 忽略）。为什么不用系统临时目录：`doc.source_path` 会写进库，而 `pnpm db:check` 的
+// 「零 PII」判据要求**每一行的原文都能在仓库里复算 sha256**；临时目录里的文件一删，
+// 那一行就永久不可复算（实测：10 行临时路径把 db:check 判红）。归档目录既让判据成立，
+// 又保留「用户上传的原文可回溯」这个性质。同名不同内容不会互相覆盖（文件名带内容前缀）。
+import { createHash } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { basename, extname, join, resolve } from 'node:path'
 import { HttpError, readBody, toInt } from '../lib/http.mjs'
 import { parseMultipart } from '../lib/multipart.mjs'
 import { EXT_MIME } from '../../scripts/ingest/guard.mjs'
 import { queryRo, queryRw } from '../db.mjs'
+
+const REPO = resolve(import.meta.dirname, '../..')
+/** 上传原件归档根（仓库内、被 .gitignore 的 `*.local` 覆盖）。 */
+export const UPLOAD_ROOT = join(REPO, '.ap-lab.local', 'uploads')
 
 const INGEST_SEGMENTS = ['api', 'ingest']
 const JOB_SEGMENTS = ['api', 'ingest', ':jobId']
@@ -72,34 +82,31 @@ export async function ingestHandler(ctx) {
     if (!Object.hasOwn(EXT_MIME, ext)) throw new HttpError(415, 'unsupported-media')
     if (file.data.length === 0) throw new HttpError(400, 'bad-request')
     if (file.data.length > maxFileBytes) throw new HttpError(413, 'file-too-large')
-    return { name, ext, data: file.data }
+    // 归档文件名带内容前缀：同名的两个不同文件不会互相覆盖，同内容重复上传天然落到同一路径。
+    const sha12 = createHash('sha256').update(file.data).digest('hex').slice(0, 12)
+    return { name, ext, data: file.data, archiveName: `${sha12}-${name}` }
   })
 
-  const dir = await mkdtemp(join(tmpdir(), 'ap-lab-upload-'))
-  const results = []
-  try {
-    for (let i = 0; i < planned.length; i += 1) {
-      const item = planned[i]
-      // 序号前缀：两个同名文件不会互相覆盖（内容是判据，文件名不是）
-      const path = join(dir, `${i}-${item.name}`)
-      await writeFile(path, item.data)
+  const dir = join(UPLOAD_ROOT, dataset)
+  await mkdir(dir, { recursive: true })
 
-      const outcome = await ctx.ingest.run({ file: path, dataset })
-      const status = outcome?.status ?? 'failed'
-      const entry = { name: item.name, status }
-      if (typeof outcome?.chunks === 'number') entry.chunks = outcome.chunks
-      if (typeof outcome?.chars === 'number') entry.chars = outcome.chars
-      if (status === 'failed') {
-        entry.error = String(outcome?.error ?? 'ingest-failed').slice(0, 200)
-      } else {
-        const jobId = await latestJobId(ctx, outcome?.sourcePath)
-        if (jobId !== undefined) entry.jobId = jobId
-      }
-      results.push(entry)
+  const results = []
+  for (const item of planned) {
+    const path = join(dir, item.archiveName)
+    await writeFile(path, item.data)
+
+    const outcome = await ctx.ingest.run({ file: path, dataset })
+    const status = outcome?.status ?? 'failed'
+    const entry = { name: item.name, status }
+    if (typeof outcome?.chunks === 'number') entry.chunks = outcome.chunks
+    if (typeof outcome?.chars === 'number') entry.chars = outcome.chars
+    if (status === 'failed') {
+      entry.error = String(outcome?.error ?? 'ingest-failed').slice(0, 200)
+    } else {
+      const jobId = await latestJobId(ctx, outcome?.sourcePath)
+      if (jobId !== undefined) entry.jobId = jobId
     }
-  } finally {
-    // 临时文件一律清掉：原件已经按内容寻址落盘，临时目录没有保留价值。
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    results.push(entry)
   }
 
   const count = (status) => results.filter((item) => item.status === status).length
