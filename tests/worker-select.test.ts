@@ -8,7 +8,7 @@
 //
 // 已知缺口（显式登记，不静默放过）：已迁移的 10 页在 ai-sdk 栈上 import 了裸模块 `ai`，
 // 而手写 worker（src/runtime/worker.ts）不注任何裸模块；框架 worker（src/runtime/worker-framework.ts）
-// 只注 @langchain/langgraph。把 `ai` 送进手写 worker 要动 src/runtime/**（另一张卡 / PM 裁定的域），
+// 注 `@langchain/langgraph` 与 `ai` 两个包（两个栈各一个）。把 `ai` 送进手写 worker 要动 src/runtime/**（另一张卡 / PM 裁定的域），
 // 本卡只负责「按选中栈选 worker + 统一判据」，所以下面把缺口逐条列成 KNOWN_GAPS：
 // 补上模块、或多出别的缺口，都必须回来改这张表，不让它静默漂移。
 import { readFileSync, readdirSync } from 'node:fs'
@@ -62,14 +62,10 @@ const stripComments = (src: string) =>
     .join('\n')
 
 /**
- * 从源码里取出 `modules:` 后那个对象字面量的**键**（按花括号配平切，不用非贪婪正则截到第一个 `}`，
- * 因为模块值是表达式、里面可能出现 `{}`）。返回 null = 源码里根本没有 `modules:` 键。
+ * 从 `open` 处的 `{` 起做花括号配平，返回配平到的 `}` 下标（-1 = 不闭合）。
+ * 不用非贪婪正则截到第一个 `}`：模块值是表达式，里面可能出现 `{}` / 泛型实参（`as Record<string, …>`）。
  */
-function modulesBody(src: string): string | null {
-  const code = stripComments(src)
-  const at = code.search(/modules:\s*\{/)
-  if (at < 0) return null
-  const open = code.indexOf('{', at)
+function matchBrace(code: string, open: number): number {
   let depth = 0
   let quote: string | null = null
   for (let i = open; i < code.length; i += 1) {
@@ -82,18 +78,79 @@ function modulesBody(src: string): string | null {
     else if (ch === '{') depth += 1
     else if (ch === '}') {
       depth -= 1
-      if (depth === 0) return code.slice(open + 1, i)
+      if (depth === 0) return i
     }
   }
-  return null
+  return -1
 }
 
-/** `modules: { … }` 的键集（不写死白名单：并行卡往任一宿主加模块，这里自动跟上）。 */
+/**
+ * 从源码里取出 `modules:` 那个对象字面量的**体**。两种宿主写法都要认，且不写死模块名：
+ *   1. 内联字面量：`execute({ …, modules: { 'a': … } })`
+ *   2. 提成常量：`execute({ …, modules: MODULES })` + 同文件 `const MODULES = { … }`
+ * 返回 null = 源码里根本没有 `modules:` 键；`modules: IDENT` 却找不到同名常量声明时同样返回 null，
+ * 由调用方的分母断言判红（骨架变了要说出来，不许静默当成空表 → 缺口集假绿）。
+ */
+function modulesBody(src: string): string | null {
+  const code = stripComments(src)
+  const at = /modules:\s*(\{|[A-Za-z_$][\w$]*)/.exec(code)
+  if (!at) return null
+  // `{` = 字面量紧跟在冒号后；否则是标识符引用 → 回同文件找它的 `const IDENT = {`（跳过类型标注）
+  const decl =
+    at[1] === '{'
+      ? at
+      : new RegExp(`(?:const|let|var)\\s+${at[1]}\\s*(?::[^=;]*)?=\\s*\\{`).exec(code)
+  if (!decl) return null
+  const open = decl.index + decl[0].length - 1
+  const close = matchBrace(code, open)
+  return close < 0 ? null : code.slice(open + 1, close)
+}
+
+/**
+ * 对象字面量的顶层键。带引号键（`'@langchain/langgraph':`）与裸标识符键（`ai:`）都认 ——
+ * 宿主把模块表提成 `const MODULES = { ai: … }` 之后，键就不再带引号了。
+ * 按顶层逗号切段、每段只取第一个键，值里出现的 `:`（类型标注、三元）不会被当成键。
+ */
+function objectKeys(body: string): string[] {
+  const keys: string[] = []
+  let depth = 0
+  let quote: string | null = null
+  let seg = ''
+  const takeKey = () => {
+    const s = seg.trim()
+    seg = ''
+    if (s === '' || s.startsWith('...') || s.startsWith('[')) return // 展开 / 计算键不是字面量键
+    const m = /^(?:'([^']*)'|"([^"]*)"|([A-Za-z_$][\w$]*))\s*(?::|$)/.exec(s)
+    const key = m?.[1] ?? m?.[2] ?? m?.[3]
+    if (key) keys.push(key)
+  }
+  for (const ch of body) {
+    if (quote) {
+      seg += ch
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      seg += ch
+      continue
+    }
+    if ('{[('.includes(ch)) depth += 1
+    else if ('}])'.includes(ch)) depth -= 1
+    if (ch === ',' && depth === 0) {
+      takeKey()
+      continue
+    }
+    seg += ch
+  }
+  takeKey()
+  return [...new Set(keys)].sort()
+}
+
+/** `modules:` 表的键集（不写死白名单：并行卡往任一宿主加模块，这里自动跟上）。 */
 function parseModuleKeys(src: string): string[] {
   const body = modulesBody(src)
-  if (body === null) return []
-  const keys = [...body.matchAll(/'([^']+)'\s*:/g)].map((m) => m[1])
-  return [...new Set(keys)].sort()
+  return body === null ? [] : objectKeys(body)
 }
 
 function workerModules(): Record<'framework' | 'hand', string[]> {
@@ -101,6 +158,24 @@ function workerModules(): Record<'framework' | 'hand', string[]> {
     framework: parseModuleKeys(workerSrc('framework')),
     hand: parseModuleKeys(workerSrc('hand')),
   }
+}
+
+/**
+ * 宿主源文件里 `import` 的裸包（`import type` 不算：类型运行时不存在）。
+ * 用来做**数据驱动**的反向不变量：import 了就必须进 `modules:` 表 —— 否则白付字节、
+ * 或者表被漏写（`modules: IDENT` 的骨架变化、删了一行），静态解析器读到的表与源码不一致。
+ * 不写死任何模块名：新加/删模块不用改这里。
+ */
+function hostBareImports(src: string): string[] {
+  const found = new Set<string>()
+  for (const line of src.split('\n')) {
+    const code = line.trim()
+    if (!code.startsWith('import')) continue
+    if (/^import\s+type\b/.test(code)) continue
+    const m = /from\s+['"]([^'"]+)['"]/.exec(code)
+    if (m && !m[1].startsWith('.')) found.add(m[1])
+  }
+  return [...found].sort()
 }
 
 /**
@@ -268,7 +343,7 @@ describe('App.vue 接线：runner.run 的第 4 个实参就是这条判据', () 
 })
 
 describe('worker 模块覆盖矩阵（缺口显式登记）', () => {
-  it('分母：两个宿主源文件读得到且非空；框架表解析出 langgraph；手写表为空 ⇔ 源码里没有 modules:', () => {
+  it('分母：两个宿主源文件读得到且非空；框架表解析出 langgraph；手写表为空 ⇔ 源码里没有 modules；宿主 import 的裸包都进了表', () => {
     const frameworkSrc = workerSrc('framework')
     const handSrc = workerSrc('hand')
     expect(frameworkSrc.length, `${WORKER_SRC.framework}: 读不到或读空了（解析失效，不许当成空表放过）`).toBeGreaterThan(0)
@@ -289,6 +364,17 @@ describe('worker 模块覆盖矩阵（缺口显式登记）', () => {
         handSrc.includes('modules:'),
         `${WORKER_SRC.hand}: 源码里有 modules: 却解析成空表 —— 解析器漏了，缺口集会假绿`,
       ).toBe(false)
+    }
+
+    // 反向不变量（数据驱动，不写死模块名）：宿主 import 的裸包必须都在这张表里。
+    // 这条是「解析器真的读到了表」的最小证据 —— 表为空 / 少一行时缺口矩阵可能毫无变化
+    // （需要该包的栈不一定落到这个宿主），只有拿源码的 import 逐条对表才能立刻发现。
+    for (const which of ['framework', 'hand'] as const) {
+      const imported = hostBareImports(workerSrc(which))
+      expect(
+        imported.filter((m) => !mods[which].includes(m)),
+        `${WORKER_SRC[which]}: 这些裸包 import 了却没进 modules: 表 —— 解析器读到的表与源码不一致（或表漏项）`,
+      ).toEqual([])
     }
   })
 
