@@ -19,6 +19,7 @@ import CodePane from './components/CodePane.vue'
 import { applyFileEdit, toPlainFiles } from './ui/codePanel'
 import ChatPane from './components/ChatPane.vue'
 import MessagePane from './components/MessagePane.vue'
+import IngestPanel from './components/IngestPanel.vue'
 import { filesForStack, stackIdsOf, stackLabel } from './ui/stackPanel'
 import { createLinkHighlight, linkTargetOf } from './ui/linkHighlight'
 import {
@@ -515,6 +516,9 @@ onBeforeUnmount(() => {
         @select="onSelectMessage"
         @select-event="onSelectEvent"
       />
+      <!-- K10：导入入口落在状态面板区域内（不是第七个区域，无 data-region）。
+           必须在 MessagePane 之后：状态面板的三段顺序是既有契约，导入 UI 只是区域内的追加。 -->
+      <IngestPanel />
     </template>
   </AppShell>
 </template>
