@@ -1,0 +1,41 @@
+# /etc/systemd/system/ap-lab.service —— Agent Patterns Lab 常驻 API（**仓库内为唯一副本，安装即复制**）
+#
+# 安装：sudo install -m 644 deploy/ap-lab.service /etc/systemd/system/ap-lab.service
+#       sudo systemctl daemon-reload && sudo systemctl enable --now ap-lab
+#
+# 事实约束（改 unit 前先读 docs/DEPLOY.md §3）：
+# - 进程只监听回环：AP_LAB_SERVER_HOST=127.0.0.1，端口由 /etc/ap-lab/env 的 AP_LAB_SERVER_PORT 给（3001；
+#   卡面写的 3000 被 Docker host-network 的 ser-firecrawl-api 占用，见 DEPLOY.md §1.2）。
+# - EnvironmentFile 是 root:root 600，systemd 在降权前读取，ap-lab 账号读不到，也不该读到。
+# - Restart=always：进程「干净退出」同样要拉起来（on-failure 对 exit 0 不重启，实测见 linux-sysadmin 技能）。
+[Unit]
+Description=Agent Patterns Lab API (node:http) on 127.0.0.1:3001
+Documentation=file:///home/sterman/projects/agent-patterns-lab/docs/DEPLOY.md
+After=network-online.target docker.service
+Wants=network-online.target
+# 速率护栏：60s 内最多 5 次启动；撞上后进 failed，避免崩溃循环刷 journal
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=ap-lab
+Group=ap-lab
+WorkingDirectory=/home/sterman/projects/agent-patterns-lab
+EnvironmentFile=/etc/ap-lab/env
+Environment=NODE_ENV=production
+ExecStart=/home/sterman/.nvm/versions/node/v22.23.1/bin/node server/index.mjs
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ap-lab
+
+# 最小权限：不提权、私有 /tmp、系统目录只读（/home 保持可读写 —— 上传原件归档到仓库内 .ap-lab.local/uploads）
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
