@@ -9,7 +9,7 @@
 //     当场变红，而不是等到快照/门 2b 出现莫名其妙的差异。
 //   · 门 6 的 front-matter 是**闭集**（`TOP_KEYS`）：doc.md 多一个键就 20 页全红。所以 stacks 进闭集
 //     这件事本身也要有断言 —— 删掉那一行，这里红。
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseFrontMatter, parseVocab, verifyDoc } from '../scripts/verify-docs.mjs'
@@ -60,17 +60,43 @@ describe('registry 双栈契约', () => {
     }
   })
 
-  // 本卡（K1）不做内容迁移：两栈暂时同一份原文。这条断言把「过渡态」钉住 ——
-  // K7/K8 真正拆双栈时它必然红，那是**预期**的，届时连同这条断言一起改（不是悄悄删）。
-  it('本卡过渡态：两栈内容同源（真正的双栈内容由 K7/K8 落地后改这条断言）', () => {
+  // 双栈的真实性（K7 起，替换 K1 的「两栈同源」过渡态断言）：
+  //   · **迁移过的页**（入口在 `stacks/` 下）：两栈入口必须不同（同一份 = 假双栈），
+  //     但每个栈都带着同一份页根 `scenario.ts`（业务核心只写一份，防两栈文案漂移）；
+  //   · **还没迁移的页**（K8 之前）仍是 K1 过渡态：两栈同一份页根投影。
+  it('迁移判据：入口在 stacks/ 下 = 已拆双栈；未迁移的页仍是同一份投影', () => {
+    const migrated = scenarios.filter((s) => s.stacks[s.defaultStack].entry.startsWith('stacks/'))
+    expect(migrated.length, '迁移过的页一页都没有：这条断言的分母为 0').toBeGreaterThan(0)
     for (const s of scenarios) {
-      const lg = s.stacks?.langgraph
-      const sdk = s.stacks?.['ai-sdk']
-      if (!lg || !sdk) {
-        expect(lg && sdk, `${s.id}: 过渡态断言需要两栈都在`).toBeTruthy()
+      const lg = s.stacks.langgraph
+      const sdk = s.stacks['ai-sdk']
+      const isMigrated = s.stacks[s.defaultStack].entry.startsWith('stacks/')
+      if (!isMigrated) {
+        // 过渡态：两栈同一份原文（K8 落地后这一支自然消失）
+        expect(sdk.files[sdk.entry], `${s.id}: 未迁移的页两栈必须同源（否则是半迁移）`).toBe(lg.files[lg.entry])
         continue
       }
-      expect(sdk.files[sdk.entry], `${s.id}: 两栈已分家（K7/K8 的内容迁移到了），本断言该更新`).toBe(lg.files[lg.entry])
+      expect(sdk.entry, `${s.id}: 两栈入口不能是同一个文件（同一份 = 假双栈）`).not.toBe(lg.entry)
+      expect(sdk.files[sdk.entry], `${s.id}: ai-sdk 栈的入口与 langgraph 栈逐字节相同（假双栈）`).not.toBe(lg.files[lg.entry])
+      // 业务核心：两栈共用同一份页根 `scenario.ts`
+      expect(sdk.files['scenario.ts'], `${s.id}: 两栈的页根核心必须逐字节同一份`).toBe(lg.files['scenario.ts'])
+    }
+  })
+
+  // registry 指向的每个栈文件都必须真的在盘上（改名/搬家后 registry 不会静默指向不存在的源码）。
+  it('每个栈的每个 files 键在磁盘上都存在（按页目录 resolve）', () => {
+    const roots = readdirSync(join(REPO, 'src/scenarios'), { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('/doc.md'))
+      .map((f) => f.replace(/\/doc\.md$/, ''))
+    for (const s of scenarios) {
+      const pageDir = roots.find((d) => d.endsWith(`/${s.id}`))
+      expect(pageDir, `${s.id}: 在 src/scenarios 下找不到页目录`).toBeTruthy()
+      for (const [stackId, stack] of Object.entries(s.stacks)) {
+        for (const rel of Object.keys(stack.files)) {
+          expect(existsSync(join(REPO, 'src/scenarios', String(pageDir), rel)), `${s.id}/${stackId}: ${rel} 不在盘上`).toBe(true)
+        }
+      }
     }
   })
 

@@ -5,6 +5,8 @@
 // 15 durable-run / 16 cost-budget / 17 loop-interop / 18 complaint-triage /
 // 19 procurement-sourcing / 20 equipment-triage。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
+import chainingLgCode from './scenarios/base/prompt-chaining/stacks/langgraph/scenario.ts?raw'
+import chainingSdkCode from './scenarios/base/prompt-chaining/stacks/ai-sdk/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
 import routingCode from './scenarios/base/routing/scenario.ts?raw'
@@ -128,12 +130,46 @@ function singleFileStacks(code: string): Pick<Scenario, 'code' | 'stacks' | 'def
   return { stacks, defaultStack, code: stacks[defaultStack].files[entry] }
 }
 
+/**
+ * 真双栈（K7 起，替换上面的过渡态）：页面根的 `scenario.ts` 是**共享业务核心**，
+ * 两栈各写自己的控制流与模型调用路径，业务文案只从核心 import 一份。
+ *
+ * 为什么核心留在页根而不是也搬进 `stacks/`（这一条是被门钉出来的，不是偏好）：
+ *   · `tests/scenario-gates.test.ts` 的静态门要求每个 registry 页都存在 `<页目录>/scenario.ts`；
+ *   · `scripts/verify-docs.mjs` 的 `runPageFixture` 按**磁盘单文件**读 `<页目录>/scenario.ts`，
+ *     且只注 `@langchain/langgraph` 一个裸模块 —— 页根的源码因此必须「零框架依赖、单文件可跑」，
+ *     AI SDK 的 `ai` 裸模块只能在测试面（tests/helpers.ts）注入。
+ * 于是：页根 = 两栈共用的业务核心（也是门 2b / fail-fixtures 的读取面），
+ *       `stacks/<stack>/scenario.ts` = 该栈的入口（控制流 + 模型调用方式）。
+ */
+function dualStacks({
+  core,
+  langgraph,
+  aiSdk,
+}: {
+  core: string
+  langgraph: string
+  aiSdk: string
+}): Pick<Scenario, 'code' | 'stacks' | 'defaultStack'> {
+  const entry = (stack: StackId) => `stacks/${stack}/scenario.ts`
+  // 每个栈各自一份 files：核心 + 本栈入口。改一个栈不能顺带改另一个（对象不共享）。
+  const source = (stack: StackId): StackSource => ({
+    files: { 'scenario.ts': core, [entry(stack)]: stack === 'langgraph' ? langgraph : aiSdk },
+    entry: entry(stack),
+  })
+  const stacks: Record<StackId, StackSource> = { langgraph: source('langgraph'), 'ai-sdk': source('ai-sdk') }
+  // 默认栈 = ai-sdk：它的模型调用路径就是把 `ctx.llm` 包进 generateText，事件流与迁移前的
+  // 手写页逐条一致（门 2 / 门 2b 的金值、messages 快照都不动）；langgraph 栈是新增的那一栏。
+  const defaultStack: StackId = 'ai-sdk'
+  return { stacks, defaultStack, code: stacks[defaultStack].files[stacks[defaultStack].entry] }
+}
+
 export const scenarios: Scenario[] = [
   {
     id: 'prompt-chaining',
     title: '提示链',
     section: '基础构建块',
-    ...singleFileStacks(chainingCode),
+    ...dualStacks({ core: chainingCode, langgraph: chainingLgCode, aiSdk: chainingSdkCode }),
     doc: chainingDoc,
     runtime: 'hand-written',
     fixtures: { ok: chainingOk, fail: chainingFail },

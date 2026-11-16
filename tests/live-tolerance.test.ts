@@ -26,7 +26,7 @@ import {
 } from '../src/runtime/runner'
 import { validate } from '../src/runtime/schema'
 import { scenarios } from '../src/registry'
-import { runScenario } from './helpers'
+import { coreSource, runScenario } from './helpers'
 
 const REPO = resolve(import.meta.dirname, '..')
 
@@ -199,7 +199,7 @@ describe('live 档教学断言降级（ok 档不得被判 error）', () => {
       : '价格调价机制｜3.1\n交期与违约金｜5.4'
 
   it('live 档：契约破 → completed + live-drift note（证据、消息域、契约校验都还在）', async () => {
-    const trace = await runWithLiveProvider(page('prompt-chaining').code, driftingReply)
+    const trace = await runWithLiveProvider(coreSource(page('prompt-chaining')), driftingReply)
 
     expect(trace.terminatedBy, 'live 档把正常运行判成 error 就是本卡要修的缺陷').toBe('completed')
     expect(driftNotes(trace.events)).toEqual(['live-drift: checkpoint-failed: 2/2 段跑偏'])
@@ -224,7 +224,7 @@ describe('live 档教学断言降级（ok 档不得被判 error）', () => {
 
   it('降级通道是通用的：护栏页的订单号格式漂移也是 completed + live-drift', async () => {
     // 真实模型抽出的「订单号」不会正好是 fixture 里的 ORD-1024；过期规则必然判它非法。
-    const trace = await runWithLiveProvider(page('guardrails').code, () => 'A-2024-0917')
+    const trace = await runWithLiveProvider(coreSource(page('guardrails')), () => 'A-2024-0917')
     expect(trace.terminatedBy).toBe('completed')
     expect(driftNotes(trace.events)).toEqual([
       'live-drift: stale-rule:order-id-format: 订单号 A-2024-0917 被过期规则拦下（现行格式已是 A-<年份>）',
@@ -263,7 +263,7 @@ describe('真异常不被降级吞掉（live 档同样 error）', () => {
 
   it('structured-output 页的 json-parse-failed 仍是 error（语法错不是教学断言）', async () => {
     // 本页故意没有校验/重试：模型返回的不是 JSON 就在 JSON.parse 处崩。
-    const trace = await runWithLiveProvider(page('structured-output').code, () => '这不是 JSON')
+    const trace = await runWithLiveProvider(coreSource(page('structured-output')), () => '这不是 JSON')
     expect(trace.terminatedBy).toBe('error')
     expect(trace.events.some((e) => e.type === 'note' && String(e.text).startsWith('error: json-parse-failed: '))).toBe(
       true,
