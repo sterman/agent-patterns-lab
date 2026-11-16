@@ -73,6 +73,19 @@ S-C 单价低两毛，但迟 2 天，每迟一天 200 元，反被超过。逾�
 - 对照页 5 evaluator-optimizer：那一页讲「裁判必须拿到外部信号」；本页给出一个具体的外部信号长什么样
   （可复算的到厂成本公式），以及没有它时会发生什么（自评分最高的那家恰好最贵）。
 
+## 数据面：询价前的合同与资质
+
+询价之前先取两份真证据，都限定在本页声明的数据集（`procurement`）内：
+
+- **`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'procurement', limit:5}})`**：采购域文档
+  （合同 / 供应商资质），命名查询，页面不拼 SQL。
+- **`ctx.retrieve({dataset:'procurement', query:'逾期 违约金 费率', topK:3})`**：逾期与违约金条款 ——
+  到厂成本公式里的逾期费率（每件每天 0.25 元）是**合同口径**，不由模型给；检索只是把依据摆出来，
+  条数进事件流，正文不进快照。
+- **工具白名单**：`check-credit` / `issue-po` 都在 `SCOPE.tools` 里；任何未声明的工具名 →
+  `guard.block{rule:'scope:tool-not-allowed:<name>'}` + 终止。
+- **dataset 越界** → `note{text:'scope:dataset-violation:<name>'}` + 抛错（服务端同码 403）。
+
 ## 成本口径
 
 口径是**步进放大（字符比）**：分母钉死为每档第一次询价（S-A 分支）的字符和——
@@ -92,5 +105,5 @@ ok 档 334 + 200 = 534，silent 档 334 + 122 = 456（报价信封更短）；
 （S-A 比 S-B 多 2400 元到厂成本，还没算逾期交付的停线风险）。字符比看不见决策质量——
 这也是本页坚持「比价信号必须能由事件流复算」的原因。
 
-ok 档用 17 步（含 `run.start`），预算 40 步，余量 23；silent 档 18 步，mechanism 档 11 步
+ok 档用 22 步（含 `run.start`），预算 40 步，余量 18；silent 档 23 步，mechanism 档 15 步
 （在汇并处收束），三档都离预算上限很远。

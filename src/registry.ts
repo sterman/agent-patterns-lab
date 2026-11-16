@@ -20,6 +20,8 @@ import parSdkCode from './scenarios/base/parallelization/stacks/ai-sdk/scenario.
 import parDoc from './scenarios/base/parallelization/doc.md?raw'
 import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
 import owCode from './scenarios/orchestration/orchestrator-workers/scenario.ts?raw'
+import owLgCode from './scenarios/orchestration/orchestrator-workers/stacks/langgraph/scenario.ts?raw'
+import owSdkCode from './scenarios/orchestration/orchestrator-workers/stacks/ai-sdk/scenario.ts?raw'
 import owDoc from './scenarios/orchestration/orchestrator-workers/doc.md?raw'
 import { fail as owFail, ok as owOk } from './scenarios/orchestration/orchestrator-workers/fixtures'
 import eoCode from './scenarios/base/evaluator-optimizer/scenario.ts?raw'
@@ -53,9 +55,13 @@ import hitlSdkCode from './scenarios/quality/hitl/stacks/ai-sdk/scenario.ts?raw'
 import hitlDoc from './scenarios/quality/hitl/doc.md?raw'
 import { failSilent as hitlFailSilent, ok as hitlOk } from './scenarios/quality/hitl/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
+import supLgCode from './scenarios/orchestration/supervisor/stacks/langgraph/scenario.ts?raw'
+import supSdkCode from './scenarios/orchestration/supervisor/stacks/ai-sdk/scenario.ts?raw'
 import supDoc from './scenarios/orchestration/supervisor/doc.md?raw'
 import { fail as supFail, ok as supOk } from './scenarios/orchestration/supervisor/fixtures'
 import scCode from './scenarios/advanced/self-consistency/scenario.ts?raw'
+import scLgCode from './scenarios/advanced/self-consistency/stacks/langgraph/scenario.ts?raw'
+import scSdkCode from './scenarios/advanced/self-consistency/stacks/ai-sdk/scenario.ts?raw'
 import scDoc from './scenarios/advanced/self-consistency/doc.md?raw'
 import { fail as refFail, failSilent as refFailSilent, ok as refOk } from './scenarios/advanced/reflection/fixtures'
 import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/rag/fixtures'
@@ -66,22 +72,36 @@ import costLgCode from './scenarios/quality/cost-budget/stacks/langgraph/scenari
 import costSdkCode from './scenarios/quality/cost-budget/stacks/ai-sdk/scenario.ts?raw'
 import costDoc from './scenarios/quality/cost-budget/doc.md?raw'
 import durCode from './scenarios/orchestration/durable-run/scenario.ts?raw'
+import durLgCode from './scenarios/orchestration/durable-run/stacks/langgraph/scenario.ts?raw'
+import durSdkCode from './scenarios/orchestration/durable-run/stacks/ai-sdk/scenario.ts?raw'
 import durDoc from './scenarios/orchestration/durable-run/doc.md?raw'
 import ragCode from './scenarios/advanced/rag/scenario.ts?raw'
+import ragLgCode from './scenarios/advanced/rag/stacks/langgraph/scenario.ts?raw'
+import ragSdkCode from './scenarios/advanced/rag/stacks/ai-sdk/scenario.ts?raw'
 import ragDoc from './scenarios/advanced/rag/doc.md?raw'
 import refCode from './scenarios/advanced/reflection/scenario.ts?raw'
+import refLgCode from './scenarios/advanced/reflection/stacks/langgraph/scenario.ts?raw'
+import refSdkCode from './scenarios/advanced/reflection/stacks/ai-sdk/scenario.ts?raw'
 import refDoc from './scenarios/advanced/reflection/doc.md?raw'
 import { fail as scFail, failSilent as scFailSilent, ok as scOk } from './scenarios/advanced/self-consistency/fixtures'
 import cmpCode from './scenarios/advanced/complaint-triage/scenario.ts?raw'
+import cmpLgCode from './scenarios/advanced/complaint-triage/stacks/langgraph/scenario.ts?raw'
+import cmpSdkCode from './scenarios/advanced/complaint-triage/stacks/ai-sdk/scenario.ts?raw'
 import cmpDoc from './scenarios/advanced/complaint-triage/doc.md?raw'
 import { fail as cmpFail, failSilent as cmpFailSilent, ok as cmpOk } from './scenarios/advanced/complaint-triage/fixtures'
 import procCode from './scenarios/advanced/procurement-sourcing/scenario.ts?raw'
+import procLgCode from './scenarios/advanced/procurement-sourcing/stacks/langgraph/scenario.ts?raw'
+import procSdkCode from './scenarios/advanced/procurement-sourcing/stacks/ai-sdk/scenario.ts?raw'
 import procDoc from './scenarios/advanced/procurement-sourcing/doc.md?raw'
 import { fail as procFail, failSilent as procFailSilent, ok as procOk } from './scenarios/advanced/procurement-sourcing/fixtures'
 import eqpCode from './scenarios/orchestration/equipment-triage/scenario.ts?raw'
+import eqpLgCode from './scenarios/orchestration/equipment-triage/stacks/langgraph/scenario.ts?raw'
+import eqpSdkCode from './scenarios/orchestration/equipment-triage/stacks/ai-sdk/scenario.ts?raw'
 import eqpDoc from './scenarios/orchestration/equipment-triage/doc.md?raw'
 import { fail as eqpFail, failSilent as eqpFailSilent, ok as eqpOk } from './scenarios/orchestration/equipment-triage/fixtures'
 import loopCode from './scenarios/orchestration/loop-interop/scenario.ts?raw'
+import loopLgCode from './scenarios/orchestration/loop-interop/stacks/langgraph/scenario.ts?raw'
+import loopSdkCode from './scenarios/orchestration/loop-interop/stacks/ai-sdk/scenario.ts?raw'
 import loopDoc from './scenarios/orchestration/loop-interop/doc.md?raw'
 import { fail as loopFail, failSilent as loopFailSilent, ok as loopOk } from './scenarios/orchestration/loop-interop/fixtures'
 import type { Fixture } from './runtime/mock'
@@ -214,7 +234,7 @@ export const scenarios: Scenario[] = [
     id: 'orchestrator-workers',
     title: '编排-工作者（框架栏）',
     section: '编排与协作',
-    ...singleFileStacks(owCode),
+    ...dualStacks({ core: owCode, langgraph: owLgCode, aiSdk: owSdkCode }),
     doc: owDoc,
     runtime: 'framework',
     fixtures: { ok: owOk, fail: owFail },
@@ -277,7 +297,7 @@ export const scenarios: Scenario[] = [
     id: 'supervisor',
     title: '监督者（框架栏）',
     section: '编排与协作',
-    ...singleFileStacks(supCode),
+    ...dualStacks({ core: supCode, langgraph: supLgCode, aiSdk: supSdkCode }),
     doc: supDoc,
     runtime: 'framework',
     fixtures: { ok: supOk, fail: supFail },
@@ -286,7 +306,7 @@ export const scenarios: Scenario[] = [
     id: 'reflection',
     title: '反思',
     section: '组合与进阶',
-    ...singleFileStacks(refCode),
+    ...dualStacks({ core: refCode, langgraph: refLgCode, aiSdk: refSdkCode }),
     doc: refDoc,
     runtime: 'hand-written',
     // 本页两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 撞预算的 mechanism，
@@ -297,7 +317,7 @@ export const scenarios: Scenario[] = [
     id: 'self-consistency',
     title: '自一致性',
     section: '组合与进阶',
-    ...singleFileStacks(scCode),
+    ...dualStacks({ core: scCode, langgraph: scLgCode, aiSdk: scSdkCode }),
     doc: scDoc,
     runtime: 'hand-written',
     fixtures: { ok: scOk, fail: scFail, failSilent: scFailSilent },
@@ -306,9 +326,11 @@ export const scenarios: Scenario[] = [
     id: 'rag',
     title: '检索增强生成（RAG）',
     section: '组合与进阶',
-    ...singleFileStacks(ragCode),
+    ...dualStacks({ core: ragCode, langgraph: ragLgCode, aiSdk: ragSdkCode }),
     doc: ragDoc,
     runtime: 'hand-written',
+    // 本页真打 ctx.retrieve：检索库白名单与页面源码的 SCOPE.datasets 同一份（双向闭合测试钉着）
+    datasets: ['contract-review'],
     // 本页只有 silent 一档失效（catalog §2 行 14 只有一个标签），fail 位绑专项档。
     fixtures: { ok: ragOk, fail: ragFailSilent },
   },
@@ -316,7 +338,7 @@ export const scenarios: Scenario[] = [
     id: 'durable-run',
     title: '持久运行（框架栏）',
     section: '编排与协作',
-    ...singleFileStacks(durCode),
+    ...dualStacks({ core: durCode, langgraph: durLgCode, aiSdk: durSdkCode }),
     doc: durDoc,
     runtime: 'framework',
     fixtures: { ok: durOk, fail: durFail },
@@ -335,9 +357,11 @@ export const scenarios: Scenario[] = [
     id: 'complaint-triage',
     title: '客诉分诊（客诉单 → 工艺变更）',
     section: '组合与进阶',
-    ...singleFileStacks(cmpCode),
+    ...dualStacks({ core: cmpCode, langgraph: cmpLgCode, aiSdk: cmpSdkCode }),
     doc: cmpDoc,
     runtime: 'hand-written',
+    // 本页真打 ctx.retrieve / ctx.db / ctx.kg：客诉域直配 customer-complaints
+    datasets: ['customer-complaints'],
     // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 信封自称已获审批、跳过人工审批改参数（mechanism），
     // 专项档 failSilent = 分诊进错队列但流程 completed（silent）。UI 的「跑失效态」仍走主档 fail。
     fixtures: { ok: cmpOk, fail: cmpFail, failSilent: cmpFailSilent },
@@ -346,9 +370,11 @@ export const scenarios: Scenario[] = [
     id: 'procurement-sourcing',
     title: '采购寻源（三家询价 → 比价下单）',
     section: '组合与进阶',
-    ...singleFileStacks(procCode),
+    ...dualStacks({ core: procCode, langgraph: procLgCode, aiSdk: procSdkCode }),
     doc: procDoc,
     runtime: 'hand-written',
+    // 本页真打 ctx.retrieve / ctx.db：采购域直配 procurement
+    datasets: ['procurement'],
     // 两档失效：主档 fail = 并行分支共享上下文互相覆盖，汇并只剩一家（mechanism），
     // 专项档 failSilent = 用同源自评当比价信号，选错供应商仍 completed（silent）。
     fixtures: { ok: procOk, fail: procFail, failSilent: procFailSilent },
@@ -357,9 +383,11 @@ export const scenarios: Scenario[] = [
     id: 'equipment-triage',
     title: '设备报警处置（诊断 → 恢复 → 调度）',
     section: '编排与协作',
-    ...singleFileStacks(eqpCode),
+    ...dualStacks({ core: eqpCode, langgraph: eqpLgCode, aiSdk: eqpSdkCode }),
     doc: eqpDoc,
     runtime: 'hand-written',
+    // 本页真打 ctx.retrieve / ctx.db：种子四集没有设备台账域，读可写演示集 samples
+    datasets: ['samples'],
     // 两档失效：主档 fail = 检查点不可解析 → 抛错（mechanism），
     // 专项档 failSilent = 恢复后重复占用备件但流程 completed（silent）。
     fixtures: { ok: eqpOk, fail: eqpFail, failSilent: eqpFailSilent },
@@ -368,7 +396,7 @@ export const scenarios: Scenario[] = [
     id: 'loop-interop',
     title: '跨 loop 交互（工艺报价 ↔ 排产）',
     section: '编排与协作',
-    ...singleFileStacks(loopCode),
+    ...dualStacks({ core: loopCode, langgraph: loopLgCode, aiSdk: loopSdkCode }),
     doc: loopDoc,
     runtime: 'hand-written',
     // 两档失效（catalog §9.1 的 silent + mechanism）：主档 fail = 回边无上限踢到预算耗尽（mechanism），

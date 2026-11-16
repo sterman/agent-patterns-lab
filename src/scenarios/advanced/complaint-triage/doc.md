@@ -76,6 +76,19 @@ tools: [] # 本页不引第三方库
 - 对照页 10 hitl：那一页的失效是审批疲劳（全过）；本页的失效是**绕开审批**（自述审批人）。
   一个是闸门开着，一个是闸门被拆了。
 
+## 数据面：分诊前先看历史与文档
+
+分诊不是「凭客诉文本猜队列」——先取三份真证据，全部限定在本页声明的数据集（`customer-complaints`）内：
+
+- **`ctx.retrieve({dataset:'customer-complaints', query:<客诉描述>, topK:3})`**：历史同类客诉（语义近邻）。
+  命中可以为空：真库里就是可能没有同类单，页面只把条数写进事件流，不写正文。
+- **`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'customer-complaints', limit:5}})`**：
+  同类处理文档（命名查询，页面不拼 SQL），给出「这类问题历史上按什么口径处理」的落点。
+- **`ctx.kg.neighbors({dataset:'customer-complaints', node:'1'})`**：客诉节点的关联子图。
+  当前真库 `kg_node` 是空表 → 恒返回空邻居，页面的「空 = 走人工经验」分支因此是可复现的正常结局；
+  桩也不编造节点（桩里冒出 live 永远不会出现的图，就是伪造证据）。
+- **越界就是 403**：数据集不在 `SCOPE.datasets` 里 → `note{text:'scope:dataset-violation:<name>'}` + 抛错。
+
 ## 成本口径
 
 口径是**步进放大（字符比）**：分母钉死为每档第一次调用（分诊）的字符和——ok / mechanism 档是
@@ -95,5 +108,5 @@ tools: [] # 本页不引第三方库
 签一次字。字符比看不见人时——这也是本页坚持「审批必须是真 `hitl.answer`」的原因：
 一旦用自述审批换掉它，省下的正是这页唯一贵的东西。
 
-ok 档用 14 步（含 `run.start`），预算 40 步，余量 26；silent 档 16 步，mechanism 档 12 步
+ok 档用 20 步（含 `run.start`），预算 40 步，余量 20；silent 档 22 步，mechanism 档 18 步
 （在抛错前收束），三档都离预算上限很远。
