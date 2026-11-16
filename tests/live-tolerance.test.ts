@@ -1,7 +1,9 @@
 // v6 C4-fix 的判据（PM 2026-11-12 真实 qwen3.8-flash 实跑发现的两条缺陷）：
 //   ① 整页超时值必须按 provider 派生：mock 5s（老行为）、live = demo.config.json 的
-//      `timeoutMs` × 4（单步上限 × 单页步数）。旧实现把 5000 写死，live 每步 2.8–4.3s
-//      串行 4 次 → 必然 terminated:timeout；文案又固定写「（5s）」，与真正生效的值无关。
+//      `timeoutMs` × LIVE_PAGE_TIMEOUT_FACTOR（单步上限 × 页内串行步数）。旧实现把 5000 写死，
+//      live 每步 2.8–4.3s 串行多次 → 必然 terminated:timeout；文案又固定写「（5s）」，
+//      与真正生效的值无关。K2 把因子从 4 提到 8（最长页 6 次串行 × 30s = 180s > 120s），
+//      所以本文件里 live 档的期望值随之变成 240s。
 //   ② live 档里「模型输出与 fixture 固定输出不同」不得判成 error：
 //      页面里的教学断言走 `ctx.expect()`，mock 档照旧抛错、live 档降级成 `note{live-drift: …}`。
 //      但**真异常**（语法错误 / TypeError）不经过 ctx.expect，两档都必须是 error —— 降级不是吞错。
@@ -77,23 +79,23 @@ const driftNotes = (events: Array<{ type: string; [k: string]: unknown }>) =>
     .filter((e) => e.type === 'note' && String(e.text).startsWith(LIVE_DRIFT_PREFIX))
     .map((e) => String(e.text))
 
-describe('超时派生：mock 恒 5s / live = timeoutMs × 4', () => {
+describe('超时派生：mock 恒 5s / live = timeoutMs × 8', () => {
   it('mock 档恒 5s，与 timeoutMs 无关（老行为不变）', () => {
     expect(runnerTimeoutMs({ provider: 'mock', timeoutMs: 30_000 })).toBe(MOCK_TIMEOUT_MS)
     expect(runnerTimeoutMs({ provider: 'mock', timeoutMs: 120_000 })).toBe(5_000)
   })
 
   it('live 档按配置放大：timeoutMs × LIVE_PAGE_TIMEOUT_FACTOR', () => {
-    expect(runnerTimeoutMs({ provider: 'live', timeoutMs: 30_000 })).toBe(120_000)
+    expect(runnerTimeoutMs({ provider: 'live', timeoutMs: 30_000 })).toBe(240_000)
     expect(runnerTimeoutMs({ provider: 'live', timeoutMs: 1_000 })).toBe(1_000 * LIVE_PAGE_TIMEOUT_FACTOR)
   })
 
-  it('仓库现值：demo.config.json 仍是 mock（5s），同一份配置切成 live 后是 120s', () => {
+  it('仓库现值：demo.config.json 仍是 mock（5s），同一份配置切成 live 后是 240s', () => {
     // 卡面边界：demo.config.json 的默认值不许被本卡改掉 —— 这里顺手把它钉在测试里。
     const config = parseConfig(JSON.parse(readFileSync(join(REPO, 'demo.config.json'), 'utf8')))
     expect(config.provider).toBe('mock')
     expect(runnerTimeoutMs(config)).toBe(5_000)
-    expect(runnerTimeoutMs({ ...config, provider: 'live' })).toBe(120_000)
+    expect(runnerTimeoutMs({ ...config, provider: 'live' })).toBe(240_000)
   })
 
   it('计时器按 derivied 值开火：mock 4999ms 不动 / 5000ms 终止（假 Worker + fake timer）', async () => {
@@ -121,7 +123,7 @@ describe('超时派生：mock 恒 5s / live = timeoutMs × 4', () => {
     }
   })
 
-  it('live 档：5s（老上限）到点**不**开火，120s 才终止', async () => {
+  it('live 档：5s（老上限）到点**不**开火，240s 才终止', async () => {
     vi.useFakeTimers()
     try {
       const w = fakeWorker()
@@ -133,10 +135,10 @@ describe('超时派生：mock 恒 5s / live = timeoutMs × 4', () => {
       })
       await vi.advanceTimersByTimeAsync(MOCK_TIMEOUT_MS)
       expect(settled, 'live 档仍在 5s 上限下：缺陷照旧（真实每步 2.8–4.3s，整页必然超时）').toBe(false)
-      await vi.advanceTimersByTimeAsync(120_000 - MOCK_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(240_000 - MOCK_TIMEOUT_MS)
       const trace = await p
       expect(trace.terminatedBy).toBe('timeout')
-      expect(trace.timeoutMs).toBe(120_000)
+      expect(trace.timeoutMs).toBe(240_000)
       expect(w.terminated).toBe(1)
     } finally {
       vi.useRealTimers()
@@ -161,8 +163,8 @@ describe('超时派生：mock 恒 5s / live = timeoutMs × 4', () => {
       })
       await vi.advanceTimersByTimeAsync(MOCK_TIMEOUT_MS)
       expect(secondSettled, '配置到达后仍按 5s 计时：resolver 没有在 run 时求值').toBe(false)
-      await vi.advanceTimersByTimeAsync(120_000 - MOCK_TIMEOUT_MS)
-      expect((await second).timeoutMs).toBe(120_000)
+      await vi.advanceTimersByTimeAsync(240_000 - MOCK_TIMEOUT_MS)
+      expect((await second).timeoutMs).toBe(240_000)
     } finally {
       vi.useRealTimers()
     }

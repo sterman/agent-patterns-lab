@@ -17,8 +17,13 @@ export function runScenario(
 ) {
   const fixture = s.fixtures[tone]
   const framework = s.runtime === 'framework'
+  // 走**多文件**形态（K2 起的执行契约）：栈的 `files` + `entry` 原样交给 execute。
+  // K1 的两栈是同一份单文件投影，所以这条路径与老的 `code: s.code` 事件流逐字节相同；
+  // 好处是 20 页的既有快照从此也覆盖多文件加载，K7/K8 拆出真多文件时不用另建测试面。
+  const stack = s.stacks[s.defaultStack]
   return execute({
-    code: s.code,
+    files: stack.files,
+    entry: stack.entry,
     createContext: framework
       ? (emit) => createFrameworkContext(emit, fixture)
       : (emit) => createMockContext(emit, fixture),
@@ -68,8 +73,11 @@ export async function runScenarioCapturing(
   const base = framework
     ? (emit: (e: Ev) => void) => createFrameworkContext(emit, fixture)
     : (emit: (e: Ev) => void) => createMockContext(emit, fixture)
+  // 与 runScenario 同形：走栈的 files + entry（多文件形态），不读投影出来的 `s.code`。
+  const stack = s.stacks[s.defaultStack]
   const trace = await execute({
-    code: s.code,
+    files: stack.files,
+    entry: stack.entry,
     createContext: createCapturingContext(base, prompts),
     modules: framework ? LG_MODULES : {},
   })
