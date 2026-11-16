@@ -5,33 +5,51 @@
 // 15 durable-run / 16 cost-budget / 17 loop-interop / 18 complaint-triage /
 // 19 procurement-sourcing / 20 equipment-triage。
 import chainingCode from './scenarios/base/prompt-chaining/scenario.ts?raw'
+import chainingLgCode from './scenarios/base/prompt-chaining/stacks/langgraph/scenario.ts?raw'
+import chainingSdkCode from './scenarios/base/prompt-chaining/stacks/ai-sdk/scenario.ts?raw'
 import chainingDoc from './scenarios/base/prompt-chaining/doc.md?raw'
 import { fail as chainingFail, ok as chainingOk } from './scenarios/base/prompt-chaining/fixtures'
 import routingCode from './scenarios/base/routing/scenario.ts?raw'
+import routingLgCode from './scenarios/base/routing/stacks/langgraph/scenario.ts?raw'
+import routingSdkCode from './scenarios/base/routing/stacks/ai-sdk/scenario.ts?raw'
 import routingDoc from './scenarios/base/routing/doc.md?raw'
 import { failSilent as routingFailSilent, ok as routingOk } from './scenarios/base/routing/fixtures'
 import parCode from './scenarios/base/parallelization/scenario.ts?raw'
+import parLgCode from './scenarios/base/parallelization/stacks/langgraph/scenario.ts?raw'
+import parSdkCode from './scenarios/base/parallelization/stacks/ai-sdk/scenario.ts?raw'
 import parDoc from './scenarios/base/parallelization/doc.md?raw'
 import { fail as parFail, ok as parOk } from './scenarios/base/parallelization/fixtures'
 import owCode from './scenarios/orchestration/orchestrator-workers/scenario.ts?raw'
 import owDoc from './scenarios/orchestration/orchestrator-workers/doc.md?raw'
 import { fail as owFail, ok as owOk } from './scenarios/orchestration/orchestrator-workers/fixtures'
 import eoCode from './scenarios/base/evaluator-optimizer/scenario.ts?raw'
+import eoLgCode from './scenarios/base/evaluator-optimizer/stacks/langgraph/scenario.ts?raw'
+import eoSdkCode from './scenarios/base/evaluator-optimizer/stacks/ai-sdk/scenario.ts?raw'
 import eoDoc from './scenarios/base/evaluator-optimizer/doc.md?raw'
 import { fail as eoFail, ok as eoOk } from './scenarios/base/evaluator-optimizer/fixtures'
 import reactCode from './scenarios/base/react/scenario.ts?raw'
+import reactLgCode from './scenarios/base/react/stacks/langgraph/scenario.ts?raw'
+import reactSdkCode from './scenarios/base/react/stacks/ai-sdk/scenario.ts?raw'
 import reactDoc from './scenarios/base/react/doc.md?raw'
 import { fail as reactFail, ok as reactOk } from './scenarios/base/react/fixtures'
 import soCode from './scenarios/quality/structured-output/scenario.ts?raw'
+import soLgCode from './scenarios/quality/structured-output/stacks/langgraph/scenario.ts?raw'
+import soSdkCode from './scenarios/quality/structured-output/stacks/ai-sdk/scenario.ts?raw'
 import soDoc from './scenarios/quality/structured-output/doc.md?raw'
 import { fail as soFail, ok as soOk } from './scenarios/quality/structured-output/fixtures'
 import memCode from './scenarios/base/memory/scenario.ts?raw'
+import memLgCode from './scenarios/base/memory/stacks/langgraph/scenario.ts?raw'
+import memSdkCode from './scenarios/base/memory/stacks/ai-sdk/scenario.ts?raw'
 import memDoc from './scenarios/base/memory/doc.md?raw'
 import { failSilent as memFailSilent, ok as memOk } from './scenarios/base/memory/fixtures'
 import gdCode from './scenarios/quality/guardrails/scenario.ts?raw'
+import gdLgCode from './scenarios/quality/guardrails/stacks/langgraph/scenario.ts?raw'
+import gdSdkCode from './scenarios/quality/guardrails/stacks/ai-sdk/scenario.ts?raw'
 import gdDoc from './scenarios/quality/guardrails/doc.md?raw'
 import { fail as gdFail, ok as gdOk } from './scenarios/quality/guardrails/fixtures'
 import hitlCode from './scenarios/quality/hitl/scenario.ts?raw'
+import hitlLgCode from './scenarios/quality/hitl/stacks/langgraph/scenario.ts?raw'
+import hitlSdkCode from './scenarios/quality/hitl/stacks/ai-sdk/scenario.ts?raw'
 import hitlDoc from './scenarios/quality/hitl/doc.md?raw'
 import { failSilent as hitlFailSilent, ok as hitlOk } from './scenarios/quality/hitl/fixtures'
 import supCode from './scenarios/orchestration/supervisor/scenario.ts?raw'
@@ -44,6 +62,8 @@ import { failSilent as ragFailSilent, ok as ragOk } from './scenarios/advanced/r
 import { fail as durFail, ok as durOk } from './scenarios/orchestration/durable-run/fixtures'
 import { failSilent as costFailSilent, ok as costOk } from './scenarios/quality/cost-budget/fixtures'
 import costCode from './scenarios/quality/cost-budget/scenario.ts?raw'
+import costLgCode from './scenarios/quality/cost-budget/stacks/langgraph/scenario.ts?raw'
+import costSdkCode from './scenarios/quality/cost-budget/stacks/ai-sdk/scenario.ts?raw'
 import costDoc from './scenarios/quality/cost-budget/doc.md?raw'
 import durCode from './scenarios/orchestration/durable-run/scenario.ts?raw'
 import durDoc from './scenarios/orchestration/durable-run/doc.md?raw'
@@ -128,12 +148,46 @@ function singleFileStacks(code: string): Pick<Scenario, 'code' | 'stacks' | 'def
   return { stacks, defaultStack, code: stacks[defaultStack].files[entry] }
 }
 
+/**
+ * 真双栈（K7 起，替换上面的过渡态）：页面根的 `scenario.ts` 是**共享业务核心**，
+ * 两栈各写自己的控制流与模型调用路径，业务文案只从核心 import 一份。
+ *
+ * 为什么核心留在页根而不是也搬进 `stacks/`（这一条是被门钉出来的，不是偏好）：
+ *   · `tests/scenario-gates.test.ts` 的静态门要求每个 registry 页都存在 `<页目录>/scenario.ts`；
+ *   · `scripts/verify-docs.mjs` 的 `runPageFixture` 按**磁盘单文件**读 `<页目录>/scenario.ts`，
+ *     且只注 `@langchain/langgraph` 一个裸模块 —— 页根的源码因此必须「零框架依赖、单文件可跑」，
+ *     AI SDK 的 `ai` 裸模块只能在测试面（tests/helpers.ts）注入。
+ * 于是：页根 = 两栈共用的业务核心（也是门 2b / fail-fixtures 的读取面），
+ *       `stacks/<stack>/scenario.ts` = 该栈的入口（控制流 + 模型调用方式）。
+ */
+function dualStacks({
+  core,
+  langgraph,
+  aiSdk,
+}: {
+  core: string
+  langgraph: string
+  aiSdk: string
+}): Pick<Scenario, 'code' | 'stacks' | 'defaultStack'> {
+  const entry = (stack: StackId) => `stacks/${stack}/scenario.ts`
+  // 每个栈各自一份 files：核心 + 本栈入口。改一个栈不能顺带改另一个（对象不共享）。
+  const source = (stack: StackId): StackSource => ({
+    files: { 'scenario.ts': core, [entry(stack)]: stack === 'langgraph' ? langgraph : aiSdk },
+    entry: entry(stack),
+  })
+  const stacks: Record<StackId, StackSource> = { langgraph: source('langgraph'), 'ai-sdk': source('ai-sdk') }
+  // 默认栈 = ai-sdk：它的模型调用路径就是把 `ctx.llm` 包进 generateText，事件流与迁移前的
+  // 手写页逐条一致（门 2 / 门 2b 的金值、messages 快照都不动）；langgraph 栈是新增的那一栏。
+  const defaultStack: StackId = 'ai-sdk'
+  return { stacks, defaultStack, code: stacks[defaultStack].files[stacks[defaultStack].entry] }
+}
+
 export const scenarios: Scenario[] = [
   {
     id: 'prompt-chaining',
     title: '提示链',
     section: '基础构建块',
-    ...singleFileStacks(chainingCode),
+    ...dualStacks({ core: chainingCode, langgraph: chainingLgCode, aiSdk: chainingSdkCode }),
     doc: chainingDoc,
     runtime: 'hand-written',
     fixtures: { ok: chainingOk, fail: chainingFail },
@@ -142,7 +196,7 @@ export const scenarios: Scenario[] = [
     id: 'routing',
     title: '路由',
     section: '基础构建块',
-    ...singleFileStacks(routingCode),
+    ...dualStacks({ core: routingCode, langgraph: routingLgCode, aiSdk: routingSdkCode }),
     doc: routingDoc,
     runtime: 'hand-written',
     fixtures: { ok: routingOk, fail: routingFailSilent },
@@ -151,7 +205,7 @@ export const scenarios: Scenario[] = [
     id: 'parallelization',
     title: '并行化',
     section: '基础构建块',
-    ...singleFileStacks(parCode),
+    ...dualStacks({ core: parCode, langgraph: parLgCode, aiSdk: parSdkCode }),
     doc: parDoc,
     runtime: 'hand-written',
     fixtures: { ok: parOk, fail: parFail },
@@ -169,7 +223,7 @@ export const scenarios: Scenario[] = [
     id: 'evaluator-optimizer',
     title: '评测-优化',
     section: '基础构建块',
-    ...singleFileStacks(eoCode),
+    ...dualStacks({ core: eoCode, langgraph: eoLgCode, aiSdk: eoSdkCode }),
     doc: eoDoc,
     runtime: 'hand-written',
     fixtures: { ok: eoOk, fail: eoFail },
@@ -178,7 +232,7 @@ export const scenarios: Scenario[] = [
     id: 'react',
     title: 'ReAct（工具循环）',
     section: '基础构建块',
-    ...singleFileStacks(reactCode),
+    ...dualStacks({ core: reactCode, langgraph: reactLgCode, aiSdk: reactSdkCode }),
     doc: reactDoc,
     runtime: 'hand-written',
     fixtures: { ok: reactOk, fail: reactFail },
@@ -187,7 +241,7 @@ export const scenarios: Scenario[] = [
     id: 'structured-output',
     title: '结构化输出',
     section: '基础构建块',
-    ...singleFileStacks(soCode),
+    ...dualStacks({ core: soCode, langgraph: soLgCode, aiSdk: soSdkCode }),
     doc: soDoc,
     runtime: 'hand-written',
     fixtures: { ok: soOk, fail: soFail },
@@ -196,7 +250,7 @@ export const scenarios: Scenario[] = [
     id: 'memory',
     title: '记忆（写/读）',
     section: '基础构建块',
-    ...singleFileStacks(memCode),
+    ...dualStacks({ core: memCode, langgraph: memLgCode, aiSdk: memSdkCode }),
     doc: memDoc,
     runtime: 'hand-written',
     fixtures: { ok: memOk, fail: memFailSilent },
@@ -205,7 +259,7 @@ export const scenarios: Scenario[] = [
     id: 'guardrails',
     title: '护栏/守卫',
     section: '基础构建块',
-    ...singleFileStacks(gdCode),
+    ...dualStacks({ core: gdCode, langgraph: gdLgCode, aiSdk: gdSdkCode }),
     doc: gdDoc,
     runtime: 'hand-written',
     fixtures: { ok: gdOk, fail: gdFail },
@@ -214,7 +268,7 @@ export const scenarios: Scenario[] = [
     id: 'hitl',
     title: '人在环中（HITL）',
     section: '基础构建块',
-    ...singleFileStacks(hitlCode),
+    ...dualStacks({ core: hitlCode, langgraph: hitlLgCode, aiSdk: hitlSdkCode }),
     doc: hitlDoc,
     runtime: 'hand-written',
     fixtures: { ok: hitlOk, fail: hitlFailSilent },
@@ -271,7 +325,7 @@ export const scenarios: Scenario[] = [
     id: 'cost-budget',
     title: '成本预算',
     section: '组合与进阶',
-    ...singleFileStacks(costCode),
+    ...dualStacks({ core: costCode, langgraph: costLgCode, aiSdk: costSdkCode }),
     doc: costDoc,
     runtime: 'hand-written',
     // 本页只有 silent 一档失效（catalog §2 行 16 只有一个标签），fail 位绑专项档。

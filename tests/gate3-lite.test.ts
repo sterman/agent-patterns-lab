@@ -87,13 +87,15 @@ function closure(m: Manifest, entryKey: string): { keys: string[]; files: string
 }
 
 // 磁盘上的场景目录（每个目录自带 scenario.ts）。只用来和 registry 交叉核对，**不当分母**。
+// 双栈（K7）后 `stacks/<stack>/scenario.ts` 也是「目录里有个 scenario.ts」，但**栈不是页**。
+// 判据改成「有 doc.md 的目录才是页」：doc.md 是页级资产（两栈共用一份），栈目录没有它。
 function pageDirs(): string[] {
   const out: string[] = []
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, entry.name)
       if (entry.isDirectory()) walk(p)
-      else if (entry.name === 'scenario.ts') out.push(dir)
+      else if (entry.name === 'doc.md') out.push(dir)
     }
   }
   walk(join(REPO, 'src/scenarios'))
@@ -133,13 +135,29 @@ describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自�
     expect(dirs.length, `磁盘上有 ${dirs.length} 个场景目录：\n${dirs.join('\n')}`).toBe(scenarios.length)
   })
 
-  it('handwritten:no-framework-import —— 每个手写页的源码都不得 import 框架 runtime', () => {
+  it('handwritten:no-framework-import —— 手写页**默认栈**的每个文件都不得 import 框架 runtime', () => {
     const handWritten = scenarios.filter((s) => s.runtime === 'hand-written')
     expect(handWritten.length).toBe(17) // 分母来自 registry
     const FORBIDDEN = /@langchain\/langgraph|runtime\/framework|worker-framework/
     for (const s of handWritten) {
-      const hit = s.code.match(FORBIDDEN)
-      expect(hit?.[0], `手写页 ${s.id} 的源码 import 了框架 runtime（命中 «${hit?.[0]}»）`).toBeUndefined()
+      // 双栈后逐**文件**扫，不看投影出来的单份 `s.code`：栈多文件时只扫入口会漏掉依赖文件。
+      for (const [rel, text] of Object.entries(s.stacks[s.defaultStack].files)) {
+        const hit = text.match(FORBIDDEN)
+        expect(hit?.[0], `手写页 ${s.id} 的默认栈文件 ${rel} import 了框架 runtime（命中 «${hit?.[0]}»）`).toBeUndefined()
+      }
+    }
+  })
+
+  // 双栈（K7）后的新不变量：迁移过的栈（入口在 `stacks/` 下）里，**只有 langgraph 栈**能引 langgraph；
+  // ai-sdk 栈引了框架 = 假双栈（两条路径其实是同一份实现）。
+  it('stack:framework-owner —— 迁移过的栈里只有 langgraph 栈可以 import @langchain/langgraph', () => {
+    const migrated = scenarios.filter((s) => s.stacks[s.defaultStack].entry.startsWith('stacks/'))
+    expect(migrated.length, '迁移过的页一页都没有：这条门的分母为 0，等于什么都没守').toBeGreaterThan(0)
+    for (const s of migrated) {
+      for (const [stackId, stack] of Object.entries(s.stacks)) {
+        const importsLg = Object.values(stack.files).some((t) => /@langchain\/langgraph/.test(t))
+        expect(importsLg, `${s.id}/${stackId}: 栈 ${stackId} ${importsLg ? '引了' : '没引'} langgraph`).toBe(stackId === 'langgraph')
+      }
     }
   })
 
@@ -151,9 +169,13 @@ describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自�
     }
   })
 
-  it('marker-premise —— 页面源码/文档里不出现框架字节标记（否则 ③ 字节层会假红）', () => {
+  it('marker-premise —— 页面源码（含每个栈的每个文件）/文档里不出现框架字节标记（否则 ③ 字节层会假红）', () => {
     for (const s of scenarios) {
-      expect(s.code.includes(FRAMEWORK_MARKER), `${s.id} 的 scenario.ts 文本含 ${FRAMEWORK_MARKER}`).toBe(false)
+      for (const [stackId, stack] of Object.entries(s.stacks)) {
+        for (const [rel, text] of Object.entries(stack.files)) {
+          expect(text.includes(FRAMEWORK_MARKER), `${s.id}/${stackId} 的 ${rel} 文本含 ${FRAMEWORK_MARKER}`).toBe(false)
+        }
+      }
       expect(s.doc.includes(FRAMEWORK_MARKER), `${s.id} 的 doc.md 文本含 ${FRAMEWORK_MARKER}`).toBe(false)
     }
   })

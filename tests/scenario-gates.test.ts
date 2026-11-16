@@ -273,14 +273,28 @@ describe('scenario:no-maxsteps-in-source —— 页面源码里不许出现 maxS
 
   // §1.2：分母由**被保护对象**决定，不由扫描器自己报。
   // 「扫了 N 个文件」若只断言 N > 0，扫描器少扫一页（或扫了个空目录）照样绿 —— 自证不了任何事。
-  // 这里 N 从 registry 取：页数 == 扫到的非夹具源文件数，且每个 registry 页自己的 scenario.ts
-  // 必须真的在扫描集合里（多扫、少扫、改名三种漂移都红）。
-  it(`扫了 ${files.length} 个页面源码文件 = registry 页数`, () => {
-    const pageIds = scenarios.map((s) => s.id)
-    expect(files.length, `扫到的非夹具源文件数与 registry 页数 ${pageIds.length} 不等：多扫一页 = 有页没登记，少扫一页 = 扫描器漏页`).toBe(pageIds.length)
-    for (const id of pageIds) {
-      expect(files.some((f) => f.endsWith(`/${id}/scenario.ts`)), `registry 页 ${id} 的 scenario.ts 没被扫到（静态门漏页）`).toBe(true)
+  // 分母仍然由**被保护对象**决定，但双栈（K7）后一页不再只有一份源码：
+  // 页根 `scenario.ts`（两栈共用的业务核心）+ 每栈自己的 `stacks/<stack>/scenario.ts`。
+  // 所以判据从「文件数 == 页数」换成「扫描集合 ⊇ 每页登记的每一个栈文件，且没有漏登记的散落文件」：
+  //   · 少一页 / 少一栈 / 栈里多了个没人登记的文件，三种漂移都红；
+  //   · 每个 registry 页的页根 scenario.ts 仍必须被扫到（静态门漏页照样红）。
+  it(`扫了 ${files.length} 个页面源码文件 = registry 登记的页根 + 栈文件全集`, () => {
+    const expected = new Set<string>()
+    for (const s of scenarios) {
+      const rootFile = files.find((f) => f.endsWith(`/${s.id}/scenario.ts`))
+      expect(rootFile, `registry 页 ${s.id} 的页根 scenario.ts 没被扫到（静态门漏页）`).toBeTruthy()
+      const pageDir = String(rootFile).replace(/\/scenario\.ts$/, '')
+      expected.add(String(rootFile))
+      for (const [stackId, stack] of Object.entries(s.stacks)) {
+        for (const rel of Object.keys(stack.files)) {
+          const full = `${pageDir}/${rel}`
+          expect(files, `${s.id}/${stackId}: 栈文件 ${rel} 没被扫到（静态门漏栈）`).toContain(full)
+          expected.add(full)
+        }
+      }
     }
+    const stray = files.filter((f) => !expected.has(f))
+    expect(stray, `扫描集合里有 ${stray.length} 个没人登记的文件：多出来的源码 = 有实现没进 registry`).toEqual([])
   })
 
   it('扫到的页面源码里没有 maxSteps', () => {

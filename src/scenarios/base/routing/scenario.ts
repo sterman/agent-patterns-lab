@@ -6,22 +6,22 @@ interface Ctx {
 }
 
 // 输入是工单系统里的一张真实工单（字段：工单号 / 渠道 / 会员等级 / SLA 剩余 / 正文）。
-const TICKET = [
+export const TICKET = [
   '工单 CS-88213｜渠道：App 在线客服｜会员等级：金卡｜SLA 剩余：3h40m',
   '正文：8 月 3 日续费年度会员被扣了两次（两笔 299 元，订单号 20260803093017 / 20260803093102），',
   '我只下单一次，申请把多扣的那笔退回原支付卡。',
 ].join('\n')
 
 // 三条处理线各有专属提示词与硬约束 —— 分流的价值全在这里：走对线才有专属约束。
-const ROUTES = {
+export const ROUTES = {
   refund: '退款工单线（重复扣款 / 取消订单 / 发票冲红）',
   logistics: '物流线（查件、改地址、催发货）',
   tech: '技术线（App 闪退、登录异常、支付失败但未扣款）',
 } as const
 
-type Route = keyof typeof ROUTES
+export type Route = keyof typeof ROUTES
 
-const HANDLERS: Record<Route, string> = {
+export const HANDLERS: Record<Route, string> = {
   refund: [
     '你在退款工单线，处理下面这张工单。',
     '输出格式：第一行「退款工单已建 ticket=<工单号>」，第二行一句客户可见的处理说明（≤40 字）。',
@@ -37,7 +37,7 @@ const HANDLERS: Record<Route, string> = {
   ].join('\n'),
 }
 
-const classifyPrompt = () =>
+export const classifyPrompt = () =>
   [
     '你是客服中台的工单分流器，输入是工单系统里的一张待派单工单（字段：工单号｜渠道｜会员等级｜SLA 剩余｜正文）。',
     `可选队列：${(Object.keys(ROUTES) as Route[]).map((id) => `${id} = ${ROUTES[id]}`).join('；')}。`,

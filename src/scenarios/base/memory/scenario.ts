@@ -8,12 +8,12 @@ interface Ctx {
   llm: (prompt: string) => Promise<string>
 }
 
-const WINDOW = 2 // 上下文里只放得下 2 条记忆
+export const WINDOW = 2 // 上下文里只放得下 2 条记忆
 // 只演示**最近 4 轮**：mock 档两档分别是 2 轮 / 4 轮，全在范围内 → 事件流逐字节不变；
 // 而 live 档模型对「切分对话历史」会吐任意长度的历史（实测一口气 13 行以上），
 // 不设上限就会把 40 步预算吃光（实测 live ok 档 steps-over-max，页面以 error 收场）。
 // 本页的教学点是「没有淘汰策略」，与历史有多长无关，所以按最近 N 轮截断。
-const MAX_TURNS = 4
+export const MAX_TURNS = 4
 const QUESTION = '退货政策是什么'
 
 // 输入：客户档案 + 客服会话原文（真实字段形态：客户说什么、客服答什么）。
@@ -24,20 +24,20 @@ const CONVERSATION = [
   '客服：7 天无理由退，运费我们承担。',
 ].join('\n')
 
-const splitPrompt = () => [
+export const splitPrompt = () => [
   '你是客服会话归档器。把下面的对话按「客户一句 + 客服一句」切成一问一答的轮次，',
   '一行一轮，格式「问：<客户原话>|答：<客服原话>」；不要总结、不要补全、不要加轮次编号。',
   `对话原文：\n${CONVERSATION}`,
 ].join('\n')
 
 // 每轮只抽「客户明确说过、下次还用得上」的事实；客服的承诺不算客户偏好。
-const extractPrompt = (turn: string) => [
+export const extractPrompt = (turn: string) => [
   `提炼要点：${turn}`,
   '你是客服记忆库的写入器：只抽客户明确说过的、下次对话还用得上的事实，一行一条，格式「类型：事实」，≤20 字。',
   '禁止项：不许推断、不许把客服的承诺写成客户偏好、不许合并两条事实。',
 ].join('\n')
 
-const answerPrompt = (memories: string) => [
+export const answerPrompt = (memories: string) => [
   `根据记忆回答：${memories}｜问题：${QUESTION}`,
   '你是客服助理：只用记忆里的事实回答，记忆里没有就说「需要确认」；≤30 字，禁止编造条款与时效。',
 ].join('\n')

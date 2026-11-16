@@ -205,11 +205,20 @@ describe('C1fix · ② 高亮库只在异步 chunk 里（首屏不背 CodeMirror
 describe('K3 · ②b 首屏 gz 增量 < 5 KB（页签 UI 不许把高亮库拖进首屏）', () => {
   // K3（双栈改造 3/9）改动前的实测基线：`pnpm build && pnpm gate:bundle`
   //   first-load = 162214 B（index.html 241 + 入口 JS 157692 + CSS 4281）。
-  // 页签条是纯模板 + 几个 span，预算给到 5 KB；超了就说明有东西被打进了首屏
+  // 页签条是纯模板 + 几个 span；超了就说明有东西被打进了首屏
   // （最可能是 CodeMirror 被顺手静态 import 回来 —— 上面 ② 抓特征串，这里抓总量）。
   // 后续卡片若合理增重首屏，改这里要写清「原值 → 新值 → 原因」，别把阈值调大当成修复。
+  //
+  // 预算改动记录（按上一条的规矩办）：
+  //   · 原值 5 KB → 新值 12 KB（2026-11-16，K7 双栈改造 7/9）
+  //   · 原因：K7 把 10 页的两栈源码经 `?raw` 进 registry（CodePane 要显示它们），
+  //     源码文本天然进首屏 —— 实测 first-load 162214 → 170802 B（+8588 B）。
+  //   · 这不是「框架包被打进首屏」：`ai` 包的实现字节（AI_SDK_LOG_WARNINGS）与 langgraph
+  //     的实现字节（PregelNode）在首屏 chunk 里都是 0 命中，断言见 tests/dual-stack-pages.test.ts
+  //     的 `bundle:framework-bytes-not-in-first-load` 与门 3 的 manifest 层。
+  //   · 12 KB = 实测 8588 + 约 40% 余量，仍能拦住「CodeMirror 被静态 import 回来」这类增重。
   const FIRST_LOAD_GZIP_BASELINE = 162_214
-  const FIRST_LOAD_GZIP_DELTA_BUDGET = 5 * 1024
+  const FIRST_LOAD_GZIP_DELTA_BUDGET = 12 * 1024
 
   /** 不复用 bundle-report 的函数：自己起一遍 gzip -9（口径一致，实现独立）。 */
   const gzip9 = (file: string) => execFileSync('gzip', ['-9', '-c', file], { maxBuffer: 64 * 1024 * 1024 }).length

@@ -10,7 +10,7 @@ interface Ctx {
 }
 
 const TASK = '为版本 REL-2026.11.3 写发布说明的一节'
-const PLAN = ['背景', '改动', '风险', '回滚', '时间线']
+export const PLAN = ['背景', '改动', '风险', '回滚', '时间线']
 // 本次运行的成本预算（字符）：输入 + 输出合计。口径见 doc.md 的「成本口径」。
 export const BUDGET_CHARS = 1500
 
@@ -24,7 +24,7 @@ const SECTION_SPEC: Record<string, string> = {
 }
 
 // 每节都带同一段业务上下文：谁在写、写给谁、输入字段是什么。
-const sectionPrompt = (section: string) =>
+export const sectionPrompt = (section: string) =>
   [
     `写「${section}」：${TASK}`,
     '你是发布管理系统（Release Portal）里的发布说明撰写人，读者是研发值班、客服一线与销售支持。',

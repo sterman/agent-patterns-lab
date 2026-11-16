@@ -18,7 +18,7 @@ const RESUME = [
   '技能：Kafka、Flink、数仓建模、SQL、Python',
 ].join('\n')
 
-const PROMPT = [
+export const PROMPT = [
   '你是招聘系统的简历解析器。把下面的简历正文抽成候选人档案，只输出一个 JSON 对象，不要解释、不要加代码围栏。',
   'schema（键名必须全小写、不许改名、不许增删键）：{"name": string, "years": number, "skills": string[]}',
   '取值规则：years = 从第一段工作经历到今天的整年数；skills 只收「技能：」后面列出的词，按原文顺序。',
