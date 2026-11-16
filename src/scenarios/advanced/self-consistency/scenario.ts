@@ -14,7 +14,7 @@ interface Ctx {
 }
 
 const QUESTION = '库存 120 件、每天卖 7 件，第几天会低于 10 件？只回答数字。'
-const SAMPLES = 3
+export const SAMPLES = 3
 const STOCK = 120
 const PER_DAY = 7
 const THRESHOLD = 10
@@ -35,24 +35,37 @@ const BRIEF = [
 
 const samplePrompt = (i: number) => [`采样 #${i}/${SAMPLES}：${QUESTION}`, BRIEF].join('\n')
 
-export default async function run(ctx: Ctx) {
-  const votes: string[] = []
-  for (let i = 1; i <= SAMPLES; i++) {
-    const ans = (await ctx.llm(samplePrompt(i))).trim()
-    votes.push(ans)
-    ctx.emit({ type: 'step', name: `采样 ${i}：${ans}` })
-    // 前两票一致就早停 —— 采样次数本身就是这页最该被看见的数字。
-    if (votes.length === 2 && votes[0] === votes[1]) break
-  }
-  // 这页的判据是「全票一致才收」：2:1 也算分裂，结论会取决于先抽到哪一票。
-  // mock 档（固定 fixture）分票就是致命错误；live 档分票是模型的采样差异 → 记证据后降级成 live-drift。
+// ---- 两栈共用的业务核心 ----
+
+/** 早停判据：前两票一致就不再抽（采样次数本身就是这页最该被看见的数字）。 */
+export const earlyStop = (votes: string[]) => votes.length === 2 && votes[0] === votes[1]
+
+/** 还要继续采样吗？两票一致 = 停；抽满 SAMPLES = 停。 */
+export const shouldContinue = (votes: string[]) => !earlyStop(votes) && votes.length < SAMPLES
+
+/** 一次采样：采样序号进 prompt，多样性只由 prompt 决定（不用闭包计数器）。 */
+export const sample = async (ctx: Ctx, i: number) => {
+  const ans = (await ctx.llm(samplePrompt(i))).trim()
+  ctx.emit({ type: 'step', name: `采样 ${i}：${ans}` })
+  return ans
+}
+
+/**
+ * 收尾裁决：全票一致才收 —— 2:1 也算分裂（结论会取决于先抽到哪一票）。
+ * mock 档（固定 fixture）分票就是致命错误；live 档分票是模型的采样差异 → 记证据后降级成 live-drift。
+ */
+export const finalize = (ctx: Ctx, votes: string[]) => {
   const agreed = votes.every((v) => v === votes[0])
   if (!agreed) ctx.emit({ type: 'guard.block', rule: 'vote-disagreement' })
   ctx.expect(agreed, 'vote-disagreement', `票=${votes.join('/')}（结论由先抽到的那一票决定，不由证据决定）`)
+  return agreed
+}
 
-  // 全票一致 ≠ 答案正确：样本相关时，同一个错答案会被原样复述几遍（silent 侧）。
-  // 投票器手里没有独立信号，只能靠一道**不依赖模型**的质量门兜底 ——
-  // 用算式复算「第几天低于 10 件」，对不上就留类型化证据，然后照常收尾（completed）。
+/**
+ * 一致之后还要过算式复核：全票一致 ≠ 答案正确（样本相关时同一个错答案会被复述几遍）。
+ * 投票器手里没有独立信号，只能靠一道**不依赖模型**的质量门兜底。
+ */
+export const audit = (ctx: Ctx, votes: string[]) => {
   const consensus = Number(votes[0])
   const expected = firstDayBelow()
   if (!Number.isFinite(consensus) || consensus !== expected) {
@@ -61,4 +74,15 @@ export default async function run(ctx: Ctx) {
     return
   }
   ctx.emit({ type: 'note', text: `marker:self-consistency 票=${votes[0]}×${votes.length}` })
+}
+
+export default async function run(ctx: Ctx) {
+  const votes: string[] = []
+  for (let i = 1; i <= SAMPLES; i++) {
+    votes.push(await sample(ctx, i))
+    // 前两票一致就早停 —— 采样次数本身就是这页最该被看见的数字。
+    if (earlyStop(votes)) break
+  }
+  if (!finalize(ctx, votes)) return
+  audit(ctx, votes)
 }

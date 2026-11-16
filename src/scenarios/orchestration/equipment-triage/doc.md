@@ -8,7 +8,7 @@ injected_globals: [] # 本页不用 Date / Math，无注入全局
 cost:
   unit: char-ratio
   measured: false
-  range: [2.3, 2.4] # mock 实跑：ok 693/296=2.3 / failSilent 699/296=2.4，区间取两档 [min, max]，可复算依据见「成本口径」
+  range: [1.8, 2.1] # mock 实跑：ok 776/379=2.0 / failSilent 782/379=2.1（fail 694/379=1.8 不进区间：收束方式是 error），可复算依据见「成本口径」
   source: mock-fixtures
 sources:
   - url: https://langchain-ai.github.io/langgraph/concepts/persistence/
@@ -73,23 +73,37 @@ prompt，而是**台账与检查点是同一份状态的两种视图**——台�
 - 对照页 15 durable-run：同一类检查点，那一页的坏法是「整轮重跑」，本页的坏法更隐蔽——
   重跑的是恢复分支里那一次领料，其余步骤都「看起来」没重跑。
 
+## 数据面：历史工单与样本台账真读哪里
+
+报警接入之后先取**真证据**，三条都限定在本页声明的数据集内：
+
+- **`ctx.retrieve({dataset:'samples', query:<报警文本>, topK:3})`**：找相似历史工单。种子四集里没有设备台账域，
+  `samples` 是唯一**可写**的演示集（增量导入能上传自己的设备资料），所以本页读它；命中为空 = 这台设备没有历史，
+  走「无历史处理记录」分支，**不编造**（空结果分支在 live 档可复现）。
+- **`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'samples', limit:5}})`**：列样本台账里已经导入的
+  设备/工单文档（命名查询，页面不拼 SQL）。
+- **工具白名单**：诊断信封里的 `lookup` 由模型点名要查哪个历史工具，但页面只认 `SCOPE.tools` 里的名字 ——
+  未声明 → `guard.block{rule:'scope:tool-not-allowed:<name>'}` + 终止。「模型点名了一个页面没有的能力」
+  必须变成类型化证据，而不是一次普通工具异常。
+- **dataset 越界** → `note{text:'scope:dataset-violation:<name>'}` + 抛错（服务端同码 403）。
+
 ## 成本口径
 
-口径是**步进放大（字符比）**：分母钉死为本页第一次调用（诊断）的字符和 214 + 82 = 296，
+口径是**步进放大（字符比）**：分母钉死为本页第一次调用（诊断）的字符和 297 + 82 = 379，
 分子为整轮 run 的 `llm.call.promptChars` 与 `llm.result.outputChars` 总和，
 由 `costRatio(events)` 唯一实现、可由事件流复算。本页没有 `oneshot` 基线，只报 `stepRatio`。
 
 | 档 | 调用数 | promptChars | outputChars | 合计 | 步进放大 |
 |---|---|---|---|---|---|
-| ok | 2 | 502 | 191 | 693 | 693 ÷ 296 = 2.3 |
-| failSilent | 2 | 502 | 197 | 699 | 699 ÷ 296 = 2.4 |
+| ok | 2 | 585 | 191 | 776 | 776 ÷ 379 = 2.0 |
+| failSilent | 2 | 585 | 197 | 782 | 782 ÷ 379 = 2.1 |
 
-区间写 `[2.3, 2.4]`：按 ok / failSilent 两档的 [min, max]。mechanism 档（检查点写成一句人话）
-更短，字符比 611 ÷ 296 = 2.1，不进区间——那一档的收束方式是 error。
+区间写 `[1.8, 2.1]`：按 ok / failSilent 两档的 [min, max]。mechanism 档（检查点写成一句人话）
+更短，字符比 694 ÷ 379 = 1.8，不进区间——那一档的收束方式是 error。
 
 **这页的成本主要不在模型**：两次调用合计不到七百字符，而一次重复领料占的是库存与产线时间。
 silent 档比 ok 多出来的不是字符（只多 6 个），是**一次真实的副作用**——字符比看不见副作用。
 
-ok 档用 22 步（含 `run.start`），预算 40 步，余量 18；silent 档 27 步（多一次领料与一次台账写），
+ok 档用 27 步（含 `run.start`），预算 40 步，余量 13；silent 档 31 步（多一次领料与一次台账写），
 mechanism 档 18 步（在检查点处收束）。三档都还在预算之内，但 silent 档已经用掉三分之二——
 副作用重放的次数再翻一倍就会撞上限。

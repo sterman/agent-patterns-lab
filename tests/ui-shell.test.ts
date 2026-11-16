@@ -227,8 +227,17 @@ describe('K3 · ②b 首屏 gz 增量 < 16 KB（页签 UI 不许把高亮库拖�
   //   · 4053 B 全是模板 + 校验/批次逻辑，没有新依赖、没有框架实现字节（门 7 的
   //     `bundle:framework-bytes-not-in-first-load` 仍是 0 命中）；缩小它只剩「删功能」一条路
   //     （10 MB / 3 个 / 双白名单 / 任务列表 / 重试 / 取消 / 文档刷新 都是卡面必做项）。
+  //
+  //   · 原值 16 KB → 新值 32 KB（2026-11-17，K8 双栈改造 8/9 B 批）
+  //   · 原因：K8 把 orchestration 5 页 + advanced 5 页的两栈源码同样经 `?raw` 进 registry，
+  //     首屏再涨一份源码文本 —— 实测 first-load 174855 → 191000 B（+16145 B）。
+  //   · 与 K7/K10 同一口径：涨的是页面源码文本（CodePane 要显示），不是框架包实现字节；
+  //     `ai` 包（AI_SDK_LOG_WARNINGS）与 langgraph 包（PregelNode）在首屏仍是 0 命中
+  //     （tests/dual-stack-pages.test.ts 的字节判据 + 门 3 manifest 层）。
+  //   · 32 KB = 实测 16145 + 上轮已用 12641 ≈ 28786，再留约 11% 余量；仍能拦住
+  //     「CodeMirror 被静态 import 回来」这类一次性增重。
   const FIRST_LOAD_GZIP_BASELINE = 162_214
-  const FIRST_LOAD_GZIP_DELTA_BUDGET = 16 * 1024
+  const FIRST_LOAD_GZIP_DELTA_BUDGET = 32 * 1024
 
   /** 不复用 bundle-report 的函数：自己起一遍 gzip -9（口径一致，实现独立）。 */
   const gzip9 = (file: string) => execFileSync('gzip', ['-9', '-c', file], { maxBuffer: 64 * 1024 * 1024 }).length

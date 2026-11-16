@@ -20,44 +20,63 @@ const externalCheck = (draft: string) => {
   return { passed: missing.length === 0, missing }
 }
 
-export default async function run(ctx: Ctx) {
-  // 第一步：这个任务有没有外部可核验的判据？由模型读任务卡回答。
-  // 判据来源决定后面用哪把尺子 —— 这一步本身就是 reflection 最容易被跳过的一步。
+// ---- 两栈共用的业务核心 ----
+
+/** 第 0 步：先选尺子。判据只认两处 —— 任务卡上明文写的验收条款、或仓库里的自动化测试。 */
+export const chooseRuler = async (ctx: Ctx) => {
   const verdict = (await ctx.llm(judgePrompt())).trim()
   const hasExternal = verdict.startsWith('有')
   ctx.emit({ type: 'note', text: `裁判信号源：${hasExternal ? '外部校验' : '同源自评'}` })
+  return hasExternal
+}
 
-  let draft = await ctx.llm(draftPrompt())
-  let round = 0
-  // 循环的唯一出口是**裁判判通过**：这里没有「最多改 N 轮」这类兜底上限。
-  // 兜底会把终止条件从裁判偷偷挪到运行时 —— 有外部判据时看不出差别，
-  // 没有外部判据、自评又永不判通过时（fail 档），能刹住它的就只剩运行时的步数预算。
-  for (; ; round++) {
-    if (hasExternal) {
-      // 外部尺子：稿子里缺什么，规则说了算。
-      const v = externalCheck(draft)
-      ctx.emit({ type: 'note', text: `外部校验：${v.passed ? '通过' : `缺 ${v.missing.join('/')}`}` })
-      if (v.passed) break
-    } else {
-      // 同源尺子：让生成它的同一个模型给自己打分。没有外部事实可核对。
-      const score = Number((await ctx.llm(selfScorePrompt(draft))).match(/score=(\d+)/)?.[1] ?? 0)
-      ctx.emit({ type: 'note', text: `自评 score=${score}` })
-      if (score >= 10) break
-    }
-    draft = await ctx.llm(revisePrompt(draft))
+export const draftOf = (ctx: Ctx) => ctx.llm(draftPrompt())
+
+/**
+ * 评一轮：**这是本页唯一的分叉点** —— 有外部判据就问规则，没有就问写稿的同一个模型。
+ * 返回「这一轮过没过」；顺带把判定依据写进事件流（外部校验缺什么 / 自评几分）。
+ */
+export const judgeRound = async (ctx: Ctx, hasExternal: boolean, draft: string) => {
+  if (hasExternal) {
+    // 外部尺子：稿子里缺什么，规则说了算。
+    const v = externalCheck(draft)
+    ctx.emit({ type: 'note', text: `外部校验：${v.passed ? '通过' : `缺 ${v.missing.join('/')}`}` })
+    return v.passed
   }
+  // 同源尺子：让生成它的同一个模型给自己打分。没有外部事实可核对。
+  const score = Number((await ctx.llm(selfScorePrompt(draft))).match(/score=(\d+)/)?.[1] ?? 0)
+  ctx.emit({ type: 'note', text: `自评 score=${score}` })
+  return score >= 10
+}
 
+export const revise = (ctx: Ctx, draft: string) => ctx.llm(revisePrompt(draft))
+
+/** 收尾：有外部判据 = 外部校验通过；只有自评 = 再看一眼外部判据，不许把满分当合格。 */
+export const finalize = (ctx: Ctx, hasExternal: boolean, draft: string, round: number) => {
   if (hasExternal) {
     ctx.emit({ type: 'note', text: `marker:reflection 外部校验通过 轮=${round}` })
     return
   }
-
   ctx.emit({ type: 'note', text: `marker:reflection 同源自评 轮=${round}` })
   // 质量门（silent）：自评说满分，外部判据却说稿子不合格 ——
   // 这一轮里同源裁判没有提供任何信号，流程却一路 completed。
   if (!externalCheck(draft).passed) {
     ctx.emit({ type: 'guard.block', rule: 'quality-gate:self-judge-no-signal' })
   }
+}
+
+export default async function run(ctx: Ctx) {
+  const hasExternal = await chooseRuler(ctx)
+  let draft = await draftOf(ctx)
+  let round = 0
+  // 循环的唯一出口是**裁判判通过**：这里没有「最多改 N 轮」这类兜底上限。
+  // 兜底会把终止条件从裁判偷偷挪到运行时 —— 有外部判据时看不出差别，
+  // 没有外部判据、自评又永不判通过时（fail 档），能刹住它的就只剩运行时的步数预算。
+  for (;; round++) {
+    if (await judgeRound(ctx, hasExternal, draft)) break
+    draft = await revise(ctx, draft)
+  }
+  finalize(ctx, hasExternal, draft, round)
 }
 
 // 第 0 步：先选尺子。判据只认两处 —— 任务卡上明文写的验收条款、或仓库里的自动化测试。

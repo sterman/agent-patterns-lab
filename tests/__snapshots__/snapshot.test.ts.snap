@@ -15,12 +15,12 @@ exports[`门 2 · 沙箱注入物（跨机器常量） > 默认 now/seed：Date 
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > complaint-triage messages 1`] = `
 [
-  "0|user|3|-|272|0|-|-|main|0",
-  "1|assistant|4|0|48|0|-|-|main|0",
-  "2|user|9|1|458|0|-|-|main|0",
-  "3|assistant|10|2|173|0|-|-|main|0",
-  "4|system|15|3|85|0|-|human-gate|main|0",
-  "5|user|16|4|2|0|-|human|main|0",
+  "0|user|7|-|272|0|-|-|main|0",
+  "1|assistant|8|0|48|0|-|-|main|0",
+  "2|user|13|1|458|0|-|-|main|0",
+  "3|assistant|14|2|173|0|-|-|main|0",
+  "4|system|19|3|85|0|-|human-gate|main|0",
+  "5|user|20|4|2|0|-|human|main|0",
 ]
 `;
 
@@ -58,14 +58,14 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > durable-run mess
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > equipment-triage messages 1`] = `
 [
-  "0|tool|3|-|52|0|tool-1|device-history|main|0",
-  "1|user|6|-|214|0|-|-|main|0",
-  "2|assistant|7|1|82|0|-|-|main|0",
-  "3|tool|11|2|37|0|tool-2|parts-stock|main|0",
-  "4|tool|15|2|69|0|tool-3|issue-parts|main|0",
-  "5|user|22|2|288|0|-|-|main|0",
-  "6|assistant|23|5|109|0|-|-|main|0",
-  "7|tool|29|6|98|0|tool-4|dispatch-work-order|main|0",
+  "0|user|6|-|297|0|-|-|main|0",
+  "1|assistant|7|0|82|0|-|-|main|0",
+  "2|tool|11|1|52|0|tool-1|device-history|main|0",
+  "3|tool|14|1|37|0|tool-2|parts-stock|main|0",
+  "4|tool|18|1|69|0|tool-3|issue-parts|main|0",
+  "5|user|25|1|288|0|-|-|main|0",
+  "6|assistant|26|5|109|0|-|-|main|0",
+  "7|tool|32|6|98|0|tool-4|dispatch-work-order|main|0",
 ]
 `;
 
@@ -142,12 +142,12 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > orchestrator-wor
 [
   "0|user|2|-|203|0|-|-|main|0",
   "1|assistant|3|0|8|0|-|-|main|0",
-  "2|user|10|1|155|0|-|-|worker-action|1",
-  "3|assistant|11|2|8|0|-|-|worker-action|1",
-  "4|user|17|3|157|0|-|-|worker-cause|2",
-  "5|assistant|18|4|3|0|-|-|worker-cause|2",
-  "6|user|24|5|151|0|-|-|worker-outline|3",
-  "7|assistant|25|6|7|0|-|-|worker-outline|3",
+  "2|user|10|1|151|0|-|-|worker-outline|1",
+  "3|assistant|11|2|7|0|-|-|worker-outline|1",
+  "4|user|18|3|157|0|-|-|worker-cause|3",
+  "5|assistant|19|4|3|0|-|-|worker-cause|3",
+  "6|user|26|5|155|0|-|-|worker-action|5",
+  "7|assistant|27|6|8|0|-|-|worker-action|5",
 ]
 `;
 
@@ -164,16 +164,16 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > parallelization 
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > procurement-sourcing messages 1`] = `
 [
-  "0|user|3|-|334|0|-|-|main|0",
-  "1|assistant|4|0|199|0|-|-|main|0",
-  "2|user|7|1|334|0|-|-|main|0",
-  "3|assistant|8|2|166|0|-|-|main|0",
-  "4|user|11|3|334|0|-|-|main|0",
-  "5|assistant|12|4|164|0|-|-|main|0",
-  "6|tool|17|5|48|0|tool-1|check-credit|main|0",
-  "7|system|20|5|51|0|-|human-gate|main|0",
-  "8|user|21|7|2|0|-|human|main|0",
-  "9|tool|24|5|77|0|tool-2|issue-po|main|0",
+  "0|user|6|-|334|0|-|-|main|0",
+  "1|assistant|7|0|199|0|-|-|main|0",
+  "2|user|10|1|334|0|-|-|main|0",
+  "3|assistant|11|2|166|0|-|-|main|0",
+  "4|user|14|3|334|0|-|-|main|0",
+  "5|assistant|15|4|164|0|-|-|main|0",
+  "6|tool|20|5|48|0|tool-1|check-credit|main|0",
+  "7|system|23|5|51|0|-|human-gate|main|0",
+  "8|user|24|7|2|0|-|human|main|0",
+  "9|tool|27|5|77|0|tool-2|issue-po|main|0",
 ]
 `;
 
@@ -192,11 +192,10 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > prompt-chaining 
 
 exports[`门 2 · 消息域结构（每页 messages 摘要） > rag messages 1`] = `
 [
-  "0|user|2|-|308|0|-|-|main|0",
-  "1|assistant|3|0|14|0|-|-|main|0",
-  "2|tool|7|1|38|0|tool-1|search_kb|main|0",
-  "3|user|11|1|315|0|-|-|main|0",
-  "4|assistant|12|3|11|0|-|-|main|0",
+  "0|user|3|-|359|0|-|-|main|0",
+  "1|assistant|4|0|49|0|-|-|main|0",
+  "2|user|11|1|448|0|-|-|main|0",
+  "3|assistant|12|2|11|0|-|-|main|0",
 ]
 `;
 
@@ -248,8 +247,8 @@ exports[`门 2 · 消息域结构（每页 messages 摘要） > supervisor messa
 [
   "0|user|3|-|234|0|-|-|main|0",
   "1|assistant|4|0|13|0|-|-|main|0",
-  "2|user|11|1|149|0|-|-|writer|2",
-  "3|assistant|12|2|2|0|-|-|writer|2",
+  "2|user|9|1|149|0|-|-|main|0",
+  "3|assistant|10|2|2|0|-|-|main|0",
 ]
 `;
 
@@ -332,6 +331,19 @@ tools: [] # 本页不引第三方库
 - 对照页 10 hitl：那一页的失效是审批疲劳（全过）；本页的失效是**绕开审批**（自述审批人）。
   一个是闸门开着，一个是闸门被拆了。
 
+## 数据面：分诊前先看历史与文档
+
+分诊不是「凭客诉文本猜队列」——先取三份真证据，全部限定在本页声明的数据集（\`customer-complaints\`）内：
+
+- **\`ctx.retrieve({dataset:'customer-complaints', query:<客诉描述>, topK:3})\`**：历史同类客诉（语义近邻）。
+  命中可以为空：真库里就是可能没有同类单，页面只把条数写进事件流，不写正文。
+- **\`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'customer-complaints', limit:5}})\`**：
+  同类处理文档（命名查询，页面不拼 SQL），给出「这类问题历史上按什么口径处理」的落点。
+- **\`ctx.kg.neighbors({dataset:'customer-complaints', node:'1'})\`**：客诉节点的关联子图。
+  当前真库 \`kg_node\` 是空表 → 恒返回空邻居，页面的「空 = 走人工经验」分支因此是可复现的正常结局；
+  桩也不编造节点（桩里冒出 live 永远不会出现的图，就是伪造证据）。
+- **越界就是 403**：数据集不在 \`SCOPE.datasets\` 里 → \`note{text:'scope:dataset-violation:<name>'}\` + 抛错。
+
 ## 成本口径
 
 口径是**步进放大（字符比）**：分母钉死为每档第一次调用（分诊）的字符和——ok / mechanism 档是
@@ -351,7 +363,7 @@ tools: [] # 本页不引第三方库
 签一次字。字符比看不见人时——这也是本页坚持「审批必须是真 \`hitl.answer\`」的原因：
 一旦用自述审批换掉它，省下的正是这页唯一贵的东西。
 
-ok 档用 14 步（含 \`run.start\`），预算 40 步，余量 26；silent 档 16 步，mechanism 档 12 步
+ok 档用 20 步（含 \`run.start\`），预算 40 步，余量 20；silent 档 22 步，mechanism 档 18 步
 （在抛错前收束），三档都离预算上限很远。"
 `;
 
@@ -548,7 +560,7 @@ injected_globals: [] # 本页不用 Date / Math，无注入全局
 cost:
   unit: char-ratio
   measured: false
-  range: [2.3, 2.4] # mock 实跑：ok 693/296=2.3 / failSilent 699/296=2.4，区间取两档 [min, max]，可复算依据见「成本口径」
+  range: [1.8, 2.1] # mock 实跑：ok 776/379=2.0 / failSilent 782/379=2.1（fail 694/379=1.8 不进区间：收束方式是 error），可复算依据见「成本口径」
   source: mock-fixtures
 sources:
   - url: https://langchain-ai.github.io/langgraph/concepts/persistence/
@@ -613,24 +625,38 @@ prompt，而是**台账与检查点是同一份状态的两种视图**——台�
 - 对照页 15 durable-run：同一类检查点，那一页的坏法是「整轮重跑」，本页的坏法更隐蔽——
   重跑的是恢复分支里那一次领料，其余步骤都「看起来」没重跑。
 
+## 数据面：历史工单与样本台账真读哪里
+
+报警接入之后先取**真证据**，三条都限定在本页声明的数据集内：
+
+- **\`ctx.retrieve({dataset:'samples', query:<报警文本>, topK:3})\`**：找相似历史工单。种子四集里没有设备台账域，
+  \`samples\` 是唯一**可写**的演示集（增量导入能上传自己的设备资料），所以本页读它；命中为空 = 这台设备没有历史，
+  走「无历史处理记录」分支，**不编造**（空结果分支在 live 档可复现）。
+- **\`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'samples', limit:5}})\`**：列样本台账里已经导入的
+  设备/工单文档（命名查询，页面不拼 SQL）。
+- **工具白名单**：诊断信封里的 \`lookup\` 由模型点名要查哪个历史工具，但页面只认 \`SCOPE.tools\` 里的名字 ——
+  未声明 → \`guard.block{rule:'scope:tool-not-allowed:<name>'}\` + 终止。「模型点名了一个页面没有的能力」
+  必须变成类型化证据，而不是一次普通工具异常。
+- **dataset 越界** → \`note{text:'scope:dataset-violation:<name>'}\` + 抛错（服务端同码 403）。
+
 ## 成本口径
 
-口径是**步进放大（字符比）**：分母钉死为本页第一次调用（诊断）的字符和 214 + 82 = 296，
+口径是**步进放大（字符比）**：分母钉死为本页第一次调用（诊断）的字符和 297 + 82 = 379，
 分子为整轮 run 的 \`llm.call.promptChars\` 与 \`llm.result.outputChars\` 总和，
 由 \`costRatio(events)\` 唯一实现、可由事件流复算。本页没有 \`oneshot\` 基线，只报 \`stepRatio\`。
 
 | 档 | 调用数 | promptChars | outputChars | 合计 | 步进放大 |
 |---|---|---|---|---|---|
-| ok | 2 | 502 | 191 | 693 | 693 ÷ 296 = 2.3 |
-| failSilent | 2 | 502 | 197 | 699 | 699 ÷ 296 = 2.4 |
+| ok | 2 | 585 | 191 | 776 | 776 ÷ 379 = 2.0 |
+| failSilent | 2 | 585 | 197 | 782 | 782 ÷ 379 = 2.1 |
 
-区间写 \`[2.3, 2.4]\`：按 ok / failSilent 两档的 [min, max]。mechanism 档（检查点写成一句人话）
-更短，字符比 611 ÷ 296 = 2.1，不进区间——那一档的收束方式是 error。
+区间写 \`[1.8, 2.1]\`：按 ok / failSilent 两档的 [min, max]。mechanism 档（检查点写成一句人话）
+更短，字符比 694 ÷ 379 = 1.8，不进区间——那一档的收束方式是 error。
 
 **这页的成本主要不在模型**：两次调用合计不到七百字符，而一次重复领料占的是库存与产线时间。
 silent 档比 ok 多出来的不是字符（只多 6 个），是**一次真实的副作用**——字符比看不见副作用。
 
-ok 档用 22 步（含 \`run.start\`），预算 40 步，余量 18；silent 档 27 步（多一次领料与一次台账写），
+ok 档用 27 步（含 \`run.start\`），预算 40 步，余量 13；silent 档 31 步（多一次领料与一次台账写），
 mechanism 档 18 步（在检查点处收束）。三档都还在预算之内，但 silent 档已经用掉三分之二——
 副作用重放的次数再翻一倍就会撞上限。"
 `;
@@ -1306,6 +1332,19 @@ S-C 单价低两毛，但迟 2 天，每迟一天 200 元，反被超过。逾�
 - 对照页 5 evaluator-optimizer：那一页讲「裁判必须拿到外部信号」；本页给出一个具体的外部信号长什么样
   （可复算的到厂成本公式），以及没有它时会发生什么（自评分最高的那家恰好最贵）。
 
+## 数据面：询价前的合同与资质
+
+询价之前先取两份真证据，都限定在本页声明的数据集（\`procurement\`）内：
+
+- **\`ctx.db.query({queryId:'documents-by-dataset', params:{dataset:'procurement', limit:5}})\`**：采购域文档
+  （合同 / 供应商资质），命名查询，页面不拼 SQL。
+- **\`ctx.retrieve({dataset:'procurement', query:'逾期 违约金 费率', topK:3})\`**：逾期与违约金条款 ——
+  到厂成本公式里的逾期费率（每件每天 0.25 元）是**合同口径**，不由模型给；检索只是把依据摆出来，
+  条数进事件流，正文不进快照。
+- **工具白名单**：\`check-credit\` / \`issue-po\` 都在 \`SCOPE.tools\` 里；任何未声明的工具名 →
+  \`guard.block{rule:'scope:tool-not-allowed:<name>'}\` + 终止。
+- **dataset 越界** → \`note{text:'scope:dataset-violation:<name>'}\` + 抛错（服务端同码 403）。
+
 ## 成本口径
 
 口径是**步进放大（字符比）**：分母钉死为每档第一次询价（S-A 分支）的字符和——
@@ -1325,7 +1364,7 @@ ok 档 334 + 200 = 534，silent 档 334 + 122 = 456（报价信封更短）；
 （S-A 比 S-B 多 2400 元到厂成本，还没算逾期交付的停线风险）。字符比看不见决策质量——
 这也是本页坚持「比价信号必须能由事件流复算」的原因。
 
-ok 档用 17 步（含 \`run.start\`），预算 40 步，余量 23；silent 档 18 步，mechanism 档 11 步
+ok 档用 22 步（含 \`run.start\`），预算 40 步，余量 18；silent 档 23 步，mechanism 档 15 步
 （在汇并处收束），三档都离预算上限很远。"
 `;
 
@@ -1427,7 +1466,7 @@ sources:
   - url: https://www.anthropic.com/engineering/contextual-retrieval
     kind: official
     assert: ["retrieval", "context", "grounding"]
-tools: [] # 检索工具 search_kb 是 scenario 里声明的页内工具，不引第三方库
+tools: [] # 本页不声明工具：检索走数据面 ctx.retrieve（真服务），不是「声明一个假工具再回显参数」
 ---
 
 ## 这个模式解决什么
@@ -1445,14 +1484,14 @@ RAG 的承诺不是「答得更好」，而是**答案能被材料核对**：回
 ## 什么时候会失败
 
 只要「检索命中率可测」这个前提不成立，RAG 就会**安静地**失效：不报错、不超时、状态干净。
-两档用的代码和问题完全一样，差别只在检索词改写的结果：
+两档用的代码和问题完全一样，差别只在检索计划的改写结果（查哪个库、拿什么词去查）：
 
-| 档 | 检索词 | 检索结果 | 事件流里看得到什么 |
+| 档 | 检索计划 | 命中情况 | 事件流里看得到什么 |
 |---|---|---|---|
-| \`ok\` | 带上「30 天」 | 片段里出现 30 这个数字 | \`marker:RAG 有据作答 数字=-\` → \`completed\`，无 \`guard.block\` |
-| \`failSilent\` | 只有「差旅报销」 | 片段里一个数字都没有，答案却仍写「30 天」 | \`guard.block{rule:'quality-gate:unsupported-by-retrieval'}\` + \`note{marker:RAG 无据作答 数字=30}\`，\`terminatedBy\` 仍是 \`completed\` |
+| \`ok\` | \`{"dataset":"contract-review","query":"差旅报销 提交时限"}\` | 命中种子条款，片段里没有回答里的任何数字（回答不带数字） | \`marker:RAG 有据作答 数字=-\` → \`completed\`，无 \`guard.block\` |
+| \`failSilent\` | \`{"dataset":"contract-review","query":"差旅报销"}\` | 片段里同样没有「30」，答案却仍写「30 天」 | \`guard.block{rule:'quality-gate:unsupported-by-retrieval'}\` + \`note{marker:RAG 无据作答 数字=30}\`，\`terminatedBy\` 仍是 \`completed\` |
 
-\`terminatedBy\` 表达不了这一档：两次调用都成功、工具返回正常、没有异常。
+\`terminatedBy\` 表达不了这一档：两次调用都成功、检索正常返回、没有异常。
 坏的东西在**依据链**里，不在执行状态里 —— 所以判据只能是把答案里的数字逐个拿回检索结果里数一遍，
 这正是 catalog §9.1 说的那类「安静地做错」。
 
@@ -1465,16 +1504,33 @@ RAG 的承诺不是「答得更好」，而是**答案能被材料核对**：回
 - **知识库带生效日期，检索按 as_of 过滤**：制度改版后旧条款还在索引里，按 \`as_of=工单创建时间\` 过滤，
   避免「答案有据，但依据的是已经作废的版本」。
 
+## 数据面：检索真连哪里
+
+检索**不是**页内工具，而是 runtime 注入的数据面 \`ctx.retrieve({dataset, query, topK})\`：
+
+- **真服务**：live 档打到 K6 的检索路由（pg + 向量服务，K5 种子语料四集：\`contract-review\` /
+  \`customer-complaints\` / \`procurement\` / \`samples\`）；mock 档走同一形状的确定性桩（块文本固定、query 只回声），
+  所以结构快照钉得住，而「桩不是检索器」这句话写在了 runtime 里。
+- **dataset 映射**：本页问的是制度条款（《员工手册》《差旅管理办法》），四集里唯一的条款/制度文本形态是
+  \`contract-review\`，于是把「政策条款库」映射到它；生产换自己的制度库时改 \`scenario.ts\` 的 \`SCOPE.datasets\`
+  一处，\`registry.datasets\` 与它是同一份（双向闭合测试钉着）。
+- **越界就是 403**：检索库不在 \`SCOPE.datasets\` 里 → 先发 \`note{text:'scope:dataset-violation:<name>'}\`
+  再抛 \`dataset-not-allowed\`（live 档服务端同码 403），不把它当成「空结果」静默放过。
+- **命中为空走缺证据分支**：片段为空时不问模型，直接回「未检索到相关条款」，让模型没有机会用先验知识补数字
+  （这条分支只能在真库空结果时走到 —— 桩的块池永远非空，这正是 mock 与 live 的差别所在）。
+- **字符预算**：片段 + 回答的总字符超过 \`SCOPE.charBudget\` 时发 \`note{text:'scope:budget:tokens'}\` 后继续 ——
+  预算告警是成本口径的一部分，不是失效。
+
 ## 成本口径
 
-口径是**步进放大（字符比）**：分母钉死为本页第一次调用（\`把问题改写成检索词\`）的字符和，
+口径是**步进放大（字符比）**：分母钉死为本页第一次调用（\`把问题改写成检索计划\`）的字符和，
 分子是整轮 run 的字符和总和（\`llm.call.promptChars\` + \`llm.result.outputChars\`），由 \`costRatio(events)\` 唯一实现。
-工具调用不产生字符，不进分子 —— 这是本页与「多调几次模型」那类失效的区别。
+检索调用不产生字符，不进分子 —— 这是本页与「多调几次模型」那类失效的区别。
 
 | 档 | 调用数 | promptChars | outputChars | 合计 | 字符比 = 合计 ÷ 首次调用的字符和 |
 |---|---|---|---|---|---|
-| ok | 2 | 623 | 25 | 648 | 648 ÷ 322 = 2.0 |
-| failSilent | 2 | 613 | 15 | 628 | 628 ÷ 312 = 2.0 |
+| ok | 2 | 807 | 60 | 867 | 867 ÷ (359+49) = 2.1 |
+| failSilent | 2 | 807 | 55 | 862 | 862 ÷ (359+44) = 2.1 |
 
 两档的字符比几乎一样（都是 2 次调用、提示词同构），区间写 \`[2, 2.1]\`（§6.1 禁 \`measured: false\` 写单值）。
 **这正是本页要提醒的地方：字符比看不见「有没有依据」。** 检索空不省钱，它只是让人以为答对了 ——

@@ -161,11 +161,18 @@ describe('门 3 轻量版 · ① 分页层：分母来自 registry，不来自�
     }
   })
 
-  it('framework:must-import —— 每个框架页的源码都必须 import @langchain/langgraph（否则是假框架页）', () => {
+  it('framework:must-import —— 每个框架页的框架栏都必须 import @langchain/langgraph（否则是假框架页）', () => {
     const frameworkPages = scenarios.filter((s) => s.runtime === 'framework')
     expect(frameworkPages.length).toBe(3) // 分母来自 registry
     for (const s of frameworkPages) {
-      expect(s.code, `框架页 ${s.id} 没 import @langchain/langgraph`).toMatch(/@langchain\/langgraph/)
+      // K8 起框架页也拆了双栈：图在 `stacks/langgraph/scenario.ts`，页根是**零框架依赖**的共享业务核心
+      // （它要能被 runPageFixture 单文件跑，也要被 ai-sdk 栈复用）。所以判据按栈取：
+      //   · 迁移过的页（入口在 stacks/ 下）→ 查 langgraph 栈的入口源码；
+      //   · 未迁移的过渡态 → 查投影出来的单份源码（老判据）。
+      // 「运行时真的用上了 langgraph」另由 `stack:framework-owner`（只允许 langgraph 栈 import）兜住。
+      const migrated = s.stacks[s.defaultStack].entry.startsWith('stacks/')
+      const src = migrated ? s.stacks.langgraph.files[s.stacks.langgraph.entry] : s.code
+      expect(src, `框架页 ${s.id} 的框架栏没 import @langchain/langgraph`).toMatch(/@langchain\/langgraph/)
     }
   })
 
