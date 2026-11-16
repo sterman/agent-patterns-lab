@@ -3,13 +3,24 @@
 // §7 六条在本文件里的落点：
 //   ① `scope:deps-allowlist`   —— `dependencies` 必须是白名单**集合**；白名单从 §7 正文解析，
 //                                 不在这里留副本（副本 = 第二个真源，加包就能悄悄过）。
-//   ② `scope:no-server-runtime`—— 三层：源码（不得 import node 内置/服务端框架）、
-//                                 dev 中间件（白名单只有 vite.config.ts）、产物（不得出现 server 入口字节）。
+//                                 **K6 例外**：双栈改造新增的 `ai` / `pg` 先走下面那张
+//                                 `SCOPE_EXPANSIONS` 台账并入；台账条目一旦被写进 §7 正文，
+//                                 第三条用例立刻报红要求删除 —— 台账只能短命存在，长命那份永远在 §7。
+//   ② `scope:no-server-runtime`—— **三层**（K6 重写，原判据只有第一、三层）：
+//                                 第一层 `src/**` + `index.html` 仍零 node 内置 import（守「首屏不背 Node」）；
+//                                 第二层 `server/**` 纳入扫描：禁 import `src/**`、凭据名越界即红、
+//                                       routes/lib 里零 console、dev 中间件钩子仍只许在 `vite.config.ts`、
+//                                       路由清单 = 8 条 API + healthz；
+//                                 第三层 `dist/**` 字节层断言（产物里不得出现 server 入口字节/后端痕迹）。
 //   ③④⑤ 三条 `bundle:*gzip`   —— **报告制**（用户 2026-11-08 裁定）：只打印数值、不设阈值。
 //                                 本文件断言的是「报告真的产出了数、数与 gzip -9 一致、且超大的产物也不红」，
 //                                 不是「体积在某个数以内」——后一种断言按裁定不存在。
 //   ⑥ `bundle:handwritten-pages-exclude-framework` —— 由 tests/gate3-lite.test.ts 兑现（不依赖 Playwright），
 //                                 本文件只断言「那个文件在仓库里且真的被收集到」（防止门被删了却没人发现）。
+//
+// 验红方式（K6 交付里逐条实跑过）：`src/**` 里加一行 `import 'node:fs'` → 第一层红；
+// `server/routes/*.mjs` 加一行 `console.error(env.llm.key)` → 第二层两条红；
+// 往 `src/main.ts` 里塞一个含 `.listen(` 的字符串 → 第三层红（构建产物带上了它）。
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -34,6 +45,8 @@ function childEnv(): NodeJS.ProcessEnv {
   return env
 }
 
+const rel = (p: string) => relative(REPO, p).replaceAll('\\', '/')
+
 const tmpDirs: string[] = []
 const tmp = (prefix: string) => {
   const d = mkdtempSync(join(tmpdir(), prefix))
@@ -57,6 +70,17 @@ beforeAll(() => {
 }, 300_000)
 
 // ── ① scope:deps-allowlist ────────────────────────────────────────────────
+
+/**
+ * K6（双栈改造）的**临时扩展台账**：这些包还没写进 §7 正文（§7 由 K9 重钉），
+ * 所以先用台账并入白名单。三条护栏（见下面第一组用例）：
+ *   1. 台账条目必须真的在 `dependencies` 里（否则「预授权」变成空放行）；
+ *   2. 台账条目必须**还不在** §7 正文里（K9 写进去后这里必须删掉）；
+ *   3. 加包仍然必红（变异自施）。
+ * 为什么不是「直接改 §7」：本卡文件域**不含** `docs/acceptance-gates.md`（K9 专管），
+ * 也不许让门在等 K9 的期间变成常态红。
+ */
+const SCOPE_EXPANSIONS = ['ai', 'pg'] as const
 
 /**
  * 从 §7 正文解析运行期依赖白名单。
@@ -89,75 +113,222 @@ function parseDepsAllowlist(doc: string): string[] {
   return tokens.filter((t) => t !== 'scope:deps-allowlist' && t !== 'dependencies')
 }
 
-describe('门 7 · scope:deps-allowlist：dependencies 必须是白名单集合（多一个少一个都红）', () => {
-  const allow = parseDepsAllowlist(readFileSync(GATES_DOC, 'utf8'))
+const DOC_ALLOWLIST = parseDepsAllowlist(readFileSync(GATES_DOC, 'utf8'))
+const WANT_DEPS = [...DOC_ALLOWLIST, ...SCOPE_EXPANSIONS].sort()
 
+describe('门 7 · scope:deps-allowlist：dependencies 必须是白名单集合（多一个少一个都红）', () => {
   it('白名单解析非空且形状合法（解析失败必须红，不许静默退化成「空集合 = 全放行」）', () => {
-    expect(allow.length, '§7 里解析不到白名单 —— 门变成空转').toBeGreaterThanOrEqual(1)
-    for (const name of allow) expect(name).toMatch(/^(@[\w.-]+\/)?[\w.-]+$/)
-    expect(new Set(allow).size).toBe(allow.length) // 不许重复
+    expect(DOC_ALLOWLIST.length, '§7 里解析不到白名单 —— 门变成空转').toBeGreaterThanOrEqual(1)
+    for (const name of DOC_ALLOWLIST) expect(name).toMatch(/^(@[\w.-]+\/)?[\w.-]+$/)
+    expect(new Set(DOC_ALLOWLIST).size).toBe(DOC_ALLOWLIST.length) // 不许重复
   })
 
-  it(`dependencies 集合 == 白名单集合（当前 ${allow.length} 条）`, () => {
+  it('扩展台账形状合法，且每条都真的在 dependencies 里（预授权不许空转）', () => {
+    expect(SCOPE_EXPANSIONS.length, '台账为空还留着这段逻辑就该删掉').toBeGreaterThan(0)
+    for (const name of SCOPE_EXPANSIONS) expect(name).toMatch(/^(@[\w.-]+\/)?[\w.-]+$/)
+    expect(new Set(SCOPE_EXPANSIONS).size).toBe(SCOPE_EXPANSIONS.length)
+    for (const name of SCOPE_EXPANSIONS) {
+      expect(Object.hasOwn(PKG.dependencies, name), `台账里的 ${name} 不在 dependencies 里`).toBe(true)
+    }
+  })
+
+  it('台账与 §7 正文不许重叠（K9 把包写进 §7 之后，这里必须删掉对应条目）', () => {
+    const overlap = SCOPE_EXPANSIONS.filter((name) => DOC_ALLOWLIST.includes(name))
+    expect(
+      overlap,
+      `§7 正文已包含 ${overlap.join(' / ')} —— 请从 SCOPE_EXPANSIONS 删掉这些条目（否则白名单有两个真源）`,
+    ).toEqual([])
+  })
+
+  it(`dependencies 集合 == §7 白名单 ∪ 台账（当前 ${DOC_ALLOWLIST.length} + ${SCOPE_EXPANSIONS.length} 条）`, () => {
     const actual = Object.keys(PKG.dependencies).sort()
-    const want = [...allow].sort()
-    expect(actual).toEqual(want)
+    expect(actual).toEqual(WANT_DEPS)
   })
 
   it('加包必红（变异自施：临时把一个真依赖改名，断言集合不等）', () => {
     const actual = Object.keys(PKG.dependencies).filter((n) => n !== 'sucrase')
-    expect(actual).not.toEqual([...allow].sort())
+    expect(actual).not.toEqual(WANT_DEPS)
   })
 })
 
-// ── ② scope:no-server-runtime ─────────────────────────────────────────────
+// ── ② scope:no-server-runtime（三层）──────────────────────────────────────
 
-/** 服务端入口的源码级标记：node 内置模块与常见 node 服务端框架。 */
-const SERVER_IMPORT = /(?:from\s*|require\(\s*)['"](node:)?(?:http|https|http2|net|tls|dgram|child_process|worker_threads|cluster|fs|express|koa|fastify|hono)['"]/
+/** 任意 `node:` 协议的内置模块引用（import / import() / require 三种形态）。 */
+const NODE_PROTOCOL = String.raw`(?:from\s*|import\s*\(\s*|require\(\s*)['"]node:[^'"]+['"]`
+/** 无前缀的内置模块名 + 常见 node 服务端框架（`from 'fs'` / `require('express')` 这类漏网形态）。 */
+const BARE_BUILTIN = String.raw`(?:from\s*|import\s*\(\s*|require\(\s*)['"](?:fs|path|os|crypto|http|https|http2|net|tls|dgram|stream|zlib|util|url|events|process|buffer|child_process|worker_threads|cluster|readline|tty|v8|vm|module|perf_hooks|async_hooks|assert|querystring|timers|inspector|express|koa|fastify|hono)['"]`
+/** 服务端入口的源码级标记 = 上两条的并集（第一层 `src/**` 的判据）。 */
+const SERVER_IMPORT = new RegExp(`${NODE_PROTOCOL}|${BARE_BUILTIN}`)
 /** dev 中间件钩子：vite 的 server 中间件只能在白名单文件里出现。 */
 const MIDDLEWARE_HOOK = /configureServer|configurePreviewServer|middlewares\s*:/
 const MIDDLEWARE_WHITELIST = ['vite.config.ts']
 /** 产物里的服务端入口字节标记（选的都是「服务端才有」的字面量，页面/worker 产物里不该出现）。 */
 const SERVER_ARTIFACT_MARKERS = ['node:http', 'node:net', 'node:child_process', 'createServer(', '.listen(', '"express"', 'fastify', 'koa']
+/** 产物里不该出现的后端痕迹（K6 新增）：两棵树分离，后端连模块名都不该进产物。 */
+const BACKEND_ARTIFACT_MARKERS = ['scripts/ingest', 'ap_lab_ro', 'ap_lab_rw', 'pg-pool', 'postgres://']
+
+/** 凭据类环境变量名：全仓只许出现在 `server/env.mjs`，且只许以 env 读取的形态出现。 */
+const SECRET_NAMES = [
+  'DASHSCOPE_API_KEY',
+  'DASHSCOPE_BASE_URL',
+  'AP_LAB_RO_PASSWORD',
+  'AP_LAB_RW_PASSWORD',
+  'AP_LAB_PG_DSN',
+  'DATABASE_URL',
+]
+/** 允许读到凭据的唯一文件（相对仓库根，正斜杠）。 */
+const SECRET_HOME = 'server/env.mjs'
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
     if (e.isDirectory()) walk(p, out)
-    else if (/\.(ts|js|mjs|vue)$/.test(e.name)) out.push(p)
+    else if (/\.(ts|js|mjs|cjs|mts|cts|vue)$/.test(e.name)) out.push(p)
   }
   return out
 }
 
-describe('门 7 · scope:no-server-runtime：源码 / dev 中间件 / 产物三层', () => {
-  it('src/** 与 index.html 不 import node 内置模块或服务端框架（运行期代码全是浏览器侧）', () => {
+/**
+ * 只抹掉注释，保留字符串内容：凭据名出现在**字符串字面量**里是「读取」的合法形态
+ * （`readStr('AP_LAB_RO_PASSWORD', '')`），而注释里提到它只是为了解释，不算读取。
+ */
+function stripComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:'"`])\/\/[^\n]*/g, (_m, head: string) => head)
+}
+
+describe('门 7 · scope:no-server-runtime 第一层：src/** 与 index.html 零 node 内置 import', () => {
+  it('运行期代码全是浏览器侧：没有 node: 协议、没有无前缀内置模块、没有 express/koa/fastify/hono', () => {
     const files = [...walk(join(REPO, 'src')), join(REPO, 'index.html')]
     expect(files.length).toBeGreaterThan(10) // 分母护栏：扫不到文件时不算通过
     const hits = files
-      .map((f) => ({ f: relative(REPO, f), m: readFileSync(f, 'utf8').match(SERVER_IMPORT) }))
+      .map((f) => ({ f: rel(f), m: SERVER_IMPORT.exec(readFileSync(f, 'utf8')) }))
       .filter((x) => x.m)
       .map((x) => `${x.f}: ${x.m?.[0]}`)
     expect(hits, `运行期代码里出现服务端入口：\n${hits.join('\n')}`).toEqual([])
   })
+})
 
-  it(`dev 中间件钩子只允许出现在 ${MIDDLEWARE_WHITELIST.join(' / ')}（白名单之外一处就红）`, () => {
-    const files = [...walk(join(REPO, 'src')), ...walk(join(REPO, 'scripts')).filter((f) => f.endsWith('.ts')), ...readdirSync(REPO).filter((f) => /\.(ts|js|mjs)$/.test(f)).map((f) => join(REPO, f))]
-    const hits = files
-      .filter((f) => MIDDLEWARE_HOOK.test(readFileSync(f, 'utf8')))
-      .map((f) => relative(REPO, f).replaceAll('\\', '/'))
-    for (const h of hits) expect(MIDDLEWARE_WHITELIST, `${h} 里出现 dev 中间件钩子，白名单只有 ${MIDDLEWARE_WHITELIST.join(' / ')}`).toContain(h)
+describe('门 7 · scope:no-server-runtime 第二层：server/** 纳入扫描（禁 import src、禁凭据越界、禁 print）', () => {
+  const SERVER_FILES = walk(join(REPO, 'server'))
+
+  it('分母护栏：server/** 真的被扫到了（空目录不算通过）', () => {
+    expect(SERVER_FILES.length).toBeGreaterThanOrEqual(10)
+    const names = SERVER_FILES.map(rel)
+    expect(names).toContain('server/app.mjs')
+    expect(names).toContain(SECRET_HOME)
   })
 
-  it('产物（构建后的 JS/HTML）里不出现 server 入口字节', () => {
+  it('server/** 不 import src/**（后端与前端两棵树不许互相拉进构建图）', () => {
+    const specRe = /(?:from\s*|import\s*\(\s*|require\(\s*)['"]([^'"]+)['"]/g
+    const hits: string[] = []
+    for (const file of SERVER_FILES) {
+      const text = stripComments(readFileSync(file, 'utf8'))
+      for (const m of text.matchAll(specRe)) {
+        const spec = m[1]
+        if (!spec.startsWith('.')) continue
+        const relTarget = rel(resolve(file, '..', spec))
+        if (relTarget === 'src' || relTarget.startsWith('src/')) hits.push(`${rel(file)} → ${spec}`)
+      }
+    }
+    expect(hits, `server/** 里出现对 src/** 的 import：\n${hits.join('\n')}`).toEqual([])
+  })
+
+  it(`凭据变量名只许出现在 ${SECRET_HOME}，且只许是 env 读取形态`, () => {
+    const offenders: string[] = []
+    for (const file of [...SERVER_FILES, join(REPO, 'vite.config.ts')]) {
+      const text = stripComments(readFileSync(file, 'utf8'))
+      for (const name of SECRET_NAMES) {
+        const total = (text.match(new RegExp(name, 'g')) ?? []).length
+        if (total === 0) continue
+        // 唯一允许的两种形态：`process.env.NAME` 与 `'NAME'` / "NAME"（readStr/readInt 的第一个实参）
+        const allowedRe =
+          rel(file) === SECRET_HOME ? new RegExp(`(?:process\\.env\\.${name})|(['"])${name}\\1`, 'g') : null
+        const allowed = allowedRe ? (text.match(allowedRe) ?? []).length : 0
+        if (allowed !== total) offenders.push(`${rel(file)}: ${name} 出现 ${total} 次，只有 ${allowed} 次是 env 读取`)
+      }
+    }
+    expect(offenders, `凭据名越界：\n${offenders.join('\n')}`).toEqual([])
+  })
+
+  it('routes/** 与 lib/** 里零 console（打印只允许在 index / selftest / app 注入的 logger）', () => {
+    const files = SERVER_FILES.filter((f) => /^server\/(routes|lib)\//.test(rel(f)))
+    expect(files.length, '路由/工具层没扫到文件').toBeGreaterThanOrEqual(8)
+    const hits = files.filter((f) => /console\s*\./.test(stripComments(readFileSync(f, 'utf8')))).map(rel)
+    expect(hits, `路由/工具层出现 console：\n${hits.join('\n')}`).toEqual([])
+  })
+
+  it('console.* 行不得带 key / password / secret / dsn / env 对象（打印凭据即泄露）', () => {
+    const forbidden = /\bkey\b|\bpassword\b|\bsecret\b|\bdsn\b|DATABASE_URL|DASHSCOPE|AP_LAB_RO|AP_LAB_RW|JSON\.stringify\(\s*env/
+    const hits: string[] = []
+    for (const file of SERVER_FILES) {
+      stripComments(readFileSync(file, 'utf8'))
+        .split('\n')
+        .forEach((line, i) => {
+          if (!/console\s*\./.test(line)) return
+          if (forbidden.test(line)) hits.push(`${rel(file)}:${i + 1}: ${line.trim()}`)
+        })
+    }
+    expect(hits, `console 行里出现凭据类标识：\n${hits.join('\n')}`).toEqual([])
+  })
+
+  it(`dev 中间件钩子只允许出现在 ${MIDDLEWARE_WHITELIST.join(' / ')}（白名单之外一处就红）`, () => {
+    const files = [
+      ...walk(join(REPO, 'src')),
+      ...walk(join(REPO, 'server')),
+      ...walk(join(REPO, 'scripts')).filter((f) => f.endsWith('.ts')),
+      ...readdirSync(REPO).filter((f) => /\.(ts|js|mjs)$/.test(f)).map((f) => join(REPO, f)),
+    ]
+    const hits = files.filter((f) => MIDDLEWARE_HOOK.test(stripComments(readFileSync(f, 'utf8')))).map(rel)
+    for (const h of hits) {
+      expect(MIDDLEWARE_WHITELIST, `${h} 里出现 dev 中间件钩子，白名单只有 ${MIDDLEWARE_WHITELIST.join(' / ')}`).toContain(h)
+    }
+  })
+
+  it('后端路由清单 = 8 条 API + healthz（路由表就是契约，少一条或多一条都红）', async () => {
+    const mod = (await import('../server/app.mjs')) as {
+      ROUTES: Array<{ method: string; pattern: string; name: string }>
+    }
+    const got = mod.ROUTES.map((r) => `${r.method} ${r.pattern}`).sort()
+    const want = [
+      'DELETE /api/documents/:id',
+      'GET /api/documents',
+      'GET /api/healthz',
+      'GET /api/ingest/:jobId',
+      'GET /api/kg/neighbors',
+      'POST /api/db/query',
+      'POST /api/ingest',
+      'POST /api/llm',
+      'POST /api/retrieve',
+    ].sort()
+    expect(got).toEqual(want)
+    // 名字唯一：同名两条路由会让日志与文档对不上
+    expect(new Set(mod.ROUTES.map((r) => r.name)).size).toBe(mod.ROUTES.length)
+  })
+})
+
+describe('门 7 · scope:no-server-runtime 第三层：产物（构建后的 JS/HTML）里不出现 server 入口字节', () => {
+  it('产物里没有 node:http / createServer( / .listen( / express / fastify / koa', () => {
     const assets = walk(DIST).concat([join(DIST, 'index.html')])
     const js = assets.filter((f) => f.endsWith('.js') || f.endsWith('.html'))
     expect(js.length, `产物里没有 js/html：${DIST}`).toBeGreaterThanOrEqual(4) // index.html + entry + 2 worker
     const hits: string[] = []
     for (const f of js) {
       const text = readFileSync(f, 'utf8')
-      for (const marker of SERVER_ARTIFACT_MARKERS) if (text.includes(marker)) hits.push(`${relative(REPO, f)}: ${marker}`)
+      for (const marker of SERVER_ARTIFACT_MARKERS) if (text.includes(marker)) hits.push(`${rel(f)}: ${marker}`)
     }
     expect(hits, `产物里出现服务端入口字节：\n${hits.join('\n')}`).toEqual([])
+  })
+
+  it('产物里也没有后端痕迹（server/** 不在构建图里，连模块名都不该出现）', () => {
+    const hits: string[] = []
+    for (const f of walk(DIST)) {
+      if (!/\.(js|html|css|json)$/.test(f)) continue
+      const text = readFileSync(f, 'utf8')
+      for (const marker of BACKEND_ARTIFACT_MARKERS) if (text.includes(marker)) hits.push(`${rel(f)}: ${marker}`)
+    }
+    expect(hits, `产物里出现后端痕迹：\n${hits.join('\n')}`).toEqual([])
   })
 
   it('⑥ bundle:handwritten-pages-exclude-framework 的兑现文件仍在仓库里（不许悄悄删门）', () => {
