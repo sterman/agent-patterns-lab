@@ -1,21 +1,46 @@
 <script setup lang="ts">
-// 右栏：上段是「实际持久化的 message 数组」（逐条一行，行首 #seq 号列，可展开看完整 JSON），
-// 下段是「state / 记忆 / 行为」日志（memory diff + 读命中 + 守卫 + 人审 + 备注）。
+// 右栏 = **状态面板**（K4）：一个区域、三段固定顺序。
+//   ① message data      实际持久化的 message 数组（逐条一行，行首 #seq 号列，可展开看完整 JSON）
+//   ② state / 记忆 / 行为  state 日志（memory diff + 读命中 + 守卫 + 人审 + 备注）
+//   ③ 输出               本轮运行结果（事件日志 + 成本比值 + 错误/违约横幅，RunPane 组件）
+// 三段共用**一条**滚动轴（.state-body）：一段一条滚动条会让人分不清「滚到哪了、还有没有内容」。
 //
-// 数据同源：两个段都只吃 App.vue 传进来的 messages / events ——
-//   · 上段不重新解析事件（不调 toMessages）、不自己拼消息；
-//   · 复制按钮只转调 copyPayload（= serializeMessages），保证「屏幕上的 JSON」与「复制到的字节」是同一份。
+// 数据同源：三段都只吃 App.vue 传进来的 messages / events ——
+//   · ① 不重新解析事件（不调 toMessages）、不自己拼消息；
+//   · 复制按钮只转调 copyPayload（= serializeMessages），保证「屏幕上的 JSON」与「复制到的字节」是同一份；
+//   · ③ 的运行结果（成本 / 违约 / 错误 / 本轮 runId）同样是父层算好的，组件不算数。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Ev, Msg } from '../runtime/schema'
+import type { CostBreakdown } from '../runtime/cost'
 import { buildStateLog } from '../ui/stateLog'
 import { LOOP_INDENT_PX, clip, copyPayload, messageGroups } from '../ui/messageView'
+import RunPane from './RunPane.vue'
 
-const props = defineProps<{
-  messages: Msg[]
-  events: Ev[]
-  hasRun: boolean
-  linkedSeq: number | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    messages: Msg[]
+    events: Ev[]
+    hasRun: boolean
+    linkedSeq: number | null
+    // 第三段（输出）的数据：K4 从代码列迁入。**全部可选** —— 只关心 message 数组的调用方
+    // （tests/twin-view.test.ts 的 SSR 用例就是这种）传前四个 prop 即可，缺省 = 还没有运行结论。
+    cost?: CostBreakdown | null
+    violations?: string[]
+    errorText?: string | null
+    runId?: number
+    taskId?: string
+    /** 三向联动：右栏 state 日志 / 中栏 chat 点中的那条事件在这一行上（转发给第三段的事件日志） */
+    linkedEventIndex?: number | null
+  }>(),
+  {
+    cost: null,
+    violations: () => [],
+    errorText: null,
+    runId: 0,
+    taskId: undefined,
+    linkedEventIndex: null,
+  },
+)
 
 const emit = defineEmits<{
   select: [seq: number]
@@ -134,95 +159,125 @@ watch(
 </script>
 
 <template>
-  <div ref="rootRef" class="pane msg-pane" data-region="msg">
-    <!-- ── 上段：message 数组 ────────────────────────────────────────────── -->
-    <!-- 标题行固定在顶部（不随内容滚走）：标题 + 条数 + 复制在 .msg-head，滚动只发生在 .msg-body。 -->
-    <div class="msg-head region-head">
-      <h2 class="msg-title region-title">message 数组</h2>
-      <span class="msg-count region-meta">{{ messages.length }} 条</span>
-      <button data-testid="copy-messages" type="button" class="copy-btn" @click="copy">
-        {{ copied ? '已复制' : '复制 JSON' }}
-      </button>
+  <div ref="rootRef" class="pane state-pane" data-region="state">
+    <!-- 区域标题固定在顶部（不随内容滚走）：滚动只发生在 .state-body（三段共用一条滚动轴）。 -->
+    <div class="state-head region-head">
+      <h2 class="state-heading region-title">状态面板</h2>
     </div>
 
-    <div class="msg-body">
-      <p v-if="!hasRun" class="msg-empty">先运行一次</p>
-      <p v-else-if="messages.length === 0" class="msg-empty">该 page 无消息域产出</p>
-
-      <!-- 平面列表 + loop 块：行模板只有一份（.msg-row），loop 归属只决定三件事 ——
-           块头（loop #N · agent）、行内缩进恰好一级（12px，内联样式）、可折叠。
-           顶层 group 用 display:contents 让它的行在版面上与平面列表完全等价（零缩进、同一列）。
-           行数仍必须等于 messages.length（逐条渲染，不按根节点过滤）。 -->
-      <ul v-else data-testid="message-json" class="msg-list">
-        <li
-          v-for="(g, gi) in groups"
-          :key="`${g.loopId ?? 'top'}-${g.agent ?? '-'}-${gi}`"
-          class="msg-group"
-          :class="g.loopId === null ? 'is-top' : 'loop-block'"
-          :data-loop-id="g.loopId ?? undefined"
-          :data-agent="g.agent ?? undefined"
-        >
-          <button
-            v-if="g.loopId !== null"
-            type="button"
-            class="loop-head"
-            :aria-expanded="!collapsedLoops.includes(g.loopId)"
-            @click="toggleLoop(g.loopId)"
-          >
-            <span class="loop-label">loop #{{ g.loopId }} · {{ g.agent }}</span>
+    <div class="state-body">
+      <!-- ── 第一段：message data ─────────────────────────────────────────── -->
+      <section class="seg" data-seg="message-data">
+        <div class="seg-head">
+          <h3 class="seg-title">message data</h3>
+          <span class="seg-meta">{{ messages.length }} 条</span>
+          <button data-testid="copy-messages" type="button" class="copy-btn" @click="copy">
+            {{ copied ? '已复制' : '复制 JSON' }}
           </button>
-          <!-- 折叠用 v-show：默认展开时不写 display:none（SSR 端只留一个空 style=""），折叠态才写 -->
-          <ul v-show="g.loopId === null || !collapsedLoops.includes(g.loopId)" class="group-rows">
-            <li
-              v-for="m in g.messages"
-              :key="m.seq"
-              :data-seq="m.seq"
-              class="msg-row"
-              :class="{ 'is-linked': m.seq === linkedSeq }"
-              :style="{ paddingLeft: g.loopId === null ? '0px' : `${LOOP_INDENT_PX}px` }"
-            >
-              <!-- tool 行在所属块内再嵌一层：只有 class 是条件式的，行标记仍只有这一份 -->
-              <div :class="m.role === 'tool' ? 'tool-block' : undefined">
-                <div v-if="m.role === 'tool'" class="tool-title">tool: {{ m.name ?? '-' }}</div>
-                <button type="button" class="row-head" @click="onRow(m.seq)">
-                  <span class="row-index">#{{ m.seq }}</span>
-                  <span class="row-role">{{ m.role }}</span>
-                  <span class="row-parent">parent {{ parentLabel(m) }}</span>
-                  <span class="row-arrow">→</span>
-                  <span class="row-text">{{ clip(m.content, 40) }}</span>
-                </button>
-                <pre v-if="expanded.includes(m.seq)" class="row-json">{{ jsonOf(m) }}</pre>
-              </div>
-            </li>
-          </ul>
-        </li>
-      </ul>
+        </div>
 
-      <!-- ── 下段：state / 记忆 / 行为 ─────────────────────────────────────── -->
-      <h3 class="state-title">state / 记忆 / 行为</h3>
-      <div data-testid="state-log" class="state-log">
-        <!-- 空态两档：「没跑过」与「跑过但这轮没有 state 变化」是两句话，混着说就是假话。 -->
-        <p v-if="!hasRun" class="state-empty">先运行一次</p>
-        <p v-else-if="stateEntries.length === 0" class="state-empty">本次运行没有 state 变化</p>
-        <button
-          v-for="(entry, i) in stateEntries"
-          :key="`${entry.eventIndex}-${i}`"
-          type="button"
-          class="state-row"
-          :data-kind="entry.kind"
-          :data-event-index="entry.eventIndex"
-          @click="emit('select-event', entry.eventIndex)"
-        >
-          {{ entry.text }}
-        </button>
-      </div>
+        <p v-if="!hasRun" class="msg-empty">先运行一次</p>
+        <p v-else-if="messages.length === 0" class="msg-empty">该 page 无消息域产出</p>
+
+        <!-- 平面列表 + loop 块：行模板只有一份（.msg-row），loop 归属只决定三件事 ——
+             块头（loop #N · agent）、行内缩进恰好一级（12px，内联样式）、可折叠。
+             顶层 group 用 display:contents 让它的行在版面上与平面列表完全等价（零缩进、同一列）。
+             行数仍必须等于 messages.length（逐条渲染，不按根节点过滤）。 -->
+        <ul v-else data-testid="message-json" class="msg-list">
+          <li
+            v-for="(g, gi) in groups"
+            :key="`${g.loopId ?? 'top'}-${g.agent ?? '-'}-${gi}`"
+            class="msg-group"
+            :class="g.loopId === null ? 'is-top' : 'loop-block'"
+            :data-loop-id="g.loopId ?? undefined"
+            :data-agent="g.agent ?? undefined"
+          >
+            <button
+              v-if="g.loopId !== null"
+              type="button"
+              class="loop-head"
+              :aria-expanded="!collapsedLoops.includes(g.loopId)"
+              @click="toggleLoop(g.loopId)"
+            >
+              <span class="loop-label">loop #{{ g.loopId }} · {{ g.agent }}</span>
+            </button>
+            <!-- 折叠用 v-show：默认展开时不写 display:none（SSR 端只留一个空 style=""），折叠态才写 -->
+            <ul v-show="g.loopId === null || !collapsedLoops.includes(g.loopId)" class="group-rows">
+              <li
+                v-for="m in g.messages"
+                :key="m.seq"
+                :data-seq="m.seq"
+                class="msg-row"
+                :class="{ 'is-linked': m.seq === linkedSeq }"
+                :style="{ paddingLeft: g.loopId === null ? '0px' : `${LOOP_INDENT_PX}px` }"
+              >
+                <!-- tool 行在所属块内再嵌一层：只有 class 是条件式的，行标记仍只有这一份 -->
+                <div :class="m.role === 'tool' ? 'tool-block' : undefined">
+                  <div v-if="m.role === 'tool'" class="tool-title">tool: {{ m.name ?? '-' }}</div>
+                  <button type="button" class="row-head" @click="onRow(m.seq)">
+                    <span class="row-index">#{{ m.seq }}</span>
+                    <span class="row-role">{{ m.role }}</span>
+                    <span class="row-parent">parent {{ parentLabel(m) }}</span>
+                    <span class="row-arrow">→</span>
+                    <span class="row-text">{{ clip(m.content, 40) }}</span>
+                  </button>
+                  <pre v-if="expanded.includes(m.seq)" class="row-json">{{ jsonOf(m) }}</pre>
+                </div>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </section>
+
+      <!-- ── 第二段：state / 记忆 / 行为 ──────────────────────────────────── -->
+      <section class="seg" data-seg="state-log">
+        <div class="seg-head">
+          <h3 class="seg-title">state / 记忆 / 行为</h3>
+        </div>
+        <div data-testid="state-log" class="state-log">
+          <!-- 空态两档：「没跑过」与「跑过但这轮没有 state 变化」是两句话，混着说就是假话。 -->
+          <p v-if="!hasRun" class="state-empty">先运行一次</p>
+          <p v-else-if="stateEntries.length === 0" class="state-empty">本次运行没有 state 变化</p>
+          <button
+            v-for="(entry, i) in stateEntries"
+            :key="`${entry.eventIndex}-${i}`"
+            type="button"
+            class="state-row"
+            :data-kind="entry.kind"
+            :data-event-index="entry.eventIndex"
+            @click="emit('select-event', entry.eventIndex)"
+          >
+            {{ entry.text }}
+          </button>
+        </div>
+      </section>
+
+      <!-- ── 第三段：输出（K4 从代码列迁入）──────────────────────────────── -->
+      <section class="seg" data-seg="output">
+        <div class="seg-head">
+          <h3 class="seg-title">输出</h3>
+          <span class="seg-meta">{{ events.length }} 条事件</span>
+        </div>
+        <!-- 第三段永远挂 RunPane（K4 起三段结构固定）：没跑过时它自己出空态文案，
+             不会留一块空白 —— 空段会让人以为输出丢了。 -->
+        <RunPane
+          :events="events"
+          :cost="cost"
+          :violations="violations"
+          :error-text="errorText"
+          :run-id="runId"
+          :task-id="taskId"
+          :linked-event-index="linkedEventIndex"
+          @select-event="emit('select-event', $event)"
+        />
+      </section>
     </div>
   </div>
 </template>
 
 <style scoped>
-.msg-pane {
-  /* 标题行固定、内容自己滚：滚动只发生在 .msg-body。 */
+.state-pane {
+  /* 区域标题固定、内容自己滚：滚动只发生在 .state-body。 */
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -231,33 +286,55 @@ watch(
   overflow: hidden;
 }
 
-/* 唯一滚动容器：上段 message 行 + 下段 state 日志都在这一层里竖排。 */
-.msg-body {
+/* 区域标题的字号/字重由 App.vue 里那唯一一处标题规格给；这里只留盒子。 */
+.state-heading {
+  margin: 0;
+}
+
+/* 唯一滚动容器：三段（message data / state 日志 / 输出）都在这一层里竖排。 */
+.state-body {
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
-.msg-head {
+/* 一段：竖排、不参与压缩（内容长了让 .state-body 滚，别把段挤扁）。 */
+.seg {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding-bottom: 0;
-  margin-bottom: 4px;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
   min-width: 0;
 }
 
-/* 标题的字号/字重由 App.vue 里那唯一一处标题规格给；这里只留盒子。 */
-.msg-title {
-  margin: 0;
+/* 段间分隔用内部细线 --line（同区域内的分隔）；区域边界才用 --line-strong。 */
+.seg + .seg {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
 }
 
-.msg-count {
-  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+/* 段头：左段名、右附属信息（条数 / 复制按钮） */
+.seg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.seg-title {
+  margin: 0;
+  font-size: var(--font-title);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.seg-meta {
+  margin-left: auto;
+  font: 13px ui-monospace, monospace;
   color: var(--muted);
 }
 
@@ -279,7 +356,7 @@ watch(
   font-size: 15px;
 }
 
-/* 上段列表：紧凑行（13px 等宽），行内不换行靠 text-overflow 省略 */
+/* 第一段列表：紧凑行（13px 等宽），行内不换行靠 text-overflow 省略 */
 .msg-list {
   margin: 0;
   padding: 0;
@@ -425,18 +502,11 @@ watch(
   overflow: auto;
 }
 
-.state-title {
-  margin: 8px 0 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-
 .state-log {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  padding-bottom: 8px;
 }
 
 .state-empty {

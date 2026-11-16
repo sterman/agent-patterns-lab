@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// 运行结果栏：事件日志 + 三个成本比值 + 错误/违约横幅。
+// 状态面板第三段（输出）的子组件；K4 从代码列迁入，testid 与 v5 一致。
+// 事件日志 + 三个成本比值 + 错误/违约横幅。
 // 三个 `data-testid`（event-log / cost-ratio / error-banner）与全部 data-* 属性逐字沿用 v5 的 App.vue：
 // 门 3 的 `e2e:cost-render-matches-events`（现为静态门）与门 2b 的证据口径都读这些属性。
+// 段标题与事件计数归 MessagePane 的第三段头（K4 起本组件没有自己的标题行）。
 import { ref, watch } from 'vue'
 import type { Ev } from '../runtime/schema'
 import type { CostBreakdown } from '../runtime/cost'
@@ -50,12 +52,7 @@ function fields(event: Ev): string {
 </script>
 
 <template>
-  <div class="pane run-pane">
-    <div class="run-head">
-      <h2 class="run-title">运行结果</h2>
-      <span class="run-count">{{ events.length }} 条事件</span>
-    </div>
-
+  <div class="run-pane">
     <p v-if="cost" data-testid="cost-ratio" class="ratios">
       <!-- 每个比值元素都带 data-ratio + data-task-id：门 3（e2e:cost-render-matches-events）逐个重算并比对。
            三个数的分母各不相同，不许横向比较；mock 阶段一律标「未实测」，不是 token 倍数。 -->
@@ -94,30 +91,12 @@ function fields(event: Ev): string {
 
 <style scoped>
 .run-pane {
-  /* 结果栏：标题/比值/横幅固定，事件日志在自己的滚动区里增长。
-     面板本身也允许纵向滚动，窄屏（堆叠）下不至于把内容切掉。 */
+  /* 状态面板第三段的子块：不再自带 .pane 内边距，也不再自己滚 ——
+     父层 .state-body 是唯一滚动容器（三段共用一条滚动轴，滚动条不会一段一条）。 */
   display: flex;
   flex-direction: column;
-  flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-}
-.run-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-}
-.run-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-.run-count {
-  font: 13px ui-monospace, monospace;
-  color: var(--muted);
 }
 .ratios {
   margin: 0 0 8px;

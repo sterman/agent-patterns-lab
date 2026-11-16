@@ -312,7 +312,7 @@ describe('C1fix · ④ SSR：树与四条分割线的真实结构', () => {
             'split-c': () => h(SplitComp, { which: 'c', orientation: 'vertical' }),
             chat: () => h('div', 'chat'),
             'split-d': () => h(SplitComp, { which: 'd', orientation: 'vertical' }),
-            msg: () => h('div', 'msg'),
+            state: () => h('div', 'state'),
           },
         ),
     })
@@ -582,12 +582,27 @@ describe('C1fix · ⑩ 结构分离与组件接线（源码层）', () => {
   const shell = readFileSync(join(REPO, 'src/components/AppShell.vue'), 'utf8')
 
   it('App.vue 静态 import 六个组件（它们是入口 chunk，不是异步）', () => {
-    for (const name of ['AppShell', 'ScenarioTree', 'SplitHandle', 'DocPanel', 'CodePane', 'RunPane']) {
+    // K4 起 RunPane 由 MessagePane 静态 import（它搬进状态面板第三段），所以这里换成 MessagePane；
+    // RunPane 仍在入口 chunk —— 下一段用例专门判这条链。
+    for (const name of ['AppShell', 'ScenarioTree', 'SplitHandle', 'DocPanel', 'CodePane', 'MessagePane']) {
       // 组件名与路径都来自数组，拼一条正则逐个验（少一个 import 就红）
       expect(app, `App.vue 没有 import ${name}`).toMatch(new RegExp(`import ${name} from './components/${name}\.vue'`))
       expect(existsSync(join(REPO, `src/components/${name}.vue`)), `src/components/${name}.vue 不存在`).toBe(true)
     }
     expect(existsSync(join(REPO, 'src/components/ScenarioNav.vue')), '旧导航组件应已删除（树取代它）').toBe(false)
+  })
+
+  it('RunPane 的入口 chunk 归属没有变：MessagePane 静态 import 它并在模板里渲染（K4 只是搬了位置）', () => {
+    // 前一条把 RunPane 从 App.vue 的列表里换掉了 —— 这里补上「它凭什么还在入口 chunk」的证据：
+    // MessagePane 是 App.vue 的静态 import，MessagePane 又静态 import RunPane，
+    // 所以 testid 仍然落在入口 chunk（门 ① 的 22 个 testid 一个都没掉进异步 chunk）。
+    const msgPane = readFileSync(join(REPO, 'src/components/MessagePane.vue'), 'utf8')
+    expect(msgPane, 'MessagePane 没有静态 import RunPane（K4 起输出段由它渲染）').toContain(
+      "import RunPane from './RunPane.vue'",
+    )
+    expect(msgPane, 'MessagePane 只 import 了 RunPane 却没在模板里渲染（输出段是空的）').toContain('<RunPane')
+    // 反向：App.vue 不该再自己挂 RunPane（否则同一份事件日志会渲染两遍，联动也变两份）
+    expect(app, 'App.vue 里还直接挂着 <RunPane（K4 起它归状态面板第三段）').not.toContain('<RunPane')
   })
 
   it('高亮编辑器仍是唯一异步组件', () => {
@@ -615,7 +630,7 @@ describe('C1fix · ⑩ 结构分离与组件接线（源码层）', () => {
     expect(mainBlock, 'doc-area 不在 .main-col 里').toContain('class="doc-area"')
     expect(mainBlock, '.bottom-row 不在 .main-col 里').toContain('class="bottom-row"')
     // 槽位齐了（四个分隔线 + 树/说明/三栏）
-    for (const slot of ['tree', 'split-a', 'doc', 'split-b', 'code', 'split-c', 'chat', 'split-d', 'msg']) {
+    for (const slot of ['tree', 'split-a', 'doc', 'split-b', 'code', 'split-c', 'chat', 'split-d', 'state']) {
       expect(shell, `AppShell 缺槽位 ${slot}`).toContain(`<slot name="${slot}" />`)
     }
   })
@@ -634,7 +649,7 @@ describe('C1fix · ⑩ 结构分离与组件接线（源码层）', () => {
       // 只 import 不渲染 = 视图根本没上屏（照旧红）
       expect(app, `App.vue 模板里没有 <${name}`).toContain(`<${name}`)
       // 槽位逐个对：chat 槽放聊天视图，msg 槽放 message 数组 / state 日志
-      expect(app, `App.vue 没有把 ${name} 接进对应槽位`).toMatch(new RegExp(`<template #${name === 'ChatPane' ? 'chat' : 'msg'}>[\\s\\S]*?<${name}`))
+      expect(app, `App.vue 没有把 ${name} 接进对应槽位`).toMatch(new RegExp(`<template #${name === 'ChatPane' ? 'chat' : 'state'}>[\\s\\S]*?<${name}`))
     }
     // 占位 div 的两个 testid 用拼接判：仓库里不许再出现这两个字面量
     // （验收口径就是 grep 这两个 id 无命中，写死字面量会把门自己弄红）。
