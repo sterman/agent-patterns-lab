@@ -6,11 +6,10 @@
 //   · 判据一旦有两份（App.vue 一份、tests/helpers.ts 一份），测试面与浏览器面就分家了，
 //     症状是「测试全绿、页面跑不动」，只能靠人去逐字比对两份源码。所以这里同时钉判据、钉单一真源、钉接线。
 //
-// 已知缺口（显式登记，不静默放过）：已迁移的 10 页在 ai-sdk 栈上 import 了裸模块 `ai`，
-// 而手写 worker（src/runtime/worker.ts）不注任何裸模块；框架 worker（src/runtime/worker-framework.ts）
-// 注 `@langchain/langgraph` 与 `ai` 两个包（两个栈各一个）。把 `ai` 送进手写 worker 要动 src/runtime/**（另一张卡 / PM 裁定的域），
-// 本卡只负责「按选中栈选 worker + 统一判据」，所以下面把缺口逐条列成 KNOWN_GAPS：
-// 补上模块、或多出别的缺口，都必须回来改这张表，不让它静默漂移。
+// 缺口登记表（显式，不静默放过）：已迁移的 10 页在 ai-sdk 栈上 import 了裸模块 `ai`，
+// 而手写 worker（src/runtime/worker.ts）原本不注任何裸模块 —— 这条缺口已由 `t_2087eb61`
+// （PM 裁定 A 档：手写宿主**按需**注入 `ai`）修掉，所以 KNOWN_GAPS 现在是空的。
+// 表留着不是摆设：补上模块、或多出别的缺口，都必须回来改这张表，不让它静默漂移。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -180,10 +179,10 @@ function hostBareImports(src: string): string[] {
 
 /**
  * 已知缺口：需要但该次运行落到的 worker 没有提供的裸模块。
- * 当前只有一条成因 —— 已迁移页的 ai-sdk 栈 import `ai`，而它走的是手写 worker（不注裸模块）。
- * 修这个问题要动 src/runtime/**（本卡之外），所以逐条登记，而不是让断言放宽。
+ * 曾经有 10 条（已迁移页的 ai-sdk 栈 import `ai`，而它走的是手写 worker）——`t_2087eb61`
+ * 让手写宿主按需注入 `ai` 之后归零。表可以空，断言不许放宽：缺口集仍要逐条等于它。
  */
-const KNOWN_GAPS = MIGRATED.map((s) => `${s.id}/ai-sdk:ai`)
+const KNOWN_GAPS: string[] = []
 
 describe('判据真值表：usesFrameworkCtx(栈, 入口, 页 runtime)', () => {
   it('分母：20 页里恰好 10 页已迁移、10 页仍是过渡态（否则下面的分支等于没测）', () => {
@@ -343,7 +342,7 @@ describe('App.vue 接线：runner.run 的第 4 个实参就是这条判据', () 
 })
 
 describe('worker 模块覆盖矩阵（缺口显式登记）', () => {
-  it('分母：两个宿主源文件读得到且非空；框架表解析出 langgraph；手写表为空 ⇔ 源码里没有 modules；宿主 import 的裸包都进了表', () => {
+  it('分母：两个宿主源文件读得到且非空；框架表解析出 langgraph；手写表只认 ai（langgraph 仍不在表里）；宿主 import 的裸包都进了表', () => {
     const frameworkSrc = workerSrc('framework')
     const handSrc = workerSrc('hand')
     expect(frameworkSrc.length, `${WORKER_SRC.framework}: 读不到或读空了（解析失效，不许当成空表放过）`).toBeGreaterThan(0)
@@ -358,7 +357,14 @@ describe('worker 模块覆盖矩阵（缺口显式登记）', () => {
       '@langchain/langgraph',
     )
 
-    // 成对对照：空表必须能在源码里找到证据（「确实没写 modules:」），而不是解析器漏看。
+    // 手写宿主的边界（`t_2087eb61`，PM 裁定 A 档）：只允许 `ai`，且必须解析得出来。
+    // 解析成空表 = 解析器没跟上新骨架（`...(ai ? { modules: { ai } } : {})`），缺口集会假绿。
+    expect(mods.hand, `${WORKER_SRC.hand}: modules: 里没有 ai（按需注入的边界没了）`).toContain('ai')
+    expect(mods.hand, `${WORKER_SRC.hand}: 手写宿主注了 @langchain/langgraph —— 白名单被放开了`).not.toContain(
+      '@langchain/langgraph',
+    )
+
+    // 成对对照：若表为空，源码里必须**确实没写** modules:，而不是解析器漏看。
     if (mods.hand.length === 0) {
       expect(
         handSrc.includes('modules:'),
@@ -391,10 +397,12 @@ describe('worker 模块覆盖矩阵（缺口显式登记）', () => {
   })
 
   it('每页每栈：需要的裸模块 ⊆ 该次运行落到的 worker 模块表，缺口集恰好等于 KNOWN_GAPS', () => {
-    expect(KNOWN_GAPS.length, '已迁移页为 0：缺口表是空的，这条断言空转').toBeGreaterThanOrEqual(10)
-    // 模块表解析自两个宿主源文件（静态，不是手写副本）：一旦谁把 `ai` 注进手写宿主
-    // （src/runtime/worker.ts），这里解析出的 hand 表就会多出 `ai`、下面的缺口集随之变小，
-    // 这条断言就会红、逼人回来改 KNOWN_GAPS —— 这正是它存在的意义。
+    // 分母不空转：扫的是全部 20 页 × 2 栈，其中迁移页 ≥10 页（它们是唯一需要 `ai` 的一组）。
+    expect(scenarios.length, '页数漂了：本卡的覆盖矩阵按 20 页写').toBe(20)
+    expect(MIGRATED.length, '已迁移页为 0：需要 ai 的那一组一页都没扫到，缺口矩阵空转').toBeGreaterThanOrEqual(10)
+    // 模块表解析自两个宿主源文件（静态，不是手写副本）：`t_2087eb61` 把 `ai` 按需注进手写宿主后，
+    // hand 表从 [] 变成 ['ai']、缺口集从 10 条归零。谁再改宿主的表，这里解析出的 key 集就变，
+    // 下面的缺口集随之变红、逼人回来改 KNOWN_GAPS —— 这正是它存在的意义。
     const mods = workerModules()
     const actual: string[] = []
     for (const s of scenarios) {
