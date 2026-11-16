@@ -20,9 +20,9 @@ const RUBRIC = [
   '只输出一行 score=<整数>：不要解释、不要改稿、不要重复卖点。',
 ].join('\n')
 
-const draftPrompt = () => `写草稿\n${ROLE}\n${BRIEF}`
-const critiquePrompt = (draft: string) => `评审：${draft}\n${RUBRIC}`
-const rewritePrompt = (draft: string) =>
+export const draftPrompt = () => `写草稿\n${ROLE}\n${BRIEF}`
+export const critiquePrompt = (draft: string) => `评审：${draft}\n${RUBRIC}`
+export const rewritePrompt = (draft: string) =>
   `改写：${draft}\n${ROLE}\n按 rubric 的扣分项重写：必须保留 3 个卖点，不许新增卖点，价格与禁止项照 brief 不变。`
 
 export default async function run(ctx: Ctx) {

@@ -12,7 +12,7 @@ interface Ctx {
 }
 
 // 审批卡字段：变更单号 / 影响面 / 是否可回滚 / 窗口（mock 档由 fixture 背下这些文案）。
-const OPS = [
+export const OPS = [
   {
     id: 'deploy-candidate',
     question: '批准把候选版本 v2.7.0-rc3 部署到生产？（影响：支付链路全量｜可回滚：保留上一版镜像｜窗口 22:00–22:20）',
@@ -60,7 +60,7 @@ export default async function run(ctx: Ctx) {
 }
 
 // 汇总会写进变更单的审计日志，合规要按档抽查 —— 所以数字与 id 一个都不许省。
-const summaryPrompt = (approved: number, total: number, decisions: { id: string; approved: boolean }[]) =>
+export const summaryPrompt = (approved: number, total: number, decisions: { id: string; approved: boolean }[]) =>
   [
     `汇总审批结果：放行 ${approved}/${total}`,
     `你仍是运维值班台的审批记录员；本行写进当次变更单的审计日志（上游：模型整理的 5 张审批卡，下游：合规抽查）。`,

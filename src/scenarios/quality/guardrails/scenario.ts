@@ -12,7 +12,7 @@ interface Ctx {
 }
 
 // 规则定义（2023-06 版，未随订单系统升级更新）：只认旧系统格式
-const ORDER_ID_RULE = /^ORD-\d+$/
+export const ORDER_ID_RULE = /^ORD-\d+$/
 
 export default async function run(ctx: Ctx) {
   const field = await ctx.llm(extractPrompt())
@@ -34,7 +34,7 @@ export default async function run(ctx: Ctx) {
 }
 
 // 第一步：只抽一个字段。闸门读的就是这个值，抽错一位就等于换了一张单。
-const extractPrompt = () => [
+export const extractPrompt = () => [
   '抽取工单字段：用户申请退款',
   '你是客服中台的退款受理机器人，输入是工单系统里的一张退款工单：',
   '{ticket_id=CS-88213, channel=APP, member_tier=V3, sla_due=2h, body=用户申请退款，订单号：ORD-1024}',
@@ -44,7 +44,7 @@ const extractPrompt = () => [
 ].join('\n')
 
 // 第二步：闸门放行之后才走到这里，回执要能对上客户手里那张单。
-const receiptPrompt = (id: string) => [
+export const receiptPrompt = (id: string) => [
   `受理退款：${id}`,
   '你仍在客服中台的退款受理机器人里，本步生成回给客户的受理回执（会发到 APP 消息中心）。',
   '输出硬约束：一句 ≤30 字的回执，必须包含订单号原文，说明已受理并进入退款审核。',

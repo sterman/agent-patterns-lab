@@ -1,0 +1,761 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > cost-budget / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 28,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|7|1|-",
+    "3|assistant|8|2|-",
+    "4|user|12|3|-",
+    "5|assistant|13|4|-",
+    "6|user|17|5|-",
+    "7|assistant|18|6|-",
+    "8|user|22|7|-",
+    "9|assistant|23|8|-",
+  ],
+  "stepNames": [],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > cost-budget / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 39,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "逐节撰写->逐节撰写",
+    "逐节撰写->逐节撰写",
+    "逐节撰写->逐节撰写",
+    "逐节撰写->逐节撰写",
+    "逐节撰写->审计",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|10|1|-",
+    "3|assistant|11|2|-",
+    "4|user|17|3|-",
+    "5|assistant|18|4|-",
+    "6|user|24|5|-",
+    "7|assistant|25|6|-",
+    "8|user|31|7|-",
+    "9|assistant|32|8|-",
+  ],
+  "stepNames": [
+    "逐节撰写",
+    "逐节撰写",
+    "逐节撰写",
+    "逐节撰写",
+    "逐节撰写",
+    "审计",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > evaluator-optimizer / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 21,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|6|1|-",
+    "3|assistant|7|2|-",
+    "4|user|11|3|-",
+    "5|assistant|12|4|-",
+    "6|user|15|5|-",
+    "7|assistant|16|6|-",
+  ],
+  "stepNames": [],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > evaluator-optimizer / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 30,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "起草->评审",
+    "评审->改写",
+    "改写->评审",
+    "评审->定稿",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|9|1|-",
+    "3|assistant|10|2|-",
+    "4|user|16|3|-",
+    "5|assistant|17|4|-",
+    "6|user|22|5|-",
+    "7|assistant|23|6|-",
+  ],
+  "stepNames": [
+    "起草",
+    "评审",
+    "改写",
+    "评审",
+    "定稿",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > guardrails / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 14,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+  ],
+  "stepNames": [
+    "护栏：订单号格式（规则 2023-06 版）→ ORD-1024",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > guardrails / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 19,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "抽取->闸门",
+    "闸门->回执",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|13|1|-",
+    "3|assistant|14|2|-",
+  ],
+  "stepNames": [
+    "抽取",
+    "护栏：订单号格式（规则 2023-06 版）→ ORD-1024",
+    "闸门",
+    "回执",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > hitl / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 33,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|system|2|-|human-gate",
+    "1|user|3|0|human",
+    "2|system|7|-|human-gate",
+    "3|user|8|2|human",
+    "4|system|12|-|human-gate",
+    "5|user|13|4|human",
+    "6|system|17|-|human-gate",
+    "7|user|18|6|human",
+    "8|system|22|-|human-gate",
+    "9|user|23|8|human",
+    "10|user|27|-|-",
+    "11|assistant|28|10|-",
+  ],
+  "stepNames": [
+    "审批 deploy-candidate：放行",
+    "审批 rotate-api-key：放行",
+    "审批 notify-customers：放行",
+    "审批 drop-backup：驳回",
+    "审批 enable-flag：放行",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > hitl / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 46,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "hitl.answer",
+    "hitl.ask",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "逐条审批->逐条审批",
+    "逐条审批->逐条审批",
+    "逐条审批->逐条审批",
+    "逐条审批->逐条审批",
+    "逐条审批->汇总",
+    "汇总->质量门",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|system|3|-|human-gate",
+    "1|user|4|0|human",
+    "2|system|10|-|human-gate",
+    "3|user|11|2|human",
+    "4|system|17|-|human-gate",
+    "5|user|18|4|human",
+    "6|system|24|-|human-gate",
+    "7|user|25|6|human",
+    "8|system|31|-|human-gate",
+    "9|user|32|8|human",
+    "10|user|38|-|-",
+    "11|assistant|39|10|-",
+  ],
+  "stepNames": [
+    "逐条审批",
+    "审批 deploy-candidate：放行",
+    "逐条审批",
+    "审批 rotate-api-key：放行",
+    "逐条审批",
+    "审批 notify-customers：放行",
+    "逐条审批",
+    "审批 drop-backup：驳回",
+    "逐条审批",
+    "审批 enable-flag：放行",
+    "汇总",
+    "质量门",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > memory / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 31,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "memory.read",
+    "memory.write",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "state.snapshot",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|user|15|3|-",
+    "5|assistant|16|4|-",
+    "6|user|25|5|-",
+    "7|assistant|26|6|-",
+  ],
+  "stepNames": [
+    "记忆：2 轮对话",
+    "读取记忆：前 2 条",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > memory / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 40,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "memory.read",
+    "memory.write",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "state.snapshot",
+    "step",
+  ],
+  "handoffs": [
+    "归档->逐轮提炼",
+    "逐轮提炼->逐轮提炼",
+    "逐轮提炼->读记忆",
+    "读记忆->回答",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+    "4|user|20|3|-",
+    "5|assistant|21|4|-",
+    "6|user|34|5|-",
+    "7|assistant|35|6|-",
+  ],
+  "stepNames": [
+    "归档",
+    "记忆：2 轮对话",
+    "逐轮提炼",
+    "逐轮提炼",
+    "读记忆",
+    "读取记忆：前 2 条",
+    "回答",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > parallelization / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 21,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|user|13|3|-",
+    "5|assistant|14|4|-",
+  ],
+  "stepNames": [
+    "并行：3 个分支",
+    "归并：3 个分支",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > parallelization / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 30,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "分派->事实",
+    "事实->导语",
+    "导语->配图",
+    "配图->归并",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|6|-|-",
+    "1|assistant|7|0|-",
+    "2|user|13|1|-",
+    "3|assistant|14|2|-",
+    "4|user|20|3|-",
+    "5|assistant|21|4|-",
+  ],
+  "stepNames": [
+    "分派",
+    "并行：3 个分支",
+    "事实",
+    "导语",
+    "配图",
+    "归并",
+    "归并：3 个分支",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > prompt-chaining / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 26,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+    "4|user|14|3|-",
+    "5|assistant|15|4|-",
+    "6|user|20|5|-",
+    "7|assistant|21|6|-",
+  ],
+  "stepNames": [
+    "大纲：3 条",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > prompt-chaining / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 35,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "条款盘点->逐条审阅",
+    "逐条审阅->逐条审阅",
+    "逐条审阅->逐条审阅",
+    "逐条审阅->质量门",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+    "4|user|19|3|-",
+    "5|assistant|20|4|-",
+    "6|user|27|5|-",
+    "7|assistant|28|6|-",
+  ],
+  "stepNames": [
+    "条款盘点",
+    "大纲：3 条",
+    "逐条审阅",
+    "逐条审阅",
+    "逐条审阅",
+    "质量门",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > react / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 10,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|tool|6|1|lookup",
+  ],
+  "stepNames": [],
+  "terminatedBy": "completed",
+  "tools": [
+    "lookup",
+  ],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > react / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 13,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+    "tool.call",
+    "tool.result",
+  ],
+  "handoffs": [
+    "选工具->调工具",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|tool|9|1|lookup",
+  ],
+  "stepNames": [
+    "选工具",
+    "调工具",
+  ],
+  "terminatedBy": "completed",
+  "tools": [
+    "lookup",
+  ],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > routing / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 14,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+    "2|user|8|1|-",
+    "3|assistant|9|2|-",
+  ],
+  "stepNames": [
+    "路由：refund",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > routing / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 19,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "分类->退款线",
+    "退款线->质量门",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+    "2|user|11|1|-",
+    "3|assistant|12|2|-",
+  ],
+  "stepNames": [
+    "分类",
+    "路由：refund",
+    "退款线",
+    "质量门",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > structured-output / ai-sdk 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 7,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+  ],
+  "handoffs": [],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|2|-|-",
+    "1|assistant|3|0|-",
+  ],
+  "stepNames": [],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
+
+exports[`K7 · 双栈结构快照（10 页 × 2 栈） > structured-output / langgraph 1`] = `
+{
+  "contentNonEmpty": true,
+  "eventCount": 10,
+  "eventIndexOk": true,
+  "eventTypes": [
+    "handoff",
+    "llm.call",
+    "llm.result",
+    "message",
+    "note",
+    "run.end",
+    "run.start",
+    "step",
+  ],
+  "handoffs": [
+    "抽取->解析与校验",
+  ],
+  "parentSeqOk": true,
+  "roles": [
+    "0|user|3|-|-",
+    "1|assistant|4|0|-",
+  ],
+  "stepNames": [
+    "抽取",
+    "解析与校验",
+  ],
+  "terminatedBy": "completed",
+  "tools": [],
+}
+`;
