@@ -5,7 +5,7 @@
 // 布局尺寸只在这里：树宽 treeW / 说明区高度 docPct / 三栏权重 cols。
 // 换算（钳位、退化、px↔百分比）全在 src/ui/splitLayout.ts 的纯函数里，本文件只做「谁在拖、拖到哪」的接线。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { scenarios } from './registry'
+import { scenarios, type StackId } from './registry'
 import { DEFAULT_CONFIG, loadConfig, type DemoConfig } from './config'
 import { createRunner, runnerTimeoutMs, timeoutMessage } from './runtime/runner'
 import { validate, type Ev, type Msg } from './runtime/schema'
@@ -16,6 +16,7 @@ import ScenarioTree from './components/ScenarioTree.vue'
 import SplitHandle from './components/SplitHandle.vue'
 import DocPanel from './components/DocPanel.vue'
 import CodePane from './components/CodePane.vue'
+import { applyFileEdit, toPlainFiles } from './ui/codePanel'
 import ChatPane from './components/ChatPane.vue'
 import MessagePane from './components/MessagePane.vue'
 import RunPane from './components/RunPane.vue'
@@ -37,8 +38,16 @@ import { readNumber, readNumberArray, writeNumber, writeNumberArray } from './ui
 
 const current = ref(0)
 const scenario = computed(() => scenarios[current.value])
-const initialCode = computed(() => scenario.value.code)
-const code = ref(scenarios[0].code)
+// 代码面板的真源（K3）：**当前技术栈的文件表**，不再是单个字符串。
+//   · 编辑只改这份副本（applyFileEdit 返回新对象，registry 的原文永不被就地改写）；
+//   · 运行把 {files, entry} 交给 runner，runner 在 postMessage 之前自己 structuredClone
+//     —— UI 与在飞的 run 不共享引用（编辑不会改变已经跑起来的那一次）；
+//   · 重置 = 从 registry 重取，见 reset()。
+// `currentStack` 现在只等于「页面的默认栈」；技术栈选择器 UI 归 K4，它只改这个 ref。
+const currentStack = ref<StackId>(scenarios[0].defaultStack)
+const currentSource = computed(() => scenario.value.stacks[currentStack.value])
+const entry = computed(() => currentSource.value.entry)
+const files = ref<Record<string, string>>(structuredClone(scenarios[0].stacks[scenarios[0].defaultStack].files))
 const events = ref<Ev[]>([])
 const status = ref<'idle' | 'running' | 'terminated' | 'error'>('idle')
 const terminatedBy = ref<string | null>(null)
@@ -60,7 +69,8 @@ const link = createLinkHighlight(2000, () => {
 // 代码格的外层（#code 槽里的 .code-stack）。注意：它是 display:grid + overflow:hidden，**自身永不滚动**，
 // 真正的滚动器在 CodePane 内部（CodeMirror 的滚动层 / 占位 textarea），见 scrollCodeTop()。
 const codeStackRef = ref<HTMLElement | null>(null)
-// 超时上限按 provider 派生（v6 C4-fix）：mock 档 5s（老行为）、live 档 demo.config.json 的 timeoutMs × 4。
+// 超时上限按 provider 派生（v6 C4-fix）：mock 档 5s（老行为）、live 档 demo.config.json 的
+// timeoutMs × LIVE_PAGE_TIMEOUT_FACTOR（现值 8，K2 起由 4 提到 8；30s×8=240s 装得下最长页 6 次串行）。
 //
 // 主线程为什么要自己读一次配置：计时器在主线程（worker 挂住只能由它 terminate），
 // 而 worker 内部要拿配置选 provider —— 两处各读一次同一份 170 字节静态文件，
@@ -110,7 +120,13 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
   errorText.value = null
   terminatedBy.value = null
   cost.value = null
-  const trace = await runner.run(code.value, scenario.value.id, tone, scenario.value.runtime === 'framework')
+  const trace = await runner.run(
+    // 运行态隔离：files.value 是响应式代理，必须先摊平（structuredClone 克隆不了 Proxy，见 codePanel.ts）
+    { files: toPlainFiles(files.value), entry: entry.value },
+    scenario.value.id,
+    tone,
+    scenario.value.runtime === 'framework',
+  )
   runId.value = trace.runId
   events.value = trace.events
   // 消息数组与事件流同源：trace.messages 就是本轮的持久化形态（缺字段 = 这轮没有消息域产出）。
@@ -134,7 +150,9 @@ async function run(tone: 'ok' | 'fail' = 'ok') {
 }
 
 function reset() {
-  code.value = initialCode.value
+  // 重置 = 从 registry **重取**当前栈的 files（不是「存一份编辑前的快照」）：
+  // registry 是唯一的原始真源，编辑只发生在 files 这份结构化克隆的副本上。
+  files.value = structuredClone(scenario.value.stacks[currentStack.value].files)
   events.value = []
   messages.value = []
   ran.value = false
@@ -147,10 +165,17 @@ function reset() {
   status.value = 'idle'
 }
 
-/** 切页 = 换 current + 重置（代码跟着换成新页的 scenario.ts，事件与成本清空）。 */
+/** 页签编辑回写：App 持唯一真源（files），codePanel 只回一个新对象（原对象不动）。 */
+function onFileEdit(path: string, value: string) {
+  files.value = applyFileEdit(files.value, path, value)
+}
+
+/** 切页 = 换 current + 重置（代码换成新页默认栈的文件，事件与成本清空）。 */
 function selectScenario(index: number) {
   if (index < 0 || index >= scenarios.length || index === current.value) return
   current.value = index
+  // 换页 = 回到该页的默认栈（K4 的选择器在这之上改 currentStack；本卡没有选择器 UI）
+  currentStack.value = scenario.value.defaultStack
   reset()
 }
 
@@ -406,10 +431,11 @@ onBeforeUnmount(() => {
     <template #code>
       <div ref="codeStackRef" class="code-stack">
         <CodePane
-          :code="code"
+          :files="files"
+          :entry="entry"
           :running="status === 'running'"
           :runtime="scenario.runtime"
-          @update:code="code = $event"
+          @update:file="onFileEdit"
           @run="run('ok')"
           @run-fail="run('fail')"
           @reset="reset"
