@@ -9,6 +9,9 @@ dist
 .env
 .worktrees/
 
+# CLI 交接总线（task.md / report.md / claude.log 均是本机产物）
+.handoff/
+
 # Node / Python 环境（本机生成，不入库；版本由 .nvmrc / .python-version 固定）
 .venv/
 __pycache__/
