@@ -3,9 +3,9 @@
 // §7 六条在本文件里的落点：
 //   ① `scope:deps-allowlist`   —— `dependencies` 必须是白名单**集合**；白名单从 §7 正文解析，
 //                                 不在这里留副本（副本 = 第二个真源，加包就能悄悄过）。
-//                                 **K6 例外**：双栈改造新增的 `ai` / `pg` 先走下面那张
-//                                 `SCOPE_EXPANSIONS` 台账并入；台账条目一旦被写进 §7 正文，
-//                                 第三条用例立刻报红要求删除 —— 台账只能短命存在，长命那份永远在 §7。
+//                                 历史上的 K6 例外（`ai` / `pg` 走 `SCOPE_EXPANSIONS` 台账并入）
+//                                 已于 2026-11-23 收尾：两包写进 §7 正文，台账机制整体删除，
+//                                 白名单自此只有 §7 一个真源。
 //   ② `scope:no-server-runtime`—— **三层**（K6 重写，原判据只有第一、三层）：
 //                                 第一层 `src/**` + `index.html` 仍零 node 内置 import（守「首屏不背 Node」）；
 //                                 第二层 `server/**` 纳入扫描：禁 import `src/**`、凭据名越界即红、
@@ -72,17 +72,6 @@ beforeAll(() => {
 // ── ① scope:deps-allowlist ────────────────────────────────────────────────
 
 /**
- * K6（双栈改造）的**临时扩展台账**：这些包还没写进 §7 正文（§7 由 K9 重钉），
- * 所以先用台账并入白名单。三条护栏（见下面第一组用例）：
- *   1. 台账条目必须真的在 `dependencies` 里（否则「预授权」变成空放行）；
- *   2. 台账条目必须**还不在** §7 正文里（K9 写进去后这里必须删掉）；
- *   3. 加包仍然必红（变异自施）。
- * 为什么不是「直接改 §7」：本卡文件域**不含** `docs/acceptance-gates.md`（K9 专管），
- * 也不许让门在等 K9 的期间变成常态红。
- */
-const SCOPE_EXPANSIONS = ['ai', 'pg'] as const
-
-/**
  * 从 §7 正文解析运行期依赖白名单。
  *
  * 解析契约（改了 §7 的写法就要同步这里，**这是设计意图不是脆性**）：§7 里以
@@ -114,7 +103,7 @@ function parseDepsAllowlist(doc: string): string[] {
 }
 
 const DOC_ALLOWLIST = parseDepsAllowlist(readFileSync(GATES_DOC, 'utf8'))
-const WANT_DEPS = [...DOC_ALLOWLIST, ...SCOPE_EXPANSIONS].sort()
+const WANT_DEPS = [...DOC_ALLOWLIST].sort()
 
 describe('门 7 · scope:deps-allowlist：dependencies 必须是白名单集合（多一个少一个都红）', () => {
   it('白名单解析非空且形状合法（解析失败必须红，不许静默退化成「空集合 = 全放行」）', () => {
@@ -123,24 +112,7 @@ describe('门 7 · scope:deps-allowlist：dependencies 必须是白名单集合�
     expect(new Set(DOC_ALLOWLIST).size).toBe(DOC_ALLOWLIST.length) // 不许重复
   })
 
-  it('扩展台账形状合法，且每条都真的在 dependencies 里（预授权不许空转）', () => {
-    expect(SCOPE_EXPANSIONS.length, '台账为空还留着这段逻辑就该删掉').toBeGreaterThan(0)
-    for (const name of SCOPE_EXPANSIONS) expect(name).toMatch(/^(@[\w.-]+\/)?[\w.-]+$/)
-    expect(new Set(SCOPE_EXPANSIONS).size).toBe(SCOPE_EXPANSIONS.length)
-    for (const name of SCOPE_EXPANSIONS) {
-      expect(Object.hasOwn(PKG.dependencies, name), `台账里的 ${name} 不在 dependencies 里`).toBe(true)
-    }
-  })
-
-  it('台账与 §7 正文不许重叠（K9 把包写进 §7 之后，这里必须删掉对应条目）', () => {
-    const overlap = SCOPE_EXPANSIONS.filter((name) => DOC_ALLOWLIST.includes(name))
-    expect(
-      overlap,
-      `§7 正文已包含 ${overlap.join(' / ')} —— 请从 SCOPE_EXPANSIONS 删掉这些条目（否则白名单有两个真源）`,
-    ).toEqual([])
-  })
-
-  it(`dependencies 集合 == §7 白名单 ∪ 台账（当前 ${DOC_ALLOWLIST.length} + ${SCOPE_EXPANSIONS.length} 条）`, () => {
+  it(`dependencies 集合 == §7 白名单（当前 ${DOC_ALLOWLIST.length} 条）`, () => {
     const actual = Object.keys(PKG.dependencies).sort()
     expect(actual).toEqual(WANT_DEPS)
   })
