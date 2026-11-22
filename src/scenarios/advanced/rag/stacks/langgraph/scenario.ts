@@ -4,6 +4,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { SCOPE, composeAnswer, fetchEvidence, finalize, planQuery } from '../../scenario'
 
+// 节点名闭集：handoff 的 to 必须 ∈ declared.agents（schema:handoff-target-exists）。
+export const agents = ['改检索词', '检索', '作答', '质量门']
+
 export const tools: string[] = []
 
 interface Ctx {

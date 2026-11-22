@@ -4,6 +4,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { approveAndOrder, callTool, collectQuotes, gatherEvidence, qualityGate, scoreQuotes } from '../../scenario'
 
+// 节点名闭集：handoff 的 to 必须 ∈ declared.agents（schema:handoff-target-exists）。
+export const agents = ['取证据', '询价', '汇并', '审批', '下单']
+
 export const tools = ['check-credit', 'issue-po']
 
 interface Quote {

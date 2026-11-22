@@ -5,6 +5,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { ALARM_ID, checkpointPrompt, diagnose, dispatch, finalize, gatherEvidence, issueParts, parseCheckpoint, stockOf, verifyHistory } from '../../scenario'
 
+// 节点名闭集：handoff 的 to 必须 ∈ declared.agents（schema:handoff-target-exists）。
+export const agents = ['取证据', '诊断', '核实历史', '查备件', '领料', '检查点', '恢复', '调度']
+
 export const tools = ['device-history', 'parts-stock', 'issue-parts', 'dispatch-work-order']
 
 interface Ctx {

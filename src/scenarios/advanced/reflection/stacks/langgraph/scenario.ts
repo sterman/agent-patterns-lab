@@ -5,6 +5,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { chooseRuler, draftOf, finalize, judgeRound, revise } from '../../scenario'
 
+// 节点名闭集：handoff 的 to 必须 ∈ declared.agents（schema:handoff-target-exists）。
+export const agents = ['选尺子', '出稿', '评审', '改写', '收尾']
+
 interface Ctx {
   emit: (e: { type: string; [k: string]: unknown }) => void
   llm: (prompt: string) => Promise<string>

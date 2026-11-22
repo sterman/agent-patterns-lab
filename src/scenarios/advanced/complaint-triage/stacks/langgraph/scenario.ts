@@ -8,6 +8,9 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { applyChange, changeGate, gatherEvidence, readTicket, rootCause, triage } from '../../scenario'
 
+// 节点名闭集：handoff 的 to 必须 ∈ declared.agents（schema:handoff-target-exists）。
+export const agents = ['取证据', '读单', '分诊', '根因', '复核', '审批', '落地']
+
 export const tools: string[] = []
 
 type Candidate = { cause: string; parameter: string; target: number; gain: number }
