@@ -32,11 +32,14 @@ pnpm env:check     # 四件事全验：node 版本/来源、python 版本/sys.pr
 
 ```bash
 pnpm dev           # vite 开发服务器
-pnpm test          # vitest run
+pnpm test          # vitest run（= test:fast，已排除 tests/live/**）
+pnpm test:fast     # vitest run --exclude 'tests/live/**'（mock 档，零模型外呼）
+pnpm test:live     # vitest run --config vitest.live.config.ts --bail=1（真模型烟测，1 页 1 栈）
 pnpm gate:docs     # 门 6：文档 frontmatter / 链接 / 措辞
 pnpm build         # 生产构建
 pnpm gate:bundle   # 门 7：体积报告（report-only）
-pnpm verify        # test && gate:docs && build && gate:bundle —— 唯一阻塞入口
+pnpm verify:fast   # test:fast && gate:docs && build && gate:bundle —— mock 档，零外呼（由 tests/mock-no-egress.test.ts 断言）
+pnpm verify        # gate:docs && verify:fast && test:live —— 唯一阻塞入口（2026-11-23 起分两档）
 ```
 
 ## 4. 禁区（违反即退回，不接受解释）

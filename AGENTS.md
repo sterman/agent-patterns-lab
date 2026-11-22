@@ -75,7 +75,8 @@ env -u PYTHONPATH graphify query "who calls checkEvidence"
 
 ```bash
 pnpm env:check    # 环境
-pnpm verify       # test && gate:docs && build（唯一阻塞入口，见 acceptance-gates §6.0）
+pnpm verify:fast  # test:fast && gate:docs && build && gate:bundle（mock 档，零模型外呼）
+pnpm verify       # gate:docs && verify:fast && test:live（唯一阻塞入口，两档，见 acceptance-gates §6.0）
 ```
 
 - 门 6 报告必须连 `now=` 一起引用（`--now-today` 按真实日期判过期）；
