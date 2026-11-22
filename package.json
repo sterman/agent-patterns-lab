@@ -6,6 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "test:fast": "vitest run --exclude 'tests/live/**'",
+    "test:live": "vitest run --config vitest.live.config.ts --bail=1 --reporter=verbose",
     "gate:docs": "node scripts/verify-docs.mjs --now-today",
     "gate:docs:online": "node scripts/verify-docs.mjs --online --now-today",
     "gate:bundle": "node scripts/bundle-report.mjs",
@@ -16,7 +18,8 @@
     "ingest": "node scripts/ingest/index.mjs",
     "serve": "node server/index.mjs",
     "serve:selftest": "node server/selftest.mjs",
-    "verify": "pnpm test && pnpm gate:docs && pnpm build && pnpm gate:bundle"
+    "verify:fast": "pnpm test:fast && pnpm gate:docs && pnpm build && pnpm gate:bundle",
+    "verify": "pnpm gate:docs && pnpm verify:fast && pnpm test:live"
   },
   "engines": {
     "node": ">=22.23.1 <23",

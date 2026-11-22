@@ -28,7 +28,11 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   test: {
-    exclude: [...configDefaults.exclude, '**/.worktrees/**', '**/dist/**'],
+    // '**/tests/live/**'（K9b）：live 档（真模型烟测）有自己的配置与入口 `pnpm test:live`
+    // （vitest.live.config.ts + --bail=1），不属于「零外呼、秒级」的门禁档，一份都不许被这里收进来。
+    // 两个方向都要钉住：主配置不收它（否则 `pnpm test` 就开始打真模型），
+    // 而 tests/test-baseline.test.ts 按「vitest 实际收集 vs tests/ 顶层文件」比数，嵌套目录不收进来它才不红。
+    exclude: [...configDefaults.exclude, '**/.worktrees/**', '**/dist/**', '**/tests/live/**'],
     update: 'none',
     globalSetup: ['./tests/global-setup.ts'],
     testTimeout: 120_000,
