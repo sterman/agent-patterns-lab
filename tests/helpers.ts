@@ -7,27 +7,18 @@ import { execute } from '../src/runtime/core'
 import { createFrameworkContext } from '../src/runtime/framework'
 import { createMockContext } from '../src/runtime/mock'
 import type { Ev } from '../src/runtime/schema'
-import type { Scenario, StackId } from '../src/registry'
+import { usesFrameworkCtx, type Scenario, type StackId } from '../src/registry'
 
 // 双栈（K7 起）：模块注入与 ctx 形态由**栈**决定，不由页决定。
 //   · langgraph 栈：框架 ctx（提供 node()：节点进入发 step、换节点发 handoff）+ langgraph 裸模块；
 //   · ai-sdk 栈：mock ctx（没有 node()，页面不该用）+ `ai` 裸模块（页面的模型调用走 generateText）。
-// 这张表是「栈 → 运行能力」的唯一真源：浏览器侧按栈选 worker 的那一格还没落地（见卡片 follow-up），
-// 但测试面必须先真跑两栈，否则双栈只是两份文本。
+// 这张表是「栈 → 运行能力」的唯一真源：浏览器侧按栈选 worker 已落地（src/App.vue 的第 4 个实参
+// 就是 registry 的 usesFrameworkCtx，与这里选 ctx 工厂的是同一条判据），
+// 测试面与浏览器面因此不会再分家；两栈在测试面必须真跑，否则双栈只是两份文本。
 const STACK_MODULES: Record<StackId, Record<string, unknown>> = {
   langgraph: { '@langchain/langgraph': lg as unknown as Record<string, unknown> },
   'ai-sdk': { ai: ai as unknown as Record<string, unknown> },
 }
-/**
- * 这一栈要不要框架 ctx（提供 `node()` + 非 strict 的 `expect`）？
- * 判据是**入口文件的位置**，不是栈 id 也不是页级 `runtime`：
- *   · 迁移过的页（K7 起）把入口放在 `stacks/<stack>/scenario.ts` —— 其中 langgraph 栈是图定义，需要 `node()`；
- *   · 还没迁移的页（K8 之前）两栈仍是同一份页根 `scenario.ts` 投影，入口路径就是这个文件名，
- *     ctx 形态继续由页级 `runtime` 决定（与迁移前逐字节一致）。
- */
-const usesFrameworkCtx = (stackId: StackId, entry: string, pageRuntime: Scenario['runtime']) =>
-  entry.startsWith('stacks/') ? stackId === 'langgraph' : pageRuntime === 'framework'
-
 /**
  * 页根的**业务核心**源码（两栈共用那一份，也就是磁盘门 `runPageFixture` 读的文件）。
  * 单文件执行面（live 档、门脚本的单文件通道）只认它：栈入口是多文件 + 裸模块，

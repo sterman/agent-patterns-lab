@@ -6,6 +6,10 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { CLAUSE_SCAN, reviewPrompt } from '../../scenario'
 
+// 节点名闭集：handoff 的 `to` 必须 ∈ declared.agents（schema:handoff-target-exists），
+// 而 declared 只取**入口模块**的 `export const agents` —— 与下面每个 `ctx.node()` 的第一个实参一一对应。
+export const agents = ['条款盘点', '逐条审阅', '质量门']
+
 interface State {
   points: string[]
   chapters: string[]

@@ -4,6 +4,10 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import { CAPTION_PROMPT, FACT_PROMPT, LEAD_PROMPT } from '../../scenario'
 
+// 节点名闭集：handoff 的 `to` 必须 ∈ declared.agents（schema:handoff-target-exists），
+// 而 declared 只取**入口模块**的 `export const agents` —— 与下面每个 `ctx.node()` 的第一个实参一一对应。
+export const agents = ['分派', '事实', '导语', '配图', '归并']
+
 interface State {
   fact: string
   lead: string
