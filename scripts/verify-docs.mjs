@@ -980,10 +980,16 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   const fixtures = expected === 0 ? 'skipped' : `${ran}/${expected}`
   const rels = `相对链接 ${linkReport.total} 条 / 违规 ${linkReport.broken} 条`
   // 两条 U15 / U16 的机器可判读 token：`措辞=` 是「扫了几页 mock-fixtures 页 / 正文命中几处实测」，
-  // `framework=` 是「真扫了几页框架页 / registry 里的框架页数（分母）」+ 机制自检用的 langgraph 版本。
+  // `framework=` 是「真扫了几页框架页 / registry 里的框架页数（分母）」+ 机制自检读到的两个版本。
   // 分母看分母：`framework=0/0` 与 `framework=3/3` 逐字节不同，删页/改 runtime 立刻在汇总行露出来。
+  // 2026-11-23（K9 补账 D3）：括号里同时写 langgraph 与 ai-sdk 两个版本 —— 双栈的重试面各有判据，
+  // 只写一个版本会让读者以为另一栈没人管。版本一律取「已装包的实测值」，读不到时该半句整段消失
+  // 同时由 `checkAiSdkPackage` 报 fail-closed 违规（不写猜测值）。
   const prose = `措辞=${prosePages} 页/命中 ${proseHits}`
-  const framework = `framework=${fw.checked}/${fw.expected}${fw.version ? `（langgraph ${fw.version}）` : ''}`
+  const selfCheck = [fw.version ? `langgraph ${fw.version}` : null, fw.aiSdkVersion ? `ai-sdk ${fw.aiSdkVersion} 自检` : null]
+    .filter(Boolean)
+    .join('；')
+  const framework = `framework=${fw.checked}/${fw.expected}${selfCheck ? `（${selfCheck}）` : ''}`
   log(
     `\n门 6：${files.length} 页，词表 ${vocab.length} 条，fixtures=${fixtures}，${src.summary}，${rels}，${prose}，${framework}，${linkReport.coverage}，now=${
       opts.now ?? '未注入(跳过过期检查)'

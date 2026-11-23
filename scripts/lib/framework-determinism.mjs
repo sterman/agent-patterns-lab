@@ -344,11 +344,64 @@ export function checkLanggraphRetryMechanism({ root }) {
 }
 
 /**
+ * ai-sdk（`ai` 包）版本自检（2026-11-23，K9 补账 D3）。
+ *
+ * 为什么要有这一条：门 6 汇总行的 `framework=…` 括号里此前只有 langgraph 版本，
+ * 而「no-retry」这件事在双栈里是**两栈各自**的判据 —— ai-sdk 栈靠源码里显式 `maxRetries: 0`
+ * （`tests/dual-stack-pages.test.ts` 的正面锚点），它的默认重试行为由 `ai` 包的版本决定。
+ * 汇总行只写 langgraph 一个版本，会让读者以为整个重试面都由 langgraph 兜着。
+ * 所以这里把已装的 `ai` 版本也读出来交给汇总行；读不到就 **fail-closed**（宁可红，也不写猜测值）。
+ *
+ * @param {{ root: string }} args
+ * @returns {{ violations: Array, version: string|null }}
+ */
+export function checkAiSdkPackage({ root }) {
+  const pkgFile = join(root, 'node_modules/ai/package.json')
+  if (!existsSync(pkgFile)) {
+    return {
+      violations: [
+        {
+          file: 'node_modules/ai/package.json',
+          line: 1,
+          field: 'framework',
+          message:
+            '读不到已安装的 `ai` 包（node_modules/ai/package.json）—— ai-sdk 栈的重试默认值无从自检，' +
+            '门 6 汇总行也就不许写它的版本（fail-closed；先 pnpm install 再跑门）',
+          code: FRAMEWORK_CODE,
+        },
+      ],
+      version: null,
+    }
+  }
+  let version = null
+  try {
+    version = JSON.parse(readFileSync(pkgFile, 'utf8')).version ?? null
+  } catch {
+    version = null
+  }
+  if (typeof version !== 'string' || version.length === 0) {
+    return {
+      violations: [
+        {
+          file: 'node_modules/ai/package.json',
+          line: 1,
+          field: 'framework',
+          message: '`ai` 的 package.json 里读不到 version 字段 —— 版本自检无法成立，汇总行拒绝写猜测值（fail-closed）',
+          code: FRAMEWORK_CODE,
+        },
+      ],
+      version: null,
+    }
+  }
+  return { violations: [], version }
+}
+
+/**
  * 全量框架页判据：扫描集合从 registry 的 `runtime: 'framework'` 标记推出。
  *
  * @param {{ pages: Array<{id: string, runtime: string|null}>, dirs: Map<string,string>,
  *           readFile?: (p: string) => string, display?: (p: string) => string, root: string }} args
- * @returns {{ violations: Array, notices: Array, checked: number, expected: number, version: string|null }}
+ * @returns {{ violations: Array, notices: Array, checked: number, expected: number, version: string|null, aiSdkVersion?: string|null }}
  */
 export function checkFrameworkDeterminism({ pages, dirs, readFile = (p) => readFileSync(p, 'utf8'), display = (p) => p, root }) {
   const violations = []
@@ -362,7 +415,7 @@ export function checkFrameworkDeterminism({ pages, dirs, readFile = (p) => readF
       message: '解析不到 registry 的页集合（分母为空）→ 框架页确定性的扫描集合不明，不许判绿（fail-closed）',
       code: FRAMEWORK_CODE,
     })
-    return { violations, notices, checked: 0, expected: 0 }
+    return { violations, notices, checked: 0, expected: 0, version: null, aiSdkVersion: null }
   }
   const frameworkPages = pages.filter((p) => p.runtime === 'framework')
   if (frameworkPages.length === 0) {
@@ -373,7 +426,7 @@ export function checkFrameworkDeterminism({ pages, dirs, readFile = (p) => readF
       message: "registry 里没有任何 runtime: 'framework' 的页 —— 分母为 0 = 这条门什么都没守（本仓应有 3 页：orchestrator-workers / supervisor / durable-run）",
       code: FRAMEWORK_CODE,
     })
-    return { violations, notices, checked: 0, expected: 0 }
+    return { violations, notices, checked: 0, expected: 0, version: null, aiSdkVersion: null }
   }
 
   let checked = 0
@@ -402,5 +455,8 @@ export function checkFrameworkDeterminism({ pages, dirs, readFile = (p) => readF
   const mech = checkLanggraphRetryMechanism({ root })
   violations.push(...mech.violations)
   notices.push(...mech.notices)
-  return { violations, notices, checked, expected: frameworkPages.length, version: mech.version }
+  // ai-sdk 栈的版本自检（D3）：两条栈的重试面各自有判据，汇总行要能同时读出两个版本。
+  const aiSdk = checkAiSdkPackage({ root })
+  violations.push(...aiSdk.violations)
+  return { violations, notices, checked, expected: frameworkPages.length, version: mech.version, aiSdkVersion: aiSdk.version }
 }

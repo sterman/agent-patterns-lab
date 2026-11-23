@@ -30,14 +30,17 @@ describe(DOC_SUITE, () => {
   }
 })
 
-// 消息域（v6 C2a）：只钉**结构**（角色 / 序号 / 事件下标 / 父指针 / 长度 / 工具调用数），
+// 消息域（v6 C2a）：只钉**结构**（角色 / 序号 / 事件下标 / 父指针 / content 是否非空 / 工具调用数），
 // 不钉正文 —— 正文是 prompt 与 fixture 的产物，C5 文案改写会成批改它；门 2 在这里守的是
 // 「消息数组的形状没被悄悄改掉」（少一条、角色错位、互链断掉），那是双视角面板的地基。
 // v6 C2c 追加两列：agent / loopId —— 归属是写入侧注入的，它漂了版面就会把消息归错 loop。
+// 2026-11-23（K9 补账 D2）：`content.length`（精确字符数）→ `content ? 'y' : 'n'`（非空标记）。
+// 钉字符数等于把「文案多一个字」也算成结构变化：给 fixture 文案加一个字符就红，而形状完全没变。
+// 门 2 要守的是形状，长度不是形状 —— 只留「非空」这一位（空消息才是结构异常）。
 const digest = (messages: Msg[]) =>
   messages.map(
     (m) =>
-      `${m.seq}|${m.role}|${m.eventIndex}|${m.parentSeq ?? '-'}|${m.content.length}|${m.tool_calls?.length ?? 0}|${
+      `${m.seq}|${m.role}|${m.eventIndex}|${m.parentSeq ?? '-'}|${m.content ? 'y' : 'n'}|${m.tool_calls?.length ?? 0}|${
         m.tool_call_id ?? '-'
       }|${m.name ?? '-'}|${m.agent ?? '-'}|${m.loopId ?? '-'}`,
   )
