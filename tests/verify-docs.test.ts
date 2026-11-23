@@ -293,6 +293,21 @@ describe('门 6：CLI 契约（退出码 / --file / file:line:field）', () => {
     expect(r.stdout).toContain('词表 15 条')
   })
 
+  it('汇总行必须同时带 langgraph 与 ai-sdk 两个版本 token（缺一个即红）', () => {
+    // 2026-11-23（K9 补账 D3）：双栈的重试面各有判据 —— ai-sdk 栈靠源码里显式 `maxRetries: 0`
+    // （tests/dual-stack-pages.test.ts 的正面锚点），langgraph 栈靠「无 retryPolicy」。汇总行只写
+    // langgraph 一个版本时，另一栈看起来像没人读。版本一律取「已装包 package.json 的实测值」，
+    // 断言也按实测值比 —— 写死 7.0.173 会让升级日变成假红。
+    const installed = (rel: string) => JSON.parse(readFileSync(join(REPO, rel), 'utf8')).version as string
+    const lgVersion = installed('node_modules/@langchain/langgraph/package.json')
+    const aiVersion = installed('node_modules/ai/package.json')
+    const r = cli('--now', '2026-11-08')
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout, `汇总行缺 langgraph ${lgVersion}`).toContain(`langgraph ${lgVersion}`)
+    expect(r.stdout, `汇总行缺 ai-sdk ${aiVersion} 自检（删掉这半个 token 这条就红）`).toContain(`ai-sdk ${aiVersion} 自检`)
+    expect(r.stdout).toMatch(/framework=3\/3（langgraph \S+；ai-sdk \S+ 自检）/)
+  })
+
   it('违规必须是非零退出码（只打日志的门等于没有门）', () => {
     const bad = writeTmp('bad/doc.md'.replace('/', '-'), fm(fmLines('fails_when')))
     const r = cli('--file', bad, '--now', '2026-11-08')
