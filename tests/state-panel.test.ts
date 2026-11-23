@@ -15,7 +15,7 @@ import { renderToString } from 'vue/server-renderer'
 import { scenarios, type Scenario, type StackId } from '../src/registry'
 import { costBreakdown } from '../src/runtime/cost'
 import type { Ev, Msg } from '../src/runtime/schema'
-import { filesForStack, stackIdsOf, stackLabel, STACK_LABELS } from '../src/ui/stackPanel'
+import { filesForStack, resolveStackOnSwitch, stackIdsOf, stackLabel, STACK_LABELS } from '../src/ui/stackPanel'
 import AppShell from '../src/components/AppShell.vue'
 import MessagePane from '../src/components/MessagePane.vue'
 import { runScenario } from './helpers'
@@ -236,5 +236,51 @@ describe('K4 · ⑤ 代码列只剩编辑器：RunPane 已迁进状态面板第�
     // AppShell 里只该有顶栏那一个 data-region；.shell-stack 若是带了 data-region，这里立刻变 2
     expect(count(SHELL_VUE, 'data-region="'), 'AppShell 的 data-region 不是恰好 1 个（技术栈 strip 被做成了区域）').toBe(1)
     expect(SHELL_VUE, 'AppShell 里没有 .shell-stack（选择器没有落点）').toContain('class="shell-stack"')
+  })
+})
+
+// K12 修复 B1：切场景时技术栈被重置回 defaultStack（用户切页丢了选择）。
+// 判据分两层：纯函数层判「该取哪个栈」，源码层判 selectScenario 真的走了那条路（且 reset() 仍在）。
+describe('K12 · ⑤ 换页保持当前栈（B1）', () => {
+  /** 构造假场景：只关心「注册了哪些栈」与「默认栈」，其余字段与取栈无关。 */
+  const fake = (ids: StackId[], def: StackId) =>
+    ({ stacks: Object.fromEntries(ids.map((id) => [id, {}])), defaultStack: def }) as unknown as Pick<
+      Scenario,
+      'stacks' | 'defaultStack'
+    >
+
+  it('新场景注册了当前栈 → 保持当前栈（用户切页不丢选择）', () => {
+    expect(resolveStackOnSwitch('langgraph', fake(['langgraph', 'ai-sdk'], 'ai-sdk')), '新页有当前栈却回了默认栈').toBe(
+      'langgraph',
+    )
+    expect(resolveStackOnSwitch('ai-sdk', fake(['langgraph', 'ai-sdk'], 'ai-sdk')), '新页有当前栈却回了默认栈').toBe(
+      'ai-sdk',
+    )
+  })
+
+  it('新场景没有当前栈 → 回落该页 defaultStack（否则 filesForStack 会抛「没有栈」）', () => {
+    // 当前 20 页都注册了两栈，这条分支只能靠构造用例覆盖（不因「实际不触发」就不写）
+    expect(resolveStackOnSwitch('ai-sdk', fake(['langgraph'], 'langgraph')), '新页没有当前栈时没有回落默认栈').toBe(
+      'langgraph',
+    )
+  })
+
+  it('20 页全量：langgraph 在各页都注册 → 切换后一律保持（不回落 defaultStack）', () => {
+    for (const s of scenarios) {
+      expect(resolveStackOnSwitch('langgraph', s), `${s.id} 切页后丢了 langgraph 选择`).toBe('langgraph')
+    }
+  })
+
+  it('App.vue：selectScenario 经纯函数取栈，不再无条件写 defaultStack；reset() 仍在', () => {
+    const at = APP_VUE.indexOf('function selectScenario')
+    expect(at, 'App.vue 里没有 selectScenario').toBeGreaterThanOrEqual(0)
+    const body = APP_VUE.slice(at, APP_VUE.indexOf('\n}', at))
+    expect(body, '换页没有走 resolveStackOnSwitch（B1：切页仍会把栈重置成 defaultStack）').toContain(
+      'resolveStackOnSwitch(',
+    )
+    expect(body, '换页仍无条件把 currentStack 置为页默认栈（B1 未修）').not.toContain(
+      'currentStack.value = scenario.value.defaultStack',
+    )
+    expect(body, '换页没有走 reset()（上一轮事件/结论/成本不会清）').toContain('reset()')
   })
 })

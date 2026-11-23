@@ -20,7 +20,7 @@ import { applyFileEdit, toPlainFiles } from './ui/codePanel'
 import ChatPane from './components/ChatPane.vue'
 import MessagePane from './components/MessagePane.vue'
 import IngestPanel from './components/IngestPanel.vue'
-import { filesForStack, stackIdsOf, stackLabel } from './ui/stackPanel'
+import { filesForStack, resolveStackOnSwitch, stackIdsOf, stackLabel } from './ui/stackPanel'
 import { createLinkHighlight, linkTargetOf } from './ui/linkHighlight'
 import {
   DEFAULTS,
@@ -185,12 +185,13 @@ function onFileEdit(path: string, value: string) {
   files.value = applyFileEdit(files.value, path, value)
 }
 
-/** 切页 = 换 current + 重置（代码换成新页默认栈的文件，事件与成本清空）。 */
+/** 切页 = 换 current + 重置（代码换成该栈的文件，事件与成本清空）。 */
 function selectScenario(index: number) {
   if (index < 0 || index >= scenarios.length || index === current.value) return
   current.value = index
-  // 换页 = 回到该页的默认栈（选择器在这之上改 currentStack；换页仍以页面默认栈起步）
-  currentStack.value = scenario.value.defaultStack
+  // 换页保栈（B1）：新页注册了当前栈就**保持用户的选择**，没注册才回落该页 defaultStack。
+  // 取栈时机改在这里 —— registry 里各页的 defaultStack 是「该页默认栈」的契约，不动它。
+  currentStack.value = resolveStackOnSwitch(currentStack.value, scenario.value)
   reset()
 }
 
