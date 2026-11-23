@@ -1,3 +1,7 @@
+// 扩展点预留（只声明、不实现）：安全守卫三类插入点（输入侧 / 输出侧 / 动作授权）见同目录 `extension-points.ts`
+// —— EP-guardrails-ai-sdk-1 · -2 · -3（三块同属「③ 安全守卫」）。
+// 注意：本栈不持有 state（业务编排在页面根），三块的锚点是适配层出入口与页面根闸门之间的缝。
+// 矩阵与落地口径：docs/extension-points.md
 // AI SDK 栈（quality/guardrails）：业务编排沿用页面根 `scenario.ts`（同一份文案、同一串 emit），
 // 差别只在**模型调用路径** —— 每次 `ctx.llm` 都换成 AI SDK 的 `generateText`，
 // 模型对象由注入的 `ctx.llm` 现场包出来，页面里不出现任何 provider / 自建 client。
