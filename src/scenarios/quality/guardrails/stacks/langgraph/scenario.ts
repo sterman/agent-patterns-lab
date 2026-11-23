@@ -1,3 +1,7 @@
+// 扩展点预留（只声明、不实现）：安全守卫三类插入点（输入侧 / 输出侧 / 动作授权）见同目录 `extension-points.ts`
+// —— EP-guardrails-langgraph-1 · -2 · -3（三块同属「③ 安全守卫」）。
+// 本文件只标位置，零 import、零运行时影响；接口定义与建议示例都在 extension-points.ts。
+// 矩阵与落地口径：docs/extension-points.md
 // LangGraph 栈（页 8 · 护栏）：抽取 → 规则闸门 → 回执，三步各是一个节点。
 // 闸门节点不调模型（只比对规则）：过期规则在这里把合法订单号判成非法 —— 误杀与栈无关。
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'

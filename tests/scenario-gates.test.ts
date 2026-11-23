@@ -267,9 +267,13 @@ describe('门 2b：scenario:fixture-marker（全 20 页 ok / fail 两态）', ()
 
 describe('scenario:no-maxsteps-in-source —— 页面源码里不许出现 maxSteps（静态门）', () => {
   const root = join(process.cwd(), 'src/scenarios')
+  // 扩展点声明文件（`stacks/<stack>/extension-points.ts`）不是页面源码：零 import、零运行时、刻意不进
+  // registry（进了 registry 就会被 vite 打进产物）。所以把它从「有实现没进 registry」的判据里剔除 ——
+  // 它的守卫是独立的 `tests/extension-points.test.ts`：12 块 id 与 docs 矩阵一致、每块声明了接口、
+  // 文件零 import、且没有任何 `src/**` 模块引用它。剔除只针对这一个文件名，其余散落源码照样红。
   const files = readdirSync(root, { recursive: true })
     .map(String)
-    .filter((f) => f.endsWith('.ts') && !f.includes('fixtures'))
+    .filter((f) => f.endsWith('.ts') && !f.includes('fixtures') && !f.endsWith('/extension-points.ts'))
 
   // §1.2：分母由**被保护对象**决定，不由扫描器自己报。
   // 「扫了 N 个文件」若只断言 N > 0，扫描器少扫一页（或扫了个空目录）照样绿 —— 自证不了任何事。

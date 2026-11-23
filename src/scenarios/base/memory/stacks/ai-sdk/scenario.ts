@@ -1,3 +1,7 @@
+// 扩展点预留（只声明、不实现）：会话 / 状态 / 安全三类插入点的接口与锚点见同目录 `extension-points.ts`
+// —— EP-memory-ai-sdk-1（会话与消息管理）· -2（消息与状态保存加载）· -3（安全守卫）。
+// 注意：本栈不持有 state（业务编排在页面根），①② 只有说明性锚点，不编造 state。
+// 矩阵与落地口径：docs/extension-points.md
 // AI SDK 栈（base/memory）：业务编排沿用页面根 `scenario.ts`（同一份文案、同一串 emit），
 // 差别只在**模型调用路径** —— 每次 `ctx.llm` 都换成 AI SDK 的 `generateText`，
 // 模型对象由注入的 `ctx.llm` 现场包出来，页面里不出现任何 provider / 自建 client。
