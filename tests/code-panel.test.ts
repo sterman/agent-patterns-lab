@@ -212,6 +212,47 @@ describe('⑥ 运行态隔离：响应式代理必须先摊平（浏览器实测
   })
 })
 
+describe('K12 · ⑦ 代码页签不被压扁（B3）', () => {
+  const PANE_VUE = readFileSync(join(REPO, 'src/components/CodePane.vue'), 'utf8')
+  // 先剥注释：CSS 注释里没有花括号，会被 `([^{}]+)\{` 吞进选择器文本（实测踩过）
+  const style = (/<style scoped>([\s\S]*?)<\/style>/.exec(PANE_VUE)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  /** 选中某选择器的**第一处**声明块（这些类在 scoped 样式里都只出现一次）。 */
+  function rule(selector: string): Record<string, string> {
+    for (const m of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const names = m[1].split(',').map((s) => s.trim())
+      if (!names.includes(selector)) continue
+      const decl: Record<string, string> = {}
+      for (const d of m[2].split(';')) {
+        const i = d.indexOf(':')
+        if (i < 0) continue
+        decl[d.slice(0, i).trim()] = d.slice(i + 1).trim()
+      }
+      return decl
+    }
+    throw new Error(`CodePane.vue 的 scoped 样式里没有 ${selector} 规则`)
+  }
+
+  it('.code-tabs 不再作为可收缩 flex 子项（收缩根源，不是写死 px 高度）', () => {
+    const tabs = rule('.code-tabs')
+    const flex = (tabs.flex ?? '').replace(/\s+/g, ' ')
+    const none = /^(none|0 0 auto)$/.test(flex) || tabs['flex-shrink'] === '0'
+    // 病根：.code-pane 是纵向 flex，.code-tabs 带 overflow-y:hidden → 自动最小尺寸为 0，
+    // 于是被 flex:1 的 .code-body 挤到 8px（按钮 scrollHeight=24 / clientHeight=6）。
+    expect(
+      none,
+      `.code-tabs 仍是可收缩 flex 子项（flex=${flex || '未声明'}）→ 纵向 flex 下会被 .code-body 压扁（B3 未修）`,
+    ).toBe(true)
+  })
+
+  it('既有契约保持：横向滚动不换行 + 文件名 24ch 省略', () => {
+    const tabs = rule('.code-tabs')
+    expect(tabs['overflow-x'], '页签条不再横向滚动（窄屏会换行吃掉编辑区高度）').toBe('auto')
+    expect(tabs['flex-wrap'], '页签条改成折行了（窄屏契约：只滚不换行）').toBe('nowrap')
+    expect(rule('.code-tab-name')['max-width'], '文件名省略宽度不再是 24ch').toBe('24ch')
+  })
+})
+
 describe('⑤ 接线：App.vue 以 files 为真源，运行送 files + entry', () => {
   it('CodePane 收 files/entry，编辑事件回写 files；App 不再有单个 code 字符串', () => {
     const app = readFileSync(join(REPO, 'src/App.vue'), 'utf8')

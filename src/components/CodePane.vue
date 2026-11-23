@@ -151,10 +151,14 @@ function onPlainInput(event: Event) {
   color: var(--muted);
 }
 /* 页签条：一条独立横带，不参与 .code-head 的左右分布（三个按钮仍贴右）。
-   单行 + 横向滚动（与编辑器习惯一致）：文件多了折行会吃掉编辑区高度，这里只滚不换行。 */
+   单行 + 横向滚动（与编辑器习惯一致）：文件多了折行会吃掉编辑区高度，这里只滚不换行。
+   flex: none 是**收缩根源的修复**：.code-pane 是纵向 flex，本元素带 overflow-y:hidden，
+   自动最小尺寸解析为 0，一旦可收缩就会被 flex:1 的 .code-body 压到 8px（页签内容被切掉）。
+   不可收缩 + 由内容撑高，换字体/换缩放都不会再塌（不写死 px 高度）。 */
 .code-tabs {
   display: flex;
   flex-wrap: nowrap;
+  flex: none;
   gap: 4px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
