@@ -213,8 +213,21 @@ onBeforeUnmount(() => {
   left: 0;
   right: 0;
   top: 50%;
-  height: 2px;
+  /* 静止态就有一条实线：与 A/C/D 的静态边界同宽同色（--split-w / --split-color）。
+     A/C/D 的静态线来自相邻格的 border-right/border-left，B 两侧是 flex 兄弟格、桌面段
+     把 doc-area 的 border-bottom 与 .cell 的 border-top 都归零了，所以静态线只能由自己给。
+     2px / --fg 留给 hover / 拖拽 / 键盘聚焦（加深），静止不可透明。 */
+  height: var(--split-w);
+  background: var(--split-color);
+  opacity: 1;
   transform: translateY(-50%);
+}
+/* hover / 拖拽 / 键盘聚焦：在静态线之上加深一档（2px + --fg）—— 可选项，静止已有 1px 实线。 */
+.split-b:hover::after,
+.split-b.is-dragging::after,
+.split-b:focus-visible::after {
+  height: 2px;
+  background: var(--fg);
 }
 .split:hover::after,
 .split.is-dragging::after,

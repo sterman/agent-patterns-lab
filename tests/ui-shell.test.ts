@@ -710,3 +710,46 @@ describe('C1fix · D1 表格列宽修复（渲染层包一层滚动容器）', (
     expect(html.trimEnd().endsWith('</div>')).toBe(true)
   })
 })
+
+// K12 修复 B2：split-b 静止态不可见（四条线里只有它没有静态线）。
+// 判据走**源码层的层叠解析**：把 `.split::after`（基态）与 `.split-b::after`（覆盖）按源码顺序叠起来，
+// 取最终生效的声明 —— 不依赖浏览器，也不许退化成「只在 hover 显示」。
+describe('K12 · ⑧b split-b 静止可见（B2）', () => {
+  const SPLIT_VUE = readFileSync(join(REPO, 'src/components/SplitHandle.vue'), 'utf8')
+  // 先剥注释：CSS 注释里没有花括号，会被 `([^{}]+)\{` 吞进选择器文本（实测踩过）
+  const style = (/<style scoped>([\s\S]*?)<\/style>/.exec(SPLIT_VUE)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '')
+
+  /** 按源码顺序收集命中任一带 pseudo 选择器的声明，后写的覆盖先写的（= CSS 层叠）。 */
+  function effective(selectors: string[], prop: string): string | null {
+    let value: string | null = null
+    for (const m of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const names = m[1].split(',').map((s) => s.trim())
+      if (!selectors.some((s) => names.includes(s))) continue
+      for (const d of m[2].split(';')) {
+        const i = d.indexOf(':')
+        if (i < 0) continue
+        if (d.slice(0, i).trim() === prop) value = d.slice(i + 1).trim()
+      }
+    }
+    return value
+  }
+  /** 基态 + 覆盖，叠出 split-b::after 的静止样式。 */
+  const B = ['.split::after', '.split-b::after']
+
+  it('静止态 opacity 不是 0（用户已否掉「只在 hover 显示」）', () => {
+    expect(effective(B, 'opacity'), 'split-b 静止态仍透明（B2 未修：只有 hover/拖拽才看得见）').not.toBe('0')
+    expect(effective(B, 'opacity'), 'split-b 静止态 opacity 不是 1（半透明线不等于 1px 实线）').toBe('1')
+  })
+
+  it('静止线宽/颜色与 A/C/D 的静态边界同源：var(--split-w) / var(--split-color)', () => {
+    expect(effective(B, 'height'), 'split-b 静止线高不是 --split-w（应与 A/C/D 同宽的 1px）').toBe('var(--split-w)')
+    expect(effective(B, 'background'), 'split-b 静止线颜色不是 --split-color（与 A/C/D 不同源）').toBe(
+      'var(--split-color)',
+    )
+  })
+
+  it('拖拽命中区与键盘可用性不变：flex 仍是 --split-hit，tabindex 仍在', () => {
+    expect(effective(['.split'], 'flex'), 'split-b 的拖拽命中区不再是 --split-hit').toBe('0 0 var(--split-hit)')
+    expect(SPLIT_VUE, 'split-b 不再可键盘聚焦').toContain('tabindex="0"')
+  })
+})

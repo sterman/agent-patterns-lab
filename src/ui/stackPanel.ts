@@ -44,3 +44,18 @@ export function filesForStack(scenario: Pick<Scenario, 'stacks'>, id: StackId): 
   if (!stack) throw new Error(`registry 里没有栈 ${String(id)}`)
   return structuredClone(stack.files)
 }
+
+/**
+ * 换页后该停在哪个栈：新页注册了当前栈就**保持**（用户切页不该丢选择），
+ * 没注册才回落该页 `defaultStack`（否则 filesForStack 会抛「registry 里没有栈 X」）。
+ *
+ * 为什么不直接写 `currentStack = next.defaultStack`：那会把「用户选的栈」当成页属性，
+ * 每翻一页就悄悄改回默认栈 —— 症状是「切页后代码换了，但选择器高亮没跟着变」。
+ * 判据只依赖 `stacks` 的键集，与 registry 里各页 `defaultStack` 的取值无关。
+ */
+export function resolveStackOnSwitch(
+  current: StackId,
+  next: Pick<Scenario, 'stacks' | 'defaultStack'>,
+): StackId {
+  return Object.prototype.hasOwnProperty.call(next.stacks, current) ? current : next.defaultStack
+}
