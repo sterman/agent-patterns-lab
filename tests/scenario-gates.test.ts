@@ -331,3 +331,123 @@ describe('成本口径：唯一实现 + 金值，不靠测试自己复算', () =
     expect(costRatio(trace.events)).toEqual({ calls: 4, promptChars: 888, outputChars: 198, charRatio: 2.6 })
   })
 })
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+// 门 2b 两桶审计（2026-11-23 转正）+ 门 5 的注入档替代判据
+//
+// 两桶的**唯一真源是文档**：`docs/acceptance-gates.md` §2b.1 的那张 20 行表。本文件只**解析**它，
+// 代码里不留 `new Set([...])` 这种报废桶副本 —— 同一事实两处维护，一处改了另一处漂，
+// 正是 `5ce8a0d` 废掉的 `SCOPE_EXPANSIONS` 反模式。
+// 机器真源（`src/registry/fail-fixtures.json`）在这四条里只当**对照**：
+// 表里 `fail_kind` 真是 `model-flake` 的才许进报废桶，文档里的标签也必须真的存在于该表。
+// ═══════════════════════════════════════════════════════════════════════════════════════════
+
+type Bucket = 'retained' | 'retired'
+interface BucketRow {
+  pageId: string
+  tag: string
+  /** 文档里写的 `fail_kind`（`null` 表示该页 JSON 没这一项，§2b 判 mechanism）。 */
+  kind: string | null
+  bucket: Bucket
+}
+
+/** 门的规格真源（与 tests/gate7-scope.test.ts 同一路径常量名）。 */
+const GATES_DOC = join(process.cwd(), 'docs/acceptance-gates.md')
+
+/** 解析 §2b.1 的表格行（与 tests/gate7-scope.test.ts 解析 §7 白名单同一写法：文档是规格，测试解析规格）。 */
+function readBucketRows(): BucketRow[] {
+  const doc = readFileSync(GATES_DOC, 'utf8')
+  const at = doc.indexOf('### 2b.1')
+  if (at < 0) throw new Error('docs/acceptance-gates.md 里找不到 `### 2b.1` 两桶审计归档（表被删了？）')
+  const rest = doc.slice(at)
+  const next = rest.search(/\n## /) // 下一节标题
+  const section = next < 0 ? rest : rest.slice(0, next)
+  const rows: BucketRow[] = []
+  for (const line of section.split('\n')) {
+    // 只认「页 id / 标签都是行内代码 + fail_kind 单元格以行内代码开头」的行：
+    // 表头、分隔行与说明文字自然落选；`supervisor` 那行的 kind 单元格还带一句括号注释（`null`（§2b 判 mechanism）），
+    // 所以这里只取**开头**那个行内代码，不要求整格都是代码。
+    const m = line.match(/^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|/)
+    if (!m) continue
+    const cells = line.split('|').map((c) => c.trim())
+    const km = (cells[3] ?? '').match(/^`([^`]+)`/)
+    if (!km) continue
+    const bucketCell = cells[6] ?? '' // '| a | b | c | d | e | f | g |' → cells[1..7]
+    const bucket: Bucket | null = bucketCell.includes('报废') ? 'retired' : bucketCell === '保留' ? 'retained' : null
+    if (!bucket) throw new Error(`§2b.1 的 ${m[1]}/${m[2]} 桶列既不是「保留」也不是「报废」：${bucketCell}`)
+    rows.push({ pageId: m[1], tag: m[2], kind: km[1] === 'null' ? null : km[1], bucket })
+  }
+  return rows
+}
+
+describe('门 2b 两桶审计：文档 §2b.1 是唯一真源', () => {
+  const FAIL_MAP = JSON.parse(readFileSync(join(process.cwd(), 'src/registry/fail-fixtures.json'), 'utf8')) as {
+    pages: Record<string, { tags: Record<string, { fail_kind?: string }> }>
+  }
+  const kindOf = new Map<string, string | null>(
+    Object.entries(FAIL_MAP.pages).flatMap(([pageId, page]) =>
+      Object.entries(page.tags).map(([tag, e]): [string, string | null] => [`${pageId}/${tag}`, e.fail_kind ?? null]),
+    ),
+  )
+  const rows = readBucketRows()
+
+  it('覆盖全集：每页恰好一行（少一行 = 有一条 fail 态没归桶，多一行 = 有幽灵页）', () => {
+    const pages = Object.keys(FAIL_MAP.pages)
+    expect(rows.length, `§2b.1 有 ${rows.length} 行，fail-fixtures 有 ${pages.length} 页`).toBe(pages.length)
+    expect([...new Set(rows.map((r) => r.pageId))].sort()).toEqual([...pages].sort())
+    // 每页只能有一行：同一页两行 = 桶归属出现歧义（两条相反的判断都能「通过」）
+    const dup = [...new Set(rows.map((r) => r.pageId))].filter((p) => rows.filter((r) => r.pageId === p).length > 1)
+    expect(dup, '这些页在 §2b.1 里出现了不止一行').toEqual([])
+  })
+
+  it('报废桶里的每一条都是 model-flake（理由与结构一致，不是随手挑的）', () => {
+    const retired = rows.filter((r) => r.bucket === 'retired')
+    // 分母护栏：报废桶被清空时上面的循环会「全绿」，而清空本身要么有依据、要么是改坏了。
+    expect(retired.length, '报废桶空了：要么真没有 model-flake 了，要么表被改坏').toBeGreaterThan(0)
+    for (const r of retired) {
+      expect(
+        kindOf.get(`${r.pageId}/${r.tag}`),
+        `${r.pageId}/${r.tag} 进报废桶的唯一理由是「同输入两次模型行为不同」，fail_kind 必须是 model-flake`,
+      ).toBe('model-flake')
+    }
+  })
+
+  it('保留桶里不许有 model-flake（否则就是「主张报废了却还留着」）', () => {
+    const leaked = rows.filter((r) => r.bucket === 'retained' && kindOf.get(`${r.pageId}/${r.tag}`) === 'model-flake')
+    expect(
+      leaked.map((r) => `${r.pageId}/${r.tag}`),
+      '这些标签是 model-flake，按文档自己的桶判据必须进报废桶',
+    ).toEqual([])
+  })
+
+  it('文档里的每个标签在 fail-fixtures 表里都存在，且 fail_kind 两处一致', () => {
+    for (const r of rows) {
+      const key = `${r.pageId}/${r.tag}`
+      expect(kindOf.has(key), `§2b.1 写了 ${key}，但 fail-fixtures.json 里没有这条（表与机器真源分家了）`).toBe(true)
+      expect(r.kind, `${key} 的 fail_kind：文档写 ${r.kind}，机器真源写 ${kindOf.get(key) ?? 'null'}`).toBe(
+        kindOf.get(key) ?? null,
+      )
+    }
+  })
+})
+
+describe('门 5 的替代判据：注入档两次跑逐字段等值（零模型调用）', () => {
+  // 门 5 的「同 code 两次等值」在真模型下必不成立（§5.2），但**注入档**里它仍成立且必须有：
+  // 故障是确定的，两次跑就必须一模一样 —— 这是「注入式」这三个字唯一能被验证的方式。
+  it('每页每档跑两次：events 与 terminatedBy 逐字段相等', async () => {
+    const tones = ['ok', 'fail', 'failSilent'] as const
+    let combos = 0
+    for (const s of scenarios) {
+      for (const tone of tones) {
+        if (!s.fixtures[tone]) continue
+        const a = await runScenario(s, tone)
+        const b = await runScenario(s, tone)
+        expect(b.events, `${s.id}/${tone}：注入档两次跑事件流不等 —— 故障不是确定性的`).toEqual(a.events)
+        expect(b.terminatedBy, `${s.id}/${tone}：两次 terminatedBy 不等`).toBe(a.terminatedBy)
+        combos += 1
+      }
+    }
+    // 分母护栏：一页都没跑（例如 fixtures 全被删）时上面的循环会「全绿」。
+    expect(combos, '一档都没跑 = 这条判据没有对象').toBeGreaterThan(scenarios.length)
+  }, 120_000)
+})
