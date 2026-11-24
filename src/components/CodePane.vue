@@ -183,10 +183,25 @@ function onPlainInput(event: Event) {
   font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   cursor: pointer;
 }
+/* 选中态：反相填充 —— 底色 = 正文字色，文字 = 画布色，再加粗一档。三个信号同时给，不只靠底色。
+   旧版只把底色从 --bg 挪到 --panel（#ffffff → #fbfbfd，浅色下只差 4 级灰），
+   与未选中页签几乎同色，用户反馈「不明显」就是这条机制。
+   反相填充把选中/未选中的明度差拉到极限（选中底色对画布：浅色 17.01:1、深色 14.55:1；
+   文字对选中底色同值，见 App.vue 的 token 注释），
+   且与「运行」按钮（.code-actions button[data-testid='run'] 同为 --fg 填充）用同一套强调语汇。
+   border 跟着底色走：几何不变（仍 1px、仍 29px 高），页签条总高不受影响。 */
 .code-tab.is-active {
-  border-color: var(--fg);
+  border-color: var(--tab-active-bg);
+  color: var(--tab-active-fg);
+  background: var(--tab-active-bg);
+  font-weight: 600;
+}
+/* 未选中页签的 hover：只提一档（描边 → --line-strong、底色 → --panel、文字 → --fg）。
+   必须明显弱于选中态的反相填充，否则 hover 会被误读成「已选中」。 */
+.code-tab:not(.is-active):hover {
+  border-color: var(--tab-hover-border);
+  background: var(--tab-hover-bg);
   color: var(--fg);
-  background: var(--panel);
 }
 .code-tab-name {
   max-width: 24ch;
@@ -203,7 +218,9 @@ function onPlainInput(event: Event) {
   opacity: 0.85;
 }
 .code-tab.is-active .code-tab-role {
-  border-color: var(--fg);
+  /* 选中页签的文字色已翻成画布色，角色胶囊的描边必须跟着 currentColor 走，
+     否则在反相填充上看不见（旧值 --fg 与底色同色）。 */
+  border-color: currentColor;
 }
 .code-mode[data-mode='highlight'] {
   color: #2e7d32;
