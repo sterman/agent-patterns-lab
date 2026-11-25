@@ -553,6 +553,18 @@ onBeforeUnmount(() => {
   --line: #b0b0c0;
   --line-strong: #8f8fa3;
   --panel: #fbfbfd;
+  /* 文件页签（CodePane）的选中/hover 态色。
+     选中 = 反相填充：底色取正文字色、文字取画布色。两个都是随主题翻转的语义 token，
+     所以浅色 / 深色各自成立，不需要在暗色块里重复定义（改 --fg / --bg 就同时改页签）。
+     实测对比（scripts 见 design-token-palette-verification / contrast.py）：
+       浅色 #ffffff on #1c1c1e = 17.01:1；深色 #16181d on #e8e8ee = 14.55:1；
+       选中底色对画布同值为 17.01:1 / 14.55:1 —— 未选中是 transparent（画布色），差异一眼可辨。
+     hover 只提一档（底色 --panel、描边 --line-strong、文字 --fg），必须明显弱于选中态：
+       描边 2.14→3.17:1（浅）/ 2.24→3.20:1（深），文字 6.61→16.46:1（浅）/ 6.38→13.51:1（深）。 */
+  --tab-active-bg: var(--fg);
+  --tab-active-fg: var(--bg);
+  --tab-hover-bg: var(--panel);
+  --tab-hover-border: var(--line-strong);
   --radius: 10px;
   /* 字号下限（硬判据）：正文 15px、代码/标签 13px。全仓不许出现 12px 字号。 */
   --font-body: 15px;
