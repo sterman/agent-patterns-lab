@@ -82,3 +82,10 @@ pnpm verify       # gate:docs && verify:fast && test:live（唯一阻塞入口�
 - 门 6 报告必须连 `now=` 一起引用（`--now-today` 按真实日期判过期）；
 - `docs/acceptance-gates.md`、`docs/pattern-catalog.md` 是规格真源，**只能按门的条款改**，不许顺手重写；
 - 测试基线口径以 `pnpm test` 在主树（`.worktrees/**` 已排除）的输出为准。
+
+## 4. 发布与镜像（硬规则）
+
+- 本仓 `origin` = gitee（`sterman/my-agent-patterns-lab`），另有 `github` 远端；`origin` 已配两个 `pushurl`，**一条 `git push origin master` 即双推**，不分成两条推。
+- 每轮推送后跑 `bash scripts/sync-check.sh`（脚本由部署卡 dt-im 提供，**就绪后生效**）：本地 HEAD / gitee / GitHub 三处 sha 一致才算发布完成。
+- 不一致先 `git ls-remote` 查哪边落后，补齐后重跑；**禁止 `--force`** 与任何历史改写式修复。
+- 顺序固定：`pnpm verify:fast` 绿 → 提交 → 双推 → `sync-check`；门禁与发布是两件事，缺一不算交付。
