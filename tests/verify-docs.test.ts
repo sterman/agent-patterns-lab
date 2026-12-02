@@ -55,7 +55,7 @@ const writeTmp = (name: string, text: string) => {
   writeFileSync(p, text)
   return p
 }
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const cli = (...args: string[]) => gateSpawn(args, { script: SCRIPT })
 
 describe('门 6：绿基线', () => {
@@ -67,7 +67,7 @@ describe('门 6：绿基线', () => {
   it('词表从 catalog §3 解析出来（不是代码里的副本）', () => {
     expect(vocab.length).toBe(15)
     expect(vocab).toContain('no_termination_condition')
-    expect(vocab).not.toContain('unclear_agent_boundary') // PM 已弃用，代码里不能残留副本
+    expect(vocab).not.toContain('unclear_agent_boundary') // 维护者已弃用，代码里不能残留副本
     expect(vocab).toContain('no_checkpoint_between_steps')
   })
 
@@ -170,7 +170,7 @@ describe('门 6：cost.source 闭集 + mock-fixtures 配对（§6.1 第 7 条）
     expect(r.violations[0].message).toContain('mock-fixtures')
   })
 
-  it('mock-fixtures 配 measured:true + value → 红，且不是被「不写 range」那条挡下的（QA 的形状）', () => {
+  it('mock-fixtures 配 measured:true + value → 红，且不是被「不写 range」那条挡下的（复核的形状）', () => {
     const r = bad('  unit: char-ratio\n  measured: true\n  value: 4.2\n  source: mock-fixtures\n')
     expect(fields(r)).toEqual(['cost.source']) // 只有配对规则命中；range 规则不许掺和
     expect(r.violations[0].message).toContain('只能配 measured: false')
@@ -516,7 +516,7 @@ describe('门 6：A6 分档 —— silent 走 completed + quality-gate，其余�
 describe('门 6：A7 计数守恒 + 跳过态可区分', () => {
   const fixturesToken = (out: string) => out.match(/fixtures=(\S+?)，/)?.[1] ?? ''
 
-  it('仓外 doc 声明 2 个标签却没绑页 → 红，fixtures=0/2（QA 那条反例，以前是本句有歧义的绿）', () => {
+  it('仓外 doc 声明 2 个标签却没绑页 → 红，fixtures=0/2（复核那条反例，以前是本句有歧义的绿）', () => {
     const two = writeTmp('u2-two_tags.md', GOOD_FM.replace('[hidden_branch_dependency]', '[hidden_branch_dependency, no_termination_condition]'))
     const r = cli('--file', two, '--now', '2026-11-08')
     expect(r.status).toBe(1)

@@ -144,7 +144,7 @@ export function validateMessages(events: Ev[], messages: Msg[]): string[] {
   return fails
 }
 
-// 返回违规清单；空数组 = 通过。断言名与 dt-qa 的勾选表同名。
+// 返回违规清单；空数组 = 通过。断言名与复核者的勾选表同名。
 // declared 来自场景模块的 `export const agents/tools`，缺声明即视为「没有可用的目标」。
 export function validate(trace: Trace, declared: Declared = {}): string[] {
   const fails: string[] = []

@@ -1,4 +1,4 @@
-// A12（PM 裁，v5.9）：`mechanism` 必须有**定位证据**，且 `guard.block` 的匹配 fail-closed。
+// A12（维护者裁，v5.9）：`mechanism` 必须有**定位证据**，且 `guard.block` 的匹配 fail-closed。
 //
 // 两条是同一件事的两面，且顺序不能反：
 //   1) `evidenceHolds` 的 guard.block 分支曾是 `(!ev.rule || e.rule === ev.rule)` —— 缺 rule 就退化成
@@ -7,7 +7,7 @@
 //      门看不到「怎么崩的」。**再加下限**。顺序反了，新下限自己能被 `{kind:'guard.block'}` 空壳满足。
 //
 // 本文件的三条是验收合同点名的用例（变异 / ruleless 空壳 / 现表回归）；
-// 第四条是反向护栏：`model-flake` **不许**被顺手框上（U9：单 trace 证明不了抖动，形态待设计卡）。
+// 第四条是反向护栏：`model-flake` **不许**被顺手框上（U9：单 trace 证明不了抖动，形态待设计）。
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -39,7 +39,7 @@ const gateWith = (mutate: (m: any) => void) => {
   mutate(map)
   const file = join(dir, 'fail-map.json')
   writeFileSync(file, JSON.stringify(map, null, 2))
-  // 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+  // 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
   return gateSpawn(['--now', '2026-11-08', '--fail-map', file], {
     script: GATE,
     cwd: REPO,
@@ -75,7 +75,7 @@ describe('门 6 · A12：mechanism 必须有定位证据（只加在 mechanism �
     // 事件侧有 rule、证据侧没写 rule —— 同样是「有一种 guard 拦过」，不成立
     expect(evidenceHolds({ kind: 'guard.block' }, { terminatedBy: 'error', events: [{ type: 'guard.block', rule: 'checkpoint-failed' }] })).toBe(false)
 
-    // ② 下限层：空壳顶不了定位证据（这一条是本卡最容易漏的：只看「有没有 guard.block 这个 kind」就会放行）
+    // ② 下限层：空壳顶不了定位证据（这一条是本轮最容易漏的：只看「有没有 guard.block 这个 kind」就会放行）
     const shell = {
       fixture: 'fail',
       fail_kind: 'mechanism',

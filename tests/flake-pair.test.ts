@@ -1,4 +1,4 @@
-// A13（PM 签，v5.11）：`model-flake` 必须有**可判别的对照证据**（pair），且差异恰好等于声明。
+// A13（维护者签，v5.11）：`model-flake` 必须有**可判别的对照证据**（pair），且差异恰好等于声明。
 //
 // 为什么不能靠单条 trace：A12 已裁定 `evidenceHolds` 能表达 flake 形态（note{contains} 在白名单内），
 // 但「同输入两次不同结果」是**两条 trace 之间的关系**，单档一条 trace 证明不了。所以证据形态 =
@@ -186,7 +186,7 @@ describe('门 6 · A13.1：pair 字段只准出现在 model-flake 条目上（�
 
 // ── 端到端：与 CI 同一条 CLI ───────────────────────────────────────────────────
 
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const runGate = (args: string[]) =>
   gateSpawn(['--now', '2026-11-08', ...args], {
     script: GATE,

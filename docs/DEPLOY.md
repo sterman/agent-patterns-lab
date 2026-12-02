@@ -20,13 +20,13 @@
 | 静态根 | `/srv/ap-lab/www`（root:root 755） | `deploy/deploy.sh` 从主树 `dist/` rsync 过来 |
 | 服务单元 | `/etc/systemd/system/ap-lab.service` | 仓库副本 `deploy/ap-lab.service` |
 | 服务账号 | `ap-lab`（system，nologin，无家目录） | 唯一被允许跑本服务的身份 |
-| 应用目录 | `/home/sterman/projects/agent-patterns-lab`（主树 master） | 只读运行；上传原件写仓库内 `.ap-lab.local/uploads` |
+| 应用目录 | `$HOME/projects/agent-patterns-lab`（主树 master） | 只读运行；上传原件写仓库内 `.ap-lab.local/uploads` |
 | 原件目录 | `/srv/ap-lab/blobs`（ap-lab:ap-lab 750） | 内容寻址 `<sha256 前2位>/<sha256>.<ext>` |
 | env | `/etc/ap-lab/env`（root:root **600**） | systemd 降权前读取；`ap-lab` 自己读不到 |
 
-### 1.1 端口 3000 的偏差（**事实优先于卡面**）
+### 1.1 端口 3000 的偏差（**事实优先于任务要求**）
 
-卡面写「进程只监听 127.0.0.1:3000」，实测 **3000 已被别的服务占着**：
+任务要求写「进程只监听 127.0.0.1:3000」，实测 **3000 已被别的服务占着**：
 
 ```
 $ sudo ss -lntp | grep :3000
@@ -46,9 +46,9 @@ host
 | 项 | 变更前 | 变更后 |
 |---|---|---|
 | 宿主机监听 | `0.0.0.0:5432` + `[::]:5432`（docker-proxy） | **`127.0.0.1:5432`**（`ss` 实测） |
-| compose 源 | `"${POSTGRES_PORT:-5432}:5432"` | `"127.0.0.1:${POSTGRES_PORT:-5432}:5432"`（`/home/sterman/projects/containers/stacks/infra/compose.yaml`） |
+| compose 源 | `"${POSTGRES_PORT:-5432}:5432"` | `"127.0.0.1:${POSTGRES_PORT:-5432}:5432"`（`$HOME/projects/containers/stacks/infra/compose.yaml`） |
 | 容器间访问 | `ser-shared` 网络服务名 `postgres:5432` | **不变**（honcho 等容器走内网，未受影响，`honcho-api` 仍 healthy） |
-| 重建方式 | — | `docker compose up -d --no-deps postgres`（卷 `/home/sterman/container-data/postgres-17` 保留；实测数秒中断，`ap_lab` 910 chunk 仍在） |
+| 重建方式 | — | `docker compose up -d --no-deps postgres`（卷 `$HOME/container-data/postgres-17` 保留；实测数秒中断，`ap_lab` 910 chunk 仍在） |
 
 外部探测（另一 netns 的容器打宿主 LAN IP）：`192.168.31.201:5432 - no response`；本机 `127.0.0.1:5432 - accepting connections`。
 副作用：`ser-firecrawl-api` 的 nuq worker 随 PG 重启自愈了一次（`RestartCount=2`，恢复后 `:3000` 仍 404/正常）。
@@ -63,7 +63,7 @@ sudo deploy/setup-system.sh      # 幂等：账号 + 目录 + ACL + /etc/ap-lab/
 
 1. `groupadd/useradd --system ap-lab`（`/usr/sbin/nologin`，`/nonexistent`）；
 2. `/srv/ap-lab/www`（root:root 755）、`/srv/ap-lab/blobs`（ap-lab:ap-lab 750）；
-3. ACL：`u:ap-lab:x` 于 `/home/sterman`（家目录 750，只给穿越）；`u:ap-lab:rwX` + default ACL 于 `<repo>/.ap-lab.local`（上传归档目录）；
+3. ACL：`u:ap-lab:x` 于 `$HOME`（家目录 750，只给穿越）；`u:ap-lab:rwX` + default ACL 于 `<repo>/.ap-lab.local`（上传归档目录）；
 4. 渲染 `/etc/ap-lab/env`（值从主树 `.env` 读，**不打印**），装 unit + `daemon-reload`。
 
 ## 3. systemd 单元（与 `deploy/ap-lab.service` 逐字一致）
@@ -71,7 +71,7 @@ sudo deploy/setup-system.sh      # 幂等：账号 + 目录 + ACL + /etc/ap-lab/
 ```ini
 [Unit]
 Description=Agent Patterns Lab API (node:http) on 127.0.0.1:3001
-Documentation=file:///home/sterman/projects/agent-patterns-lab/docs/DEPLOY.md
+Documentation=file://$HOME/projects/agent-patterns-lab/docs/DEPLOY.md
 After=network-online.target docker.service
 Wants=network-online.target
 StartLimitIntervalSec=60
@@ -81,10 +81,10 @@ StartLimitBurst=5
 Type=simple
 User=ap-lab
 Group=ap-lab
-WorkingDirectory=/home/sterman/projects/agent-patterns-lab
+WorkingDirectory=$HOME/projects/agent-patterns-lab
 EnvironmentFile=/etc/ap-lab/env
 Environment=NODE_ENV=production
-ExecStart=/home/sterman/.nvm/versions/node/v22.23.1/bin/node server/index.mjs
+ExecStart=$HOME/.nvm/versions/node/v22.23.1/bin/node server/index.mjs
 Restart=always
 RestartSec=3
 StandardOutput=journal
@@ -168,7 +168,7 @@ server {
 | `DASHSCOPE_API_KEY` | **[REDACTED]** | 只活服务端，浏览器拿不到 |
 | `DASHSCOPE_BASE_URL` | **[REDACTED]** | 必须是 `…/compatible-mode/v1` |
 
-改 env 后：`sudo systemctl restart ap-lab`（`EnvironmentFile` 只在启动时读）。改完**不要**把内容贴进卡/日志。
+改 env 后：`sudo systemctl restart ap-lab`（`EnvironmentFile` 只在启动时读）。改完**不要**把内容贴进变更记录/日志。
 
 ### 5.1 数据库连接参数（代码侧，不改 env）
 
@@ -180,7 +180,7 @@ server {
 | 只读硬约束 | `ap_lab_ro` 带 `default_transaction_read_only=on`，写入 → SQLSTATE 25006 | 同上 |
 | 请求级超时 | 读查询包装 3s（`queryRo`）、写 10s | `server/db.mjs` |
 
-卡面「`statement_timeout=3s`」落在**读路径**（`ap_lab_ro`，检索/命名查询全走它）；写侧保留 30s 是 ingest 的既定设计，
+任务要求「`statement_timeout=3s`」落在**读路径**（`ap_lab_ro`，检索/命名查询全走它）；写侧保留 30s 是 ingest 的既定设计，
 若要一并收紧，改 `ALTER ROLE ap_lab_rw SET statement_timeout='3s'` 并接受大文件入库失败风险。
 
 ## 6. 健康与可观测
@@ -253,7 +253,7 @@ exit "$fail"
 ### 7.2 上线 `deploy/deploy.sh`
 
 ```bash
-cd /home/sterman/projects/agent-patterns-lab
+cd $HOME/projects/agent-patterns-lab
 bash deploy/deploy.sh   # git 状态 → pnpm install --frozen-lockfile → pnpm build
                         # → sudo rsync dist/ /srv/ap-lab/www/ → systemctl restart ap-lab → selfcheck
 ```
@@ -339,9 +339,9 @@ direct-3001          -> ERR ECONNREFUSED 2ms     ← 后端只绑回环
 
 | 风险 | 现状 | 处置建议 |
 |---|---|---|
-| 站点无鉴权（LAN 内可上传/删 `samples`） | 内部演示页，写端点只有 `samples` 可删，其余数据集 403 | 需要 Basic Auth / TLS 时另开卡；nginx 片段可复用 `job-manager` 的 `auth_basic` 写法 |
+| 站点无鉴权（LAN 内可上传/删 `samples`） | 内部演示页，写端点只有 `samples` 可删，其余数据集 403 | 需要 Basic Auth / TLS 时另行安排；nginx 片段可复用 `job-manager` 的 `auth_basic` 写法 |
 | `:8088` 是明文 HTTP | 仅局域网 | 同上 |
 | pg_hba 对 `127.0.0.1` 是 trust | 本机任意本地用户可免密连 `ap_lab`（含 rw） | 收紧为 scram 需同时改所有本地客户端；收紧前 `ap_lab_rw` 的写入能力只在同机可用 |
 | `ap_lab_rw` statement_timeout=30s | ingest 单事务需要 | 见 §5.1 |
-| 门 7 §7.1 条件门 | 本站已「部署且服务端执行外部可控输入」→ `scope:no-server-runtime` 的成立条件已改变 | 由 K9 重钉 `docs/acceptance-gates.md`，本卡不改门禁文档 |
+| 门 7 §7.1 条件门 | 本站已「部署且服务端执行外部可控输入」→ `scope:no-server-runtime` 的成立条件已改变 | 由 K9 重钉 `docs/acceptance-gates.md`，本轮不改门禁文档 |
 | 上传归档目录在仓库内 | `.ap-lab.local/uploads`（gitignore），ap-lab 有写权 | repo 迁移/重建时需重建目录与 ACL，`setup-system.sh` 幂等可重跑 |

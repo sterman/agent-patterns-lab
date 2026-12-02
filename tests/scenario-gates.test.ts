@@ -7,7 +7,7 @@
 //          （`guard.block{rule}` / 专属 `note`），**禁子串匹配**
 //   两态共同：`validate` 空、无 `fallback:used`、无 `cost_measured === true`
 //
-// v5.16（t_eba01e68）改的就是 fail 侧那条子串断言（原 U14：`expect(json(trace)).toContain(marker)`）：
+// v5.16 改的就是 fail 侧那条子串断言（原 U14：`expect(json(trace)).toContain(marker)`）：
 // 整条 trace 的 JSON 里出现某段文本，异常消息也能满足它（第 1 页 `guard.block{rule:'checkpoint-failed'}`
 // 与 `Error('checkpoint-failed: …')` 同字符串，删掉 emit 那行测试照样绿）。现在改成
 // 「事件类型 + 字段精确相等」，异常消息再也不能冒充类型化证据。

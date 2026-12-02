@@ -187,7 +187,7 @@ export default defineConfig(({ mode }) => {
     // 门才读得到「谁 import 了谁」。manifest 是 vite 自己写的构建元数据，不是依赖。
     // 开在这里而不是靠测试传 CLI flag —— 否则门验的是「测试会加参」，不是「构建真产出」。
     build: { manifest: true },
-    // worker 包用 **ES 模块 + 代码分割**（`t_2087eb61`）。两条实测事实推着这一行：
+    // worker 包用 **ES 模块 + 代码分割**。两条实测事实推着这一行：
     //   1. `worker.format` 默认 `iife`（本仓产物实测以 `(function(){…})();` 收尾、无 `export`），
     //      IIFE 里放不下 chunk，于是手写宿主 `src/runtime/worker.ts` 那句按需 `await import('ai')`
     //      被**内联**回同一个 chunk —— 实测 worker gzip 55,543 → 224,999 B，「懒加载」名存实亡；

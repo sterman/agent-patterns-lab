@@ -288,7 +288,7 @@ describe('U16 · 扫描集合从 registry 推出（不手抄文件名）', () =>
 // 副本仓 = 真仓的 scripts/docs/src/package.json + node_modules 软链（与 silent-branch / flake-pair 同一手法），
 // 判据、入口、退出码都是真的，只有落盘位置是临时的。
 //
-// 偶发失败已定性（t_005e9440，E2）：不是门抖，是**用例预算不够**。每条端到端用例要
+// 偶发失败已定性（E2）：不是门抖，是**用例预算不够**。每条端到端用例要
 // 串起来跑 1–3 次真 CLI，单次空载 0.74s、21 文件满载下最差约 3.6s，整条用例墙上时间
 // 空载 4.1s、满载观测 10.8s；vitest 默认 5s 会在断言之前就把用例判失败，报
 // `Error: Test timed out in 5000ms`（10 次全量跑 4 次如此，单文件跑 5/5 绿）。
@@ -307,7 +307,7 @@ const copyRepo = (() => {
 })()
 
 // 子进程上限（30s：满载最差约 3.6s 的 8 倍余量）与 `[gate-diag]` 诊断统一在
-// tests/helpers/gate-spawn.ts（t_b9e695c3）：真挂住时 spawnSync 杀掉子进程
+// tests/helpers/gate-spawn.ts：真挂住时 spawnSync 杀掉子进程
 // （status=null / signal=SIGTERM），断言消息里直接看得见，不会耗到 vitest 的用例预算。
 const gate = (root: string) =>
   gateSpawn(['--now', NOW], { script: join(root, 'scripts/verify-docs.mjs') })

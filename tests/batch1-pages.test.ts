@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-// scripts/lib/ts-runtime.mjs 没有 .d.mts（本卡只许新增这一个测试文件，不补声明）：
+// scripts/lib/ts-runtime.mjs 没有 .d.mts（本轮只许新增这一个测试文件，不补声明）：
 // 关掉这一行的模块类型解析，运行时行为与门脚本自用的加载器完全一致。
 // @ts-expect-error 未声明类型的手写 .mjs 加载器
 import { createTsLoader } from '../scripts/lib/ts-runtime.mjs'
@@ -34,7 +34,7 @@ afterAll(() => {
   for (const d of tmpDirs) rmSync(d, { recursive: true, force: true })
 })
 
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
   gateSpawn(['--now', NOW, ...args], {
     script: join(dir, 'scripts/verify-docs.mjs'),

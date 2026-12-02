@@ -1,4 +1,4 @@
-// B2（t_f57f6211）：10 个 K7/K8 迁移页的 langgraph 入口都缺 `export const agents`，
+// B2：10 个 K7/K8 迁移页的 langgraph 入口都缺 `export const agents`，
 // 于是这些页在浏览器里 10/10 报「契约违规 handoff-target-exists:*」——机制（E3）：
 //   · `src/runtime/framework.ts` 的 `ctx.node()` 用**节点名**发 handoff（from/to 都是真实节点名）；
 //   · `src/runtime/schema.ts` 的 validate 要求 `handoff.to ∈ declared.agents`；
@@ -122,7 +122,7 @@ describe('迁移页 langgraph 栈：节点流转的 handoff 目标都在 declare
     const violations = validate(trace, trace.declared)
     const handoffCount = handoffs(trace).length
 
-    // 先钉「真的走了图」：零 handoff 的 trace 说「零违规」没有意义（本卡修的就是 handoff 目标）。
+    // 先钉「真的走了图」：零 handoff 的 trace 说「零违规」没有意义（本轮修的就是 handoff 目标）。
     if (NO_HANDOFF_PAGES.has(id)) {
       expect(handoffCount, `${id} 在 NO_HANDOFF_PAGES 白名单里，但实测发出了 ${handoffCount} 次 handoff：白名单过期`).toBe(0)
       const steps = trace.events.filter((e) => e.type === 'step').length

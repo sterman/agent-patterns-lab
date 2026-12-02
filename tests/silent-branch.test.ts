@@ -128,7 +128,7 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   return dir
 }
 
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
   gateSpawn(['--now', '2026-11-08', ...args], {
     script: join(dir, 'scripts/verify-docs.mjs'),

@@ -1,5 +1,5 @@
 {
-  "$comment": "U9 设计卡的登记表**增量样例**，只供 PM 审 A13（A13.1–A13.6）用。不进 src/registry/ —— 真源 src/registry/fail-fixtures.json 由 dt-tm 的实现卡按 A13 签定后的条文写入。页 id 取场景目录名（src/scenarios/<section>/<pageId>），这里是占位名，落地时按实际目录改。diverges 的取值是**设计预期**，落地时以 `node docs/u9/probe.mjs`（或门脚本报错里打印的实际 D）为准——A13.5 要求集合相等，照抄即修。",
+  "$comment": "U9 设计交付的登记表**增量样例**，只供维护者审 A13（A13.1–A13.6）用。不进 src/registry/ —— 真源 src/registry/fail-fixtures.json 由实现者的实现按 A13 签定后的条文写入。页 id 取场景目录名（src/scenarios/<section>/<pageId>），这里是占位名，落地时按实际目录改。diverges 的取值是**设计预期**，落地时以 `node docs/u9/probe.mjs`（或门脚本报错里打印的实际 D）为准——A13.5 要求集合相等，照抄即修。",
   "proposal": "A13 / U9",
   "schemaNotes": [
     "also: 对照档名，/^fail[A-Za-z0-9]*$/ 且 != fixture，必须是该页 fixtures.ts 的导出（A13.1）",

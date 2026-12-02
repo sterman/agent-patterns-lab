@@ -26,7 +26,7 @@ const writeTmp = (name: string, text: string) => {
   writeFileSync(p, text)
   return p
 }
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const cli = (...args: string[]) => gateSpawn(args, { script: SCRIPT })
 
 // ── U5：注入源信号 ────────────────────────────────────────────────────────────

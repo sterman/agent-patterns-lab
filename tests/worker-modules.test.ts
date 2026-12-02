@@ -1,8 +1,8 @@
-// 双栈运行面（`t_4b81137a` 立门，`t_2087eb61` 按 PM 裁定 A 档改边界）：两个 worker 入口的
+// 双栈运行面（立门， 按维护者裁定 A 档改边界）：两个 worker 入口的
 // **裸模块白名单**按栈分工。
 //
 // 判据不是「源码里有没有那行 import」——而是把一页真栈源码投给 worker 入口跑一遍：
-//   · 框架 worker（worker-framework.ts）：`@langchain/langgraph` + `ai` 静态注入（本卡不动它）；
+//   · 框架 worker（worker-framework.ts）：`@langchain/langgraph` + `ai` 静态注入（本轮不动它）；
 //   · 手写 worker（worker.ts）：**只有 `ai`，且按需** —— 本次 run 的源码里出现裸说明符 `ai`
 //     （`from 'ai'` / `require('ai')` / `import('ai')`）时才 `await import('ai')` 并传
 //     `modules: { ai }`；不命中就**不传 modules**（旧空表行为逐字节不变）。

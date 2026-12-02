@@ -1,8 +1,8 @@
 # 数据初始化（`ap_lab`）
 
 > 本文件是**数据层的唯一初始化文档**：库/表/视图/角色怎么建、种子数据从哪来、增量导入怎么跑、
-> 参数为什么这么定、每条结论的验收命令与真实输出。规范与验收口径由评估卡 §3a/§3b 给定
-> （`t_8404019a` comment #191），实现与数据归本卡（K5 / dt-dm）。
+> 参数为什么这么定、每条结论的验收命令与真实输出。门禁口径见 `docs/acceptance-gates.md`，
+> 数据层实现与数据落地以本文件为准。
 >
 > **事实边界**：本项目只做**实连**（不做静态数据集双轨）。数据层不碰
 > `honcho` / `job_manager` 两个库（用户私人数据，含 PII）；演示语料**全部自造**，
@@ -248,7 +248,7 @@ K6 的后端、运维手工 SQL）写错维度都会被数据库直接拒（`220
 
 ### 1.4 为什么是 `hnsw` 而不是 `ivfflat`
 
-| | `hnsw`（本卡选定） | `ivfflat` |
+| | `hnsw`（本项目选定） | `ivfflat` |
 |---|---|---|
 | 是否需要「按数据量调参」 | 不需要：`m`/`ef_construction` 是精度/内存折中，建完不需要随行数改 | 需要：`lists` 要按行数量级选，行数变化大就得重建 |
 | 增量导入（本项目的常态） | 插入即进入图，无需重建 | 大批量插入后聚类中心陈旧，召回漂移，通常要 `REINDEX` |
@@ -299,7 +299,7 @@ K6 的后端、运维手工 SQL）写错维度都会被数据库直接拒（`220
 **有权限的对象数 = 0**（不读任何业务表、不读任何行）。
 
 **密码**：`pnpm db:init` 只在 `AP_LAB_RO_PASSWORD` / `AP_LAB_RW_PASSWORD`（≥12 位）存在时设置密码，
-值不打印、不进 git。本机开发走 `pg_hba` 的 `local` / `127.0.0.1` `trust`；生产由部署卡（K11）
+值不打印、不进 git。本机开发走 `pg_hba` 的 `local` / `127.0.0.1` `trust`；生产由部署（K11）
 把密码写进 `/etc/ap-lab/env`（600 权限）。
 
 ---
@@ -380,10 +380,10 @@ $ pnpm ingest <同一批三个文件> --dataset samples      # 第二次，一�
 | 入口 | 形态 | 说明 |
 |---|---|---|
 | **UI（优先）** | 数据抽屉里 `<input type=file multiple>` + 任务列表（解析中/切块中/向量化中/已入库/失败）+ 失败原因 | 由 K6（`server/**`）实现，读 `v_ingest_jobs` 出任务列表 |
-| **脚本（兜底）** | `pnpm ingest <path...> [--dataset <名>] [--force]` | 本卡交付；**就是同一条链路的 CLI 包装**（`scripts/ingest/pipeline.mjs`），不复制逻辑 |
+| **脚本（兜底）** | `pnpm ingest <path...> [--dataset <名>] [--force]` | 本轮交付；**就是同一条链路的 CLI 包装**（`scripts/ingest/pipeline.mjs`），不复制逻辑 |
 
-服务端接口清单（`POST /api/ingest`、`GET /api/ingest/:jobId`、`/api/retrieve` 等）由评估卡 §3b 定义，
-**归 K6 实现**；本卡只保证：链路、参数、权限边界、幂等判据、限制条件都对得上。
+服务端接口清单（`POST /api/ingest`、`GET /api/ingest/:jobId`、`/api/retrieve` 等）见 §3b 的设计说明，
+**归 K6 实现**；本轮只保证：链路、参数、权限边界、幂等判据、限制条件都对得上。
 
 ### 6.2 硬限制（三条，缺一条就等于没有闸）
 
@@ -402,7 +402,7 @@ $ pnpm ingest <同一批三个文件> --dataset samples      # 第二次，一�
 
 增量导入 = **接收外部可控输入**。当前站点只在 `127.0.0.1` / 内网，
 `docs/acceptance-gates.md` §7.1 的条件门**不触发**；**一旦对外暴露，这 5 条立刻生效**——
-但即使内网，本卡也把上面 §6.2 三条硬限制作为**无条件**要求实现了。
+但即使内网，本轮也把上面 §6.2 三条硬限制作为**无条件**要求实现了。
 
 ---
 
@@ -410,9 +410,9 @@ $ pnpm ingest <同一批三个文件> --dataset samples      # 第二次，一�
 
 | 落点 | 位置 | 归属 |
 |---|---|---|
-| 库 | 同实例（`ser-postgres-17`，PG 17.10）**新建库 `ap_lab`**，不与 `honcho` 同库 | 本卡已建 |
-| 扩展 | `ap_lab` 内 `vector 0.8.5`（实例里原本就装了可用版本，只是没装进任何库） | 本卡已装 |
-| 原件（blobs） | **内容寻址** `/srv/ap-lab/blobs/<sha256 前2位>/<sha256>.<ext>`；`sha256` 即去重键，改名换目录不重复落盘 | 生产目录由部署卡（K11）建并授权；本卡代码默认值就是它，`AP_LAB_BLOB_DIR` 可覆盖 |
+| 库 | 同实例（`ser-postgres-17`，PG 17.10）**新建库 `ap_lab`**，不与 `honcho` 同库 | 本轮已建 |
+| 扩展 | `ap_lab` 内 `vector 0.8.5`（实例里原本就装了可用版本，只是没装进任何库） | 本轮已装 |
+| 原件（blobs） | **内容寻址** `/srv/ap-lab/blobs/<sha256 前2位>/<sha256>.<ext>`；`sha256` 即去重键，改名换目录不重复落盘 | 生产目录由部署（K11）建并授权；本轮代码默认值就是它，`AP_LAB_BLOB_DIR` 可覆盖 |
 | 进程 | `server/` 由 systemd 管，`127.0.0.1:3000`，nginx 只反代 `/api/*` | K6 / K10 / K11 |
 | 环境变量 | `AP_LAB_DB` `AP_LAB_RW_USER` `AP_LAB_RO_USER` `AP_LAB_BLOB_DIR` `AP_LAB_EMBED_URL` `AP_LAB_EMBED_MODEL` `AP_LAB_PSQL` `AP_LAB_PG_CONTAINER` `AP_LAB_RO_PASSWORD` `AP_LAB_RW_PASSWORD` | 值进 `/etc/ap-lab/env`（600），**任何值不入 git** |
 
@@ -420,7 +420,7 @@ $ pnpm ingest <同一批三个文件> --dataset samples      # 第二次，一�
 > 顺序是：`AP_LAB_PSQL` → PATH 上的 `psql` → `docker exec -i ser-postgres-17 psql`。
 > 部署机装了 `postgresql-client` 就走第二条，**同一份代码不用改**。
 
-**依赖说明（交给 K6 的门 7 白名单）**：本卡**没有**给 `package.json` 加任何 `dependencies`
+**依赖说明（交给 K6 的门 7 白名单）**：本轮**没有**给 `package.json` 加任何 `dependencies`
 （门 7 的 `scope:deps-allowlist` 是严格集合相等，加包必红）。为此数据层刻意做到零 npm 依赖：
 - 连库 → 调 `psql`（§7 上一条）；
 - pdf 解析 → 系统 `pdftotext`；docx 解析 → 系统 `unzip` + XML 剥标签；
@@ -444,11 +444,11 @@ K6 写 `server/**` 时若要 `pg` 客户端 + `pdf`/`docx` 解析包，由 K6 �
 | ⑤ | 只读 + 零跨库权限 + 零 PII | `pnpm db:check` | `SQLSTATE=25006`；两库越权对象 0；63 行 sha256 全部可复现 → `db:check 全绿` | E2 |
 | ⑥ | 语料确定性 | `node scripts/seed/generate.mjs --check` | `磁盘语料与生成结果逐字节一致，字符数全部达标`，exit 0 | E2 |
 | ⑦ | 纯函数单测 | `pnpm exec vitest run tests/ingest-chunk.test.ts` | `Tests  12 passed (12)` | E2 |
-| ⑧ | 全仓回归（本卡不碰 `src/**`） | `pnpm verify` | `Test Files 33 passed (33)` / `Tests 705 passed (705)` + `gate:docs` + `build` + `gate:bundle` → `EXIT=0` | E2 |
+| ⑧ | 全仓回归（本轮不碰 `src/**`） | `pnpm verify` | `Test Files 33 passed (33)` / `Tests 705 passed (705)` + `gate:docs` + `build` + `gate:bundle` → `EXIT=0` | E2 |
 
 ### 8.1 ① 空库从零：`pnpm db:init`
 
-（`DROP DATABASE/ROLE` 的两条只针对本卡自建的 `ap_lab`，见 §MANIFEST；`honcho` / `job_manager` 全程未动。）
+（`DROP DATABASE/ROLE` 的两条只针对本轮自建的 `ap_lab`，见 §MANIFEST；`honcho` / `job_manager` 全程未动。）
 
 ```text
 === 1) 空库从零：pnpm db:init ===
@@ -461,7 +461,7 @@ psql 载体：docker:ser-postgres-17
 [2/4] 已应用 02-views.sql（2/3）
 [2/4] 已应用 03-roles.sql（3/3）
 [3/4] 未设 AP_LAB_RO_PASSWORD / AP_LAB_RW_PASSWORD：角色不设密码
-      本机 local/127.0.0.1 走 trust（pg_hba 实测），生产由部署卡把密码写进 /etc/ap-lab/env
+      本机 local/127.0.0.1 走 trust（pg_hba 实测），生产由部署把密码写进 /etc/ap-lab/env
 [4/4] 结构：6/7/16（表/视图/索引），pgvector=vector 0.8.5
       角色 ap_lab_ro canlogin=true super=false
       角色 ap_lab_rw canlogin=true super=false
@@ -556,7 +556,7 @@ $ node scripts/ingest/index.mjs scripts/ingest/samples/sample-contract.md script
 === 5) 验收体检：pnpm db:check ===
 $ pnpm db:check
 $ node scripts/db/check.mjs
-db:check  库=ap_lab  仓库=/home/sterman/projects/agent-patterns-lab/.worktrees/t_1d565260
+db:check  库=ap_lab  仓库=<repo>
 
 ── ① 结构 / 规模
   表=6 视图=7 索引=16 pgvector=0.8.5
@@ -600,9 +600,9 @@ $ node scripts/seed/generate.mjs --check
 [check] 磁盘语料与生成结果逐字节一致，字符数全部达标
 
 $ pnpm exec vitest run tests/ingest-chunk.test.ts
- RUN  v5.1.0 /home/sterman/projects/agent-patterns-lab/.worktrees/t_1d565260
+ RUN  v5.1.0 <repo>
  Test Files  1 passed (1)
- RUN  v5.1.0 /home/sterman/projects/agent-patterns-lab/.worktrees/t_1d565260
+ RUN  v5.1.0 <repo>
  Test Files  1 passed (1)
       Tests  12 passed (12)
    Start at  22:56:28
@@ -633,9 +633,9 @@ EXIT=0
 1. **`v_chunk_vectors` 只出 `chunk_id + vec`**（为了让 HNSW 生效）。K6 的 `/api/retrieve`
    必须两段式查询：先视图出 id（`ORDER BY vec <=> $1 LIMIT k`），再 `v_chunks` 取正文。
 2. **只读角色读不到 `doc.source_path`**（视图没暴露，避免把本机路径送进浏览器）。演示页要「这份文档从哪来」时只用 `v_documents` 的 `title/ext/bytes/chars`；真要路径就由 K6 走 rw 连接单查，不进只读面。
-3. **软删**：`doc.deleted_at` 已留好，但本卡只提供表结构，`DELETE /api/documents/:id` 的软删语义归 K6。
-   物理删除（含 blobs）属运维脚本，本卡不做。
-4. **blobs 目录本机未建**：`/srv` 归 root，建目录 + 授权给服务账号是部署卡（K11）的动作；
-   本卡只在代码里定默认路径与覆盖方式，并用 `*.local` 目录跑通 E2。
+3. **软删**：`doc.deleted_at` 已留好，但本轮只提供表结构，`DELETE /api/documents/:id` 的软删语义归 K6。
+   物理删除（含 blobs）属运维脚本，本轮不做。
+4. **blobs 目录本机未建**：`/srv` 归 root，建目录 + 授权给服务账号是部署（K11）的动作；
+   本轮只在代码里定默认路径与覆盖方式，并用 `*.local` 目录跑通 E2。
 5. **并发**：`pnpm seed` 逐文档串行（单文档单事务，失败边界清晰）；吞吐瓶颈是 TEI（1.18s/chunk 实测），
    60 文档 ≈ 15 分钟。要更快就提高 `AP_LAB_EMBED_CONCURRENCY`（>4 在实测里没有增益）或做多进程分片。

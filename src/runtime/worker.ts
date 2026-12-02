@@ -1,6 +1,6 @@
 // 手写页的沙箱：不带任何框架依赖（首屏 worker 保持 ~55 KB gz）。
 //
-// 裸模块白名单（`t_2087eb61`，PM 裁定 A 档）：**只有 `ai`，且按需**。
+// 裸模块白名单（维护者裁定 A 档）：**只有 `ai`，且按需**。
 //   · 判据是「本次 run 的源码里真的写了裸说明符 `ai`」——命中才 `await import('ai')` 并把
 //     `modules: { ai }` 传给 execute；不命中就**不传 modules**，行为与旧的空表逐字节一致；
 //   · `@langchain/langgraph` 仍然不在表里：手写页 require 它照旧 `module-not-allowed`，

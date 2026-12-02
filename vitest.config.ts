@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue'
 
 // 门 2（docs/acceptance-gates.md §2）：快照钉死，不许 `-u`。
 //
-// 本文件从 vite.config.ts 拆出来（v5.16 / t_eba01e68），管三件事，缺一件门就是假的：
+// 本文件从 vite.config.ts 拆出来（v5.16），管三件事，缺一件门就是假的：
 //   1. exclude：仓库内 worktree 目录（.worktrees/<task>/）里各有一份同样的 tests/，
 //      默认 include 会把它们一起收进来，让 `pnpm test` 把同一套用例跑 N 遍、虚报用例数。
 //      注意：覆盖 exclude 会丢掉 vitest 的默认排除项，必须显式并回 configDefaults.exclude
@@ -17,7 +17,7 @@ import vue from '@vitejs/plugin-vue'
 // plugins 与 vite.config.ts 一致（vue）：测试用到 SFC 时行为不变；两份分开是为了让测试配置
 // 单独可审，导入另一边会带来 config 加载器告警（import "./vite.config" 无扩展名）。
 //
-// testTimeout = 120s（v5.18 / t_005e9440，成因已定性）：默认 5s 是**判据之外的预算**，
+// testTimeout = 120s（v5.18，成因已定性）：默认 5s 是**判据之外的预算**，
 // 而这套用例里有 ~15 条端到端用例要 `spawnSync` 起真 CLI（`scripts/verify-docs.mjs`）跑门 6，
 // 每条用例 1–3 次、单次 0.74s（空载实测）/ 最多约 3.6s（21 文件并行的满载下），整条用例的墙上时间
 // 空载 4.1s、满载观测到 10.8s。5s 预算在满载时会先于任何断言触发，报出来的却是

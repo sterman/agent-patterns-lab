@@ -458,7 +458,7 @@ describe('C2b · ⑥ 纯函数：clip', () => {
   })
 })
 
-// 回归卡 t_1c174fe6：message 数组是**平面**的（user 与 assistant 同级条目），
+// 回归用例：message 数组是**平面**的（user 与 assistant 同级条目），
 // 「树形」只体现在单条 message 的 JSON 字段结构（parentSeq 指向上一跳，展开后看得见）。
 // 所以行内不许再有按 parentSeq 深度算出来的 padding-left —— 改回缩进，下面 ③ 立刻红。
 // （v6 C2c 起：版面上唯一的嵌套来自 loop 归属，缩进只由 agent/loopId 决定；react 没有 handoff，
@@ -670,7 +670,7 @@ describe('C2b · ⑧ 源码层：App.vue 真接线（只放 props，不再自己
     // 正向的「不是空转」判据：不再对 .code-stack 自身赋值（grid + overflow:hidden，赋了也永远是 0）
     expect(body, '仍在给 .code-stack 自身赋 scrollTop（死代码）').not.toMatch(/stack\.scrollTop\s*=/)
 
-    // 入口 chunk 不许出现 CodeMirror 特征串（tests/ui-shell.test.ts 门 ② ）：
+    // 入口 chunk 不许出现 CodeMirror 特征串（tests/ui-shell.test.ts 门 ②）：
     // 所以这里按「谁滚过就清谁」扫子树，而不是写死 .cm-scroller 选择器
     expect(app, 'App.vue 写死了 CodeMirror 类名，入口 chunk 会被门 ② 判红').not.toMatch(/cm-(editor|scroller|content)/)
   })

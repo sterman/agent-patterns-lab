@@ -1,4 +1,4 @@
-// 测试基线守门（修复卡 t_a1efd818）：
+// 测试基线守门（修复）：
 // worktree 建在仓库内 `.worktrees/<task>/` 下后，每个 worktree 里都有一份同样的 tests/，
 // vitest 默认 include 会把它们全部收进来，让 `pnpm test` 把同一套用例跑 N 遍、虚报用例数
 // （实测主树根跑出 23 文件 / 392 条，真值是 6 文件 / 99 条）。

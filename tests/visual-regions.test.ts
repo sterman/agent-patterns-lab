@@ -1,4 +1,4 @@
-// 视觉修一轮（t_fb989b82）+ 视觉收尾 v2（t_ed11078f）：滚动条看不见 / 分割线太淡 / 六个区域标题不统一 /
+// 视觉修一轮 + 视觉收尾 v2：滚动条看不见 / 分割线太淡 / 六个区域标题不统一 /
 // 页面主标题与区域标题同字号 / 分割线只有一级。
 //
 // 判据分七组，全部只判**事实**（不判「文案好看」），每条都带分母守卫：
@@ -189,7 +189,7 @@ const CASES: RegionCase[] = [
   },
 ]
 
-describe('t_fb989b82 · ① 六个区域都在 DOM 里、各有一个标题', () => {
+describe('① 六个区域都在 DOM 里、各有一个标题', () => {
   it('分母：六个区域用例齐全、扫到的源码文件足够多', () => {
     expect(CASES.map((c) => c.region).sort(), 'CASES 没覆盖六个区域').toEqual([...REGIONS].sort())
     expect(ALL_SRC.length, 'src/** 下扫到的文件太少，后面的源码判据会空转').toBeGreaterThan(20)
@@ -231,7 +231,7 @@ describe('t_fb989b82 · ① 六个区域都在 DOM 里、各有一个标题', ()
   })
 })
 
-describe('t_fb989b82 · ② .region-title 定义只有一处、规格统一', () => {
+describe('② .region-title 定义只有一处、规格统一', () => {
   it('src/** 里 /\.region-title\s*\{/ 命中恰好 1 次，且那一处就是 src/App.vue', () => {
     const hits: string[] = []
     for (const file of ALL_SRC) {
@@ -300,7 +300,7 @@ describe('t_fb989b82 · ② .region-title 定义只有一处、规格统一', ()
   })
 })
 
-describe('t_fb989b82 · ③ 滚动条规则存在且未被隐藏', () => {
+describe('③ 滚动条规则存在且未被隐藏', () => {
   it('App.vue 有 scrollbar-width/scrollbar-color 与三条 webkit 伪元素', () => {
     for (const needle of [
       'scrollbar-width: thin',
@@ -349,7 +349,7 @@ describe('t_fb989b82 · ③ 滚动条规则存在且未被隐藏', () => {
   })
 })
 
-describe('t_fb989b82 · ④ 分割线走 token', () => {
+describe('④ 分割线走 token', () => {
   it('App.vue 的 <style> 里 var(--split-w) solid var(--split-color) 恰好 5 次', () => {
     expect(count(appCss, 'var(--split-w) solid var(--split-color)'), '分割线 token 的处数不是 5').toBe(5)
   })
@@ -434,7 +434,7 @@ describe('t_fb989b82 · ④ 分割线走 token', () => {
   })
 })
 
-describe('t_fb989b82 · ⑤ 12px 字号零命中', () => {
+describe('⑤ 12px 字号零命中', () => {
   it('src/**/*.{vue,ts,css} 里没有 font-size:12px / font:12px', () => {
     const re = /font-size:\s*12px|font:\s*12px|font:\s*12px\//
     const offenders = ALL_SRC.filter((file) => re.test(readFileSync(file, 'utf8'))).map((f) => f.slice(REPO.length + 1))
@@ -442,7 +442,7 @@ describe('t_fb989b82 · ⑤ 12px 字号零命中', () => {
   })
 })
 
-describe('t_fb989b82 · ⑥ 区域分色（浅/暗两套 + 对比度 ≥4.5）', () => {
+describe('⑥ 区域分色（浅/暗两套 + 对比度 ≥4.5）', () => {
   const light = tintsIn(LIGHT_CSS)
   const dark = tintsIn(DARK_CSS)
 
@@ -469,7 +469,7 @@ describe('t_fb989b82 · ⑥ 区域分色（浅/暗两套 + 对比度 ≥4.5）',
   })
 })
 
-describe('t_fb989b82 · ⑦ 视觉等高：六个标题行都挂 region-head', () => {
+describe('⑦ 视觉等高：六个标题行都挂 region-head', () => {
   it('每个组件源码里 region-head 恰好 1 次（AppShell 是 shell-head region-head）', () => {
     for (const c of CASES) {
       const text = readFileSync(join(SRC, 'components', c.file), 'utf8')

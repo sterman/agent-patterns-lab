@@ -147,7 +147,7 @@ const fixtureRepo = (mutateMap?: (m: any) => void) => {
   return dir
 }
 
-// 30s 上限 + [gate-diag] 诊断在 helper 里（t_b9e695c3），这里只管传参。
+// 30s 上限 + [gate-diag] 诊断在 helper 里，这里只管传参。
 const runGate = (dir: string, args: string[] = []) =>
   gateSpawn(['--now', '2026-11-08', ...args], {
     script: join(dir, 'scripts/verify-docs.mjs'),
@@ -322,7 +322,7 @@ describe('门 6 · A7.1：守恒是「归因穷尽」，分子按标签数', () 
     })
     expect(r.counts).toEqual({ ran: 1, expected: 2, unbound: 0 })
     expect(r.violations.map((v) => v.code)).toEqual(['fixture.run-failed'])
-    // PM 裁定：缺陷指到 fixtures.ts 的导出，不指 doc.md
+    // 维护者裁定：缺陷指到 fixtures.ts 的导出，不指 doc.md
     expect(r.violations[0].file).toBe('src/scenarios/x/p/fixtures.ts')
     expect(r.violations[0].field).toBe('export:failNoSuch')
   })

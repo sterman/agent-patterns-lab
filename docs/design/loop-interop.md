@@ -186,7 +186,7 @@ sequenceDiagram
 | **门 6** | 触碰：`docs=16/16 → 17/17` | `doc.md` front-matter 全套（`title` / `verified` / `fails_when` / `fail_kind` / `injected_globals` / `cost` / `sources` / `tools`）；`cost.source: mock-fixtures` ⇒ 正文不许出现「实测」 |
 | **门 7** | **不触碰** | 0 新依赖（`dependencies` 白名单不变） |
 | 词表 | **0 条新增** | A：`non_resumable_state`（silent）+ `no_schema_retry`（mechanism），都在 §3 现有 15 条内 |
-| catalog / fail-fixtures | 需各 +1 行（**C3b 的活，本卡不改**） | catalog §1/§2 的页表与 `src/registry/fail-fixtures.json` 的页面条目 |
+| catalog / fail-fixtures | 需各 +1 行（**C3b 的活，本轮不改**） | catalog §1/§2 的页表与 `src/registry/fail-fixtures.json` 的页面条目 |
 
 ### 2.10 验收判据（怎么机器可验地证明「打断后继续、状态不丢」）
 
@@ -458,7 +458,7 @@ sequenceDiagram
 
 ---
 
-## 6. C3b 的实施前置（本卡不做，列出来是为了让拍板时看见总代价）
+## 6. C3b 的实施前置（本轮不做，列出来是为了让拍板时看见总代价）
 
 1. **依赖**：C3a（本稿）+ C2a（消息域与 state 快照事件）。若 C2a 的 state 快照事件先落，本页按它的类型名接；本稿的验收判据**刻意不依赖** C2a 的任何类型名（只用 `step` / `tool.call` / `handoff` / `hitl.*` / `llm.call`）。
 2. **新增文件**（1 页 4 文件，与现有页面同构）：
@@ -471,7 +471,7 @@ sequenceDiagram
    - `tests/scenario-gates.test.ts` 的 `EXPECTED` 加 1 键 3 槽（**期望表键集合 == registry id 集合**是硬护栏，漏写直接红）；
    - `tests/__snapshots__/snapshot.test.ts.snap` 加 1 条（`SNAPSHOT_UPDATE=1` 单独提交、单独审）；
    - `docs/pattern-catalog.md` 加 1 行（**只能按门的条款改**：页号、事件类型、能力依赖、成本、doc 路径、`fails_when` 标签）；
-   - `docs/acceptance-gates.md` §0.1 的盘点行（`docs=16/16 → 17/17`、`fixtures=21 → 23`、「测试基线」条数）。**本卡不动这两份文件。**
+   - `docs/acceptance-gates.md` §0.1 的盘点行（`docs=16/16 → 17/17`、`fixtures=21 → 23`、「测试基线」条数）。**本轮不动这两份文件。**
 4. **不预写 registry**：本稿任何一行代码都没有预先落进 `src/registry.ts`（拍板前它必须还能跑出 16/16）。
 
 ---
@@ -482,8 +482,8 @@ sequenceDiagram
 输入是**本文件的 markdown 本身**（把 4 个 ` ```mermaid ` 块逐个抽出来解析并出 SVG）：
 
 ```bash
-# 一次性准备（只在 ~/.hermes 的 scratch 目录里，不进仓库、不进 package.json）
-cd ~/.hermes/profiles/dt-aim/cache/scratch/mermaid && npm i @mermaid-js/mermaid-cli@11
+# 一次性准备：装在仓库外的临时目录里，不进仓库、不进 package.json
+cd "$(mktemp -d)" && npm i @mermaid-js/mermaid-cli@11
 
 # 把本文件里的 4 个 mermaid 块抽成 4 个 .mmd 再逐个渲染（-i 也可直接喂 .md）
 PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome ./node_modules/.bin/mmdc -i <block>.mmd -o <block>.svg
@@ -492,7 +492,7 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome ./node_modules/.bin/mmdc -i <bl
 实测结果写在 §7.1（命令与退出码见交付记录；四个 SVG 都出图即视为解析通过）。
 说明：Mermaid 只保证**语法可解析**，不保证版面好看；版面（1920/2560/3840 宽下的可读性）属于 C3b 的验收，不在本稿。
 
-### 7.1 结果（本卡实跑）
+### 7.1 结果（本轮实跑）
 
 把本文件的 4 个 mermaid 块抽成 `block1..4.mmd` 逐个渲染（`@mermaid-js/mermaid-cli@11`，系统 Chrome）：
 
@@ -504,12 +504,12 @@ block3 [flowchart LR] EXIT=0 svg=26735B     # §3.7 B 数据流
 block4 [sequenceDiagram] EXIT=0 svg=32235B  # §3.8 B 时序
 ```
 
-- **4/4 解析通过**（`mmdc` 退出码全 0，四个 SVG 均非空）。SVG 产物在 scratch 目录（`~/.hermes/profiles/dt-aim/cache/scratch/mermaid/blocks/`），**不进仓库**。
+- **4/4 解析通过**（`mmdc` 退出码全 0，四个 SVG 均非空）。SVG 产物留在仓库外的临时目录，**不进仓库**。
 - 遵守的绘图规范：节点标签与连线文本全部双引号包裹；节点对象名只用英文/数字/下划线（`Q1` `S3` `ENG`…）；两张数据流图分别 7 / 10 个节点，均用 `subgraph` 按 loop 分组；时序图用 `participant ... as "..."` 给出中文角色名。
 
-### 7.2 「门未受影响」的证据（本卡只新增 1 个 docs 文件）
+### 7.2 「门未受影响」的证据（本轮只新增 1 个 docs 文件）
 
-`pnpm verify`（worktree `wt/t_56271292`，node 22.23.1 = `.nvmrc`，`now=2026-11-11`）→ **EXIT=0**：
+`pnpm verify`（node 22.23.1 = `.nvmrc`，`now=2026-11-11`）→ **EXIT=0**：
 
 ```
  Test Files  22 passed (22)
@@ -520,7 +520,7 @@ block4 [sequenceDiagram] EXIT=0 svg=32235B  # §3.8 B 时序
 
 口径说明：这份文件在 `docs/design/`，**不在 `src/scenarios/**/doc.md` 的扫描集合里**，所以门 2 快照、
 门 6 `docs=N/16`、门 2b `fixtures=` 的分母都不变（16 页 / 21 条 / 17 条快照）——「零回归」是结构性的，不是碰巧绿。
-`git status` 在本卡提交前只有 `docs/design/loop-interop.md` 一个新增文件。
+`git status` 在本轮提交前只有 `docs/design/loop-interop.md` 一个新增文件。
 
 ---
 

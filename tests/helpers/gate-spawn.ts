@@ -1,6 +1,6 @@
 // 门 6 CLI 的统一子进程封装：tests/ 里唯一允许出现 `spawnSync` 的地方。
 //
-// 为什么需要它（t_b9e695c3）：这些端到端用例每条都串 1–3 次真 CLI（单次空载 0.74s、
+// 为什么需要它：这些端到端用例每条都串 1–3 次真 CLI（单次空载 0.74s、
 // 21 文件满载最差约 3.6s）。没有自身上限时，子进程真挂住只能耗到 vitest 的用例预算，
 // 而且看不到 `status` / `signal` / `error.code`，排查又得从「猜」开始。
 //
@@ -9,7 +9,7 @@
 //
 // 返回对象同时保留两套字段名：`code` / `out` / `err` 是本 helper 的接口；
 // `status` / `stdout` / `stderr` 是 spawnSync 的旧名，保留是为了让既有断言（读
-// `r.status` / `r.stdout`）逐字不动 —— 本卡只加上限与诊断，不改任何判据。
+// `r.status` / `r.stdout`）逐字不动 —— 本轮只加上限与诊断，不改任何判据。
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 

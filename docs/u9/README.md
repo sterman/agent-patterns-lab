@@ -1,4 +1,4 @@
-# U9 设计卡：`model-flake` 的证据形态（同输入对照 + 判别器闭集）
+# U9 设计：`model-flake` 的证据形态（同输入对照 + 判别器闭集）
 
 > 状态：**设计完成，A13 已签进 `docs/acceptance-gates.md` §6.0.1 并已实现（`f453e1c`）**。
 >
@@ -7,7 +7,7 @@
 > **已被 `19d01ad` 推翻**（§0.1 表第 31 行、§6.2 :212–214、§9 第 7 条）。判据现以 `docs/acceptance-gates.md` §1.1 为准：
 > 上限路径直接 `events.push({type:'guard.block', rule:'steps-over-max'})`，门 1 对应断言已 ✅。下文相关段落保留原文作历史留档，**不要据此写新页面**。
 > 另：U11（`promptHash`）已由 `781cf3f` 关闭、U12（页 6 第二标签）已由 `f453e1c` 关闭、U13（页 13 silent 侧）已由 `95324d5` 关闭。
-> 本卡不改 `src/**` `scripts/**` `tests/**`，不改 `acceptance-gates.md` / `pattern-catalog.md` / `src/registry/fail-fixtures.json`。
+> 本轮不改 `src/**` `scripts/**` `tests/**`，不改 `acceptance-gates.md` / `pattern-catalog.md` / `src/registry/fail-fixtures.json`。
 > 产物：本文件 + [`probe.mjs`](./probe.mjs)（可跑探针）+ [`registry-proposal.json`](./registry-proposal.json)（增量样例）。
 
 ---
@@ -26,7 +26,7 @@
 ③ 差异与声明一致 → 过 [ok] D=[event-count:guard.block,event-count:step,guard.block.rule,outputChars,terminatedBy]
 ```
 
-**三个新缺口**（本卡发现，见 §10）：U11 `llm.call` 没有内容标识（同输入只到"等长"）；U12 页 6 的 `mechanism` 侧**没有标签**（catalog §1 只列 1 个标签，而 §9.1 要求两个 fail_kind，A11 又要求每档至少一条标签）；U13 页 13 的 `model-flake` 形态表达不了"相关采样导致的一致假信心"（那是 `silent`）。
+**三个新缺口**（本轮发现，见 §10）：U11 `llm.call` 没有内容标识（同输入只到"等长"）；U12 页 6 的 `mechanism` 侧**没有标签**（catalog §1 只列 1 个标签，而 §9.1 要求两个 fail_kind，A11 又要求每档至少一条标签）；U13 页 13 的 `model-flake` 形态表达不了"相关采样导致的一致假信心"（那是 `silent`）。
 
 ### 0.1 证据等级（团队规约 `evidence-first`）
 
@@ -137,7 +137,7 @@ sameInput(A, B) ⇔ lcp(promptChars(A), promptChars(B)) ≥ 1
 
 | # | 假绿形态 | 为什么现在识别不了 | 处置 |
 |---|---|---|---|
-| G1 | **等长异文**：两档的 prompt 内容不同但长度相同 | `llm.call` 没有内容字段（`events.schema.json`：只有 `model` / `promptChars`） | 登记 **U11**（需加 `promptHash`，契约变更，PM 签）；A13 先用长度判据挡住"首问就不同"的粗糙造假 |
+| G1 | **等长异文**：两档的 prompt 内容不同但长度相同 | `llm.call` 没有内容字段（`events.schema.json`：只有 `model` / `promptChars`） | 登记 **U11**（需加 `promptHash`，契约变更，维护者签）；A13 先用长度判据挡住"首问就不同"的粗糙造假 |
 | G2 | **单次调用页**：LCP=1 且两边都只调 1 次 → 判据退化为"首问同长" | 同上 | 这正是 §2 规定 `outputChars` 不得单独声明的原因：单调用页必须把差异落到 `terminatedBy` / `guard.block.rule` / 计数上 |
 | G3 | **prompt 由模型输出参数化**（ReAct 的工具参数）：args 内容不可比 | `tool.call.argsShape` 只有 key 集合，不含取值 | 残余风险（§11）；若 U11 立项，一并考虑 `argsHash` |
 | G4 | **同长重排**：词表/模板相同、顺序不同 | 长度相同 | 同 G1，归 U11 |
@@ -182,7 +182,7 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 `also` **不产生**标签覆盖。A11 问的是"这一档有没有**标签**演示它"，`also` 是被比对的对象，不是被演示的标签。若允许 `also` 算覆盖，一个 `mechanism` 标签 + 一个 `also` 档就能让 `model-flake` 变成"covered"——这正是 H2 要治的"第二档顺带跑了"。
 
-由此推出一个**系统性后果**（本卡发现，见 §10 U12）：`checkKinds` 明确禁止一条证据同时是 `silent` 与 `mechanism`/`model-flake`（互斥，`fail-fixtures.mjs:269–278`），而 A11 要求每个 `fail_kind` 至少一条标签归属 → **fail_kind 多值的页必须 ≥2 个标签**。catalog §1/§2 每页只列 1 个标签，所以页 1 / 5 / 6 / 12 都缺第二个标签。页 6 归本卡，页 1/5/12 归 batch-1（不碰）。
+由此推出一个**系统性后果**（本轮发现，见 §10 U12）：`checkKinds` 明确禁止一条证据同时是 `silent` 与 `mechanism`/`model-flake`（互斥，`fail-fixtures.mjs:269–278`），而 A11 要求每个 `fail_kind` 至少一条标签归属 → **fail_kind 多值的页必须 ≥2 个标签**。catalog §1/§2 每页只列 1 个标签，所以页 1 / 5 / 6 / 12 都缺第二个标签。页 6 归本轮，页 1/5/12 归 batch-1（不碰）。
 
 ### 5.4 A5 / A12 与 A13 的分工（判据 5.4）
 
@@ -201,7 +201,7 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 ## 6. 页 6 / 7 / 13 的三份草案
 
-三页的**形态**必须不同（卡的要求），下面是三份互不重复的对照设计。注意：三页目前都还没写（仓内只有页 1、11），所以这一节是 **E0 设计**，实现时以探针实跑的实际差异集合为准。
+三页的**形态**必须不同（交付的要求），下面是三份互不重复的对照设计。注意：三页目前都还没写（仓内只有页 1、11），所以这一节是 **E0 设计**，实现时以探针实跑的实际差异集合为准。
 
 ### 6.1 页 6 · ReAct（`model-flake` + `mechanism`）—— 工具选择抖动
 
@@ -247,7 +247,7 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 | ok 态 | 三票一致、投票收敛 → `completed` + marker |
 | 证据形态 | 主档：`terminatedBy ≠ completed` + `guard.block{rule:'vote-disagreement'}`；差分：pair 声明 |
 
-**工程约束（写进页 13 的实现卡）**：采样多样性**不能**用 fixture 闭包里的计数器实现——fixture 导出对象在 worker 里跨 run 复用，计数器会让"同一 fixture 两次运行"不同 → 直接红门 5。只能按 prompt 内容决定返回（采样序号由 `scenario.ts` 写进 prompt，属于合法输入的一部分，两档共用同一份 `scenario.ts`）。
+**工程约束（写进页 13 的实现）**：采样多样性**不能**用 fixture 闭包里的计数器实现——fixture 导出对象在 worker 里跨 run 复用，计数器会让"同一 fixture 两次运行"不同 → 直接红门 5。只能按 prompt 内容决定返回（采样序号由 `scenario.ts` 写进 prompt，属于合法输入的一部分，两档共用同一份 `scenario.ts`）。
 
 ---
 
@@ -264,9 +264,9 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 ---
 
-## 8. 拟 A13 条文（PM 直接粘进 §6.0.1）
+## 8. 拟 A13 条文（维护者直接粘进 §6.0.1）
 
-**A13（v5.11，PM 待签）：`model-flake` 必须有可判别的对照证据（pair），且差异恰好等于声明**
+**A13（v5.11，维护者待签）：`model-flake` 必须有可判别的对照证据（pair），且差异恰好等于声明**
 
 条目新增两个字段，**仅允许**出现在含 `model-flake` 的条目上：
 
@@ -302,9 +302,9 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 ---
 
-## 9. 实施代价与影响面（给 PM 开实现卡的输入）
+## 9. 实施代价与影响面（给维护者开实现交付的输入）
 
-所有行数是**估算**（按现有代码形状推），不是实测：本卡不实施、不改 `src/**`，所以给不出实测行数。
+所有行数是**估算**（按现有代码形状推），不是实测：本轮不实施、不改 `src/**`，所以给不出实测行数。
 
 | 面 | 量 | 说明 |
 |---|---|---|
@@ -317,7 +317,7 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 | 快照 | **0** | 今天 0 个快照（§0.1 门 2） |
 | 门 5 断言 | **0** | 不新增、不改写 |
 
-**若将来要内容级同输入判据**（U11，`promptHash`）：代价 = `events.schema.json` 增字段 → `core.ts` 计算 → 门 1 字段校验自动覆盖（白名单读 schema，不用改 `schema.ts`）→ `validate` 的 `field-required` 会让 20 页全部产 hash（无 front-matter 变更）→ 快照 0 个（无回归）→ 用例 +3（等长异文必红）。**本卡不实施。**
+**若将来要内容级同输入判据**（U11，`promptHash`）：代价 = `events.schema.json` 增字段 → `core.ts` 计算 → 门 1 字段校验自动覆盖（白名单读 schema，不用改 `schema.ts`）→ `validate` 的 `field-required` 会让 20 页全部产 hash（无 front-matter 变更）→ 快照 0 个（无回归）→ 用例 +3（等长异文必红）。**本轮不实施。**
 
 ---
 
@@ -325,10 +325,10 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 | 条目 | 可守性 | 现状与证据 | 处置 |
 |---|---|---|---|
-| **U9** `model-flake` 的证据形态 | 由「靠后续设计卡」改为「**设计完成，等签 + 落地**」 | 本卡：六节判据 + A13 条文 + 探针 6 组红绿对照（EXIT=0，`--mutate` → EXIT=1）；三页草案形态互不相同 | **关闭条件**：A13 签进 §6.0.1 + 五条违规码各有红用例 + 页 6/7/13 的 `fixtures=` 计数含对照档且 `pnpm gate:docs` 绿。在此之前 U9 不进「可守·已实现」 |
-| **U11**（新）`llm.call` 没有内容标识 | `可守·未实现`（**需契约变更，PM 签**） | `events.schema.json` 的 `llm.call` 只有 `model`/`promptChars`；同输入判据因此只到"等长"（§3.3 G1/G4 假绿） | 不阻塞 A13；**接真模型档（proxy）前必须做**。代价见 §9 末 |
-| **U12**（新）页 6 的 `mechanism` 侧没有标签 | `可守·未实现`（**需 catalog 修订，PM 签**） | `pattern-catalog.md` §1 行 6 只列 `unverifiable_tool_result`；§9.1 页 6 = `model-flake + mechanism`；A11 对称覆盖 + 互斥条款（`fail-fixtures.mjs:269–278`）⇒ 需 ≥2 标签 | 建议复用 §3 词表的 `no_termination_condition`（词表总数 15 不变）。**同类缺口**：页 1 / 5 / 12（batch-1 范围），建议 PM 一并裁 |
-| **U13**（新，仅登记）页 13 的 `silent` 形态无处表达 | `待判`（本卡不擅自改 catalog） | §9.1 页 13 = `model-flake`；但 self-consistency 最要命的失效是"**相关样本一致 → 假的自信**"，那是 `completed` + `quality-gate:*`（`silent`） | 若 PM 认为该教学点是本页主目标 → 页 13 改 `model-flake + silent`，并需要第二个标签（同 U12 的结构）。本卡的三份草案按现状（`model-flake`）给 |
+| **U9** `model-flake` 的证据形态 | 由「靠后续设计」改为「**设计完成，等签 + 落地**」 | 本轮：六节判据 + A13 条文 + 探针 6 组红绿对照（EXIT=0，`--mutate` → EXIT=1）；三页草案形态互不相同 | **关闭条件**：A13 签进 §6.0.1 + 五条违规码各有红用例 + 页 6/7/13 的 `fixtures=` 计数含对照档且 `pnpm gate:docs` 绿。在此之前 U9 不进「可守·已实现」 |
+| **U11**（新）`llm.call` 没有内容标识 | `可守·未实现`（**需契约变更，维护者签**） | `events.schema.json` 的 `llm.call` 只有 `model`/`promptChars`；同输入判据因此只到"等长"（§3.3 G1/G4 假绿） | 不阻塞 A13；**接真模型档（proxy）前必须做**。代价见 §9 末 |
+| **U12**（新）页 6 的 `mechanism` 侧没有标签 | `可守·未实现`（**需 catalog 修订，维护者签**） | `pattern-catalog.md` §1 行 6 只列 `unverifiable_tool_result`；§9.1 页 6 = `model-flake + mechanism`；A11 对称覆盖 + 互斥条款（`fail-fixtures.mjs:269–278`）⇒ 需 ≥2 标签 | 建议复用 §3 词表的 `no_termination_condition`（词表总数 15 不变）。**同类缺口**：页 1 / 5 / 12（batch-1 范围），建议维护者一并裁 |
+| **U13**（新，仅登记）页 13 的 `silent` 形态无处表达 | `待判`（本轮不擅自改 catalog） | §9.1 页 13 = `model-flake`；但 self-consistency 最要命的失效是"**相关样本一致 → 假的自信**"，那是 `completed` + `quality-gate:*`（`silent`） | 若维护者认为该教学点是本页主目标 → 页 13 改 `model-flake + silent`，并需要第二个标签（同 U12 的结构）。本轮的三份草案按现状（`model-flake`）给 |
 
 ---
 
@@ -336,10 +336,10 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 
 1. **三页未实现（E0）**：§6 的判别器落点按设计给；实现时必须用探针实跑、把实际 `D` 写回 registry（探针报错/输出就是"照抄修复"的界面）。
 2. **同输入只到长度**（§3.3 G1–G4）：等长异文、同长重排、args 内容不可比。U11 才治得了；A13 的措辞必须写"同输入**可判**"。
-3. **`Fixture.llm` 是闭包，可藏跨 run 状态**：挡它的是门 5（同一 fixture 两次运行不等值），A13 不重复挡。写页 13 时这条必须写进实现卡（§6.3）。
+3. **`Fixture.llm` 是闭包，可藏跨 run 状态**：挡它的是门 5（同一 fixture 两次运行不等值），A13 不重复挡。写页 13 时这条必须写进实现（§6.3）。
 4. **`guard.block.rule` 的语义仍靠人审**：门只保证"rule 精确匹配且非空"，不保证这个 rule 真的对应标签说的机制。与 A12 同款的残余风险。
 5. **"恰好等于"会让 fixture 文案一改就红**：有意为之（照抄探针输出即修），但 batch-2 早期会有"文案微调 → 红 → 改表"的摩擦。若摩擦大到影响节奏，可考虑把 `outputChars` 从闭集降级为"仅诊断、不参与判定"——**但那会让 §6.2 的页 7 拿到更弱的对照**，不建议先降。
-6. **mock 档的天花板**：A13 证明"受控对照下结局不同"，不证明"真模型同输入会抖"。catalog §5 已把这类模式排除在 mock 档外，本卡不越界。
+6. **mock 档的天花板**：A13 证明"受控对照下结局不同"，不证明"真模型同输入会抖"。catalog §5 已把这类模式排除在 mock 档外，本轮不越界。
 7. **页 6 的 mechanism 侧今天只能用 `note{contains:'steps-over-max'}`**：`guard.block{rule:'steps-over-max'}` 依赖 §1.1 `schema:budget-exhaustion-typed`（`acceptance-gates.md:46` ❌ 未实现），且到上限后 emit 会再抛（`core.ts:58–60`）。写成 guard.block 会让该条目首写即 `fixture.no-evidence`。§1.1 落地后可升级为 guard.block；届时 note 证据仍成立（抛错路径不变），所以当前写法是前向兼容下限，而不是绕过 §1.1。
 
 ---
@@ -347,7 +347,7 @@ A13 **从不比较同一 fixture 的两次运行**，门 5 的等值断言在 A1
 ## 12. 验收原始输出
 
 ```
-$ cd .worktrees/t_806ca133 && node docs/u9/probe.mjs ; echo EXIT=$?
+$ cd .worktrees && node docs/u9/probe.mjs ; echo EXIT=$?
 U9/A13 探针 —— 判别器闭集（结构）：terminatedBy | event-count:<结构类型> | guard.block.rule
                     辅助：outputChars（不得单独声明）  计数口径排除：note / run.start / run.end
 同输入判据：两档 llm.call.promptChars 序列公共前缀长度 ≥ 1

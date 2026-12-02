@@ -20,3 +20,5 @@ __pycache__/
 # 代码分析工具产物（可再生；重建命令见 AGENTS.md）
 .codegraph/
 graphify-out/
+# 本机团队约定（profile / 看板 / 工作树 / 闲时窗口等，不入库）
+.team/

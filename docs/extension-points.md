@@ -34,7 +34,7 @@
 1. 本仓是教学站点：每页要演示**一个**失败面（memory = 没有淘汰策略；guardrails = 规则过期误杀）。
    接真实现会把存储、多进程、回放、身份额度这些口径全拖进来，页面证据就分不清是谁的错。
 2. 门禁口径表达不了：门 2 是事件级快照（41 条 + 双栈 20×2）、门 2b 要求「每种结局都能红」、门 6 词表
-   15 条冻结。会话恢复 / 状态持久化 / 守卫判决要新增事件类型与词表，属于改契约，不在本卡范围。
+   15 条冻结。会话恢复 / 状态持久化 / 守卫判决要新增事件类型与词表，属于改契约，不在本轮范围。
 3. 运行时只有一份内存 trace（`src/runtime/**`）：没有存储后端、没有 thread/主体身份。真实现必须先在
    运行时立出这些概念，再谈场景接线。
 
@@ -43,13 +43,13 @@
 | 层 | 现在 | 接了以后 |
 |---|---|---|
 | 宿主 harness（`tests/helpers.ts` / `src/runtime`） | 注入 `emit` / `llm` / `expect`，单次内存 trace | + `sessionId`、+ store 注入、+ 恢复入参 |
-| 场景栈（本卡的 4 个文件） | 只有注释锚点与接口声明 | 锚点上出现真实调用（load/save、read/write、guard 判决） |
-| 事件契约（`src/runtime/events.schema.json`） | 无会话/状态/安全维度 | 需要新的 rule 命名空间或新事件类型（**改契约，要立新卡**） |
+| 场景栈（本轮的 4 个文件） | 只有注释锚点与接口声明 | 锚点上出现真实调用（load/save、read/write、guard 判决） |
+| 事件契约（`src/runtime/events.schema.json`） | 无会话/状态/安全维度 | 需要新的 rule 命名空间或新事件类型（**改契约，需单独立项**） |
 | 门禁（`docs/acceptance-gates.md`） | 快照钉事件流 | 会话恢复要新增**回放等价**判据；状态持久化要新增**幂等/多进程**约定 |
 
 ## 3. 未来接线清单
 
-真做的时候按这个顺序走，每步单独一张卡（都不属于本卡）：
+真做的时候按这个顺序走，每步单独做一次（都不属于本轮范围）：
 
 1. **会话恢复**：先在运行时立 `sessionId`，再把 `EP-*-1`（两个）接上；新增门禁 = 同一快照 replay 两次
    事件流逐字节相等（当前门 2 只钉「一次 ok 档的事件流」，不钉「从快照恢复后再跑的等价性」）。
@@ -62,7 +62,7 @@
    真源），再改 schema，再改页面 —— 不许反向。
 
 需要改的文件（真实现时）：`src/runtime/**`（会话/恢复）、`src/runtime/events.schema.json`（契约）、
-`docs/acceptance-gates.md`（门）、宿主 harness、以及本卡的 4 个 `extension-points.ts`（锚点上补调用）。
+`docs/acceptance-gates.md`（门）、宿主 harness、以及本轮的 4 个 `extension-points.ts`（锚点上补调用）。
 
 ## 4. 守卫：`tests/extension-points.test.ts`
 
@@ -74,10 +74,10 @@
 4. 没有任何 `src/**` 的 `.ts` 文件引用这 4 个文件（`from '…/extension-points'` 或 `import('…')` 命中即红）。
 5. 每行 `接口` 列的名字，必须能在该文件里找到 `export interface <名>` 或 `export type <名>`。
 
-## 5. 已知偏差（需要 PM 裁决，本卡如实记录）
+## 5. 已知偏差（需要维护者裁决，本轮如实记录）
 
 `tests/scenario-gates.test.ts` 的「扫了 N 个页面源码文件 = registry 登记的页根 + 栈文件全集」这条判据
-把 `src/scenarios/**` 下所有 `.ts` 当作「必须有实现且必须进 registry」。本卡的 4 个文件按定义**刻意不进
+把 `src/scenarios/**` 下所有 `.ts` 当作「必须有实现且必须进 registry」。本轮的 4 个文件按定义**刻意不进
 registry**（进了就会被 `?raw` 打进产物，违反「零运行时影响」），于是这条判据必然红 —— 实测证据：
 只放一个空壳 `stacks/langgraph/extension-points.ts` 就出
 
@@ -88,5 +88,5 @@ Tests  1 failed | 58 passed (59)
 ```
 
 处置：在该判据的收集过滤里剔除**这一个文件名**（`!f.endsWith('/extension-points.ts')`），语义不减
-——其余任何散落源码照样红，且这 4 个文件由 §4 的五条独立守卫兜住。这是本卡唯一超出「只改 4+4+2 个
+——其余任何散落源码照样红，且这 4 个文件由 §4 的五条独立守卫兜住。这是本轮唯一超出「只改 4+4+2 个
 文件」清单的改动：`tests/scenario-gates.test.ts` **+5 行注释 / 1 行过滤**（`git show --stat` = `6 +-`）。
